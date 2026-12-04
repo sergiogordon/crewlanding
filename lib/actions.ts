@@ -158,7 +158,9 @@ export async function saveContent(tenantId: string, _: FormState, fd: FormData):
   const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1", [t.id])).map((r) => r.hostname);
   const routing = await syncRouting(t.id, t.slug, hosts);
   await invalidateTenant(t);
-  return { ok: `Published. Only ${t.business_name.replace(/\s*\(demo\)/i, "")} was refreshed${routing === "synced" ? "; routing updated in Global Config" : ""}.` };
+  // Post/redirect/get: a plain 303 returns immediately, even for no-JS form posts,
+  // instead of holding the response open for an in-response re-render after updateTag.
+  redirect(`/dashboard/sites/${t.id}?saved=published${routing === "synced" ? "&routing=synced" : ""}`);
 }
 
 export async function regenerateDraft(tenantId: string): Promise<FormState> {
@@ -208,7 +210,7 @@ export async function saveSettings(tenantId: string, _: FormState, fd: FormData)
   );
   // Phone, hours and colors live on the tenant record, so they go live right away.
   await invalidateTenant(t);
-  return { ok: "Saved. The live site shows the change now; other businesses are untouched." };
+  redirect(`/dashboard/sites/${t.id}/settings?saved=1`);
 }
 
 export async function saveLogo(tenantId: string, url: string): Promise<FormState> {
