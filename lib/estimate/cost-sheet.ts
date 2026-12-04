@@ -100,14 +100,34 @@ export type TenantCostSheet = { items: CostItem[]; laborRate: number; markupPct:
  * trade's starter sheet copied in on first use, so there is always something to
  * price from and the owner edits real rows rather than a hidden default.
  */
+type SnapshotRow = {
+  labor_rate: string | number; markup_pct: string | number; supplier_name: string | null; pricing_saved_at: string | null;
+  items: { sku: string; name: string; category: string; unit: string; unit_cost: string | number; labor_min: string | number }[] | string;
+};
+
+/**
+ * Rates and price list in ONE statement, so they always come from the same
+ * committed version of the sheet. Reading the rates from an earlier tenant query
+ * could pair an old crew rate with new labor minutes.
+ */
+async function readSheet(tenantId: string): Promise<SnapshotRow | null> {
+  const rows = await query<SnapshotRow>(
+    `select t.labor_rate, t.markup_pct, t.supplier_name, t.pricing_saved_at,
+            coalesce((select json_agg(json_build_object('sku', c.sku, 'name', c.name, 'category', c.category, 'unit', c.unit,
+                                                        'unit_cost', c.unit_cost, 'labor_min', c.labor_min) order by c.sort, c.sku)
+                        from cost_items c where c.tenant_id = t.id), '[]'::json) as items
+       from tenants t where t.id = $1`,
+    [tenantId],
+  );
+  return rows[0] ?? null;
+}
+
 export async function costSheetFor(t: TenantPricing): Promise<TenantCostSheet> {
   const treatment = treatmentFor(t);
   const profile = tradeProfile(treatment);
-  let rows = await query<{ sku: string; name: string; category: string; unit: string; unit_cost: string; labor_min: string }>(
-    "select sku, name, category, unit, unit_cost, labor_min from cost_items where tenant_id = $1 order by sort, sku",
-    [t.id],
-  );
-  if (rows.length === 0) {
+  let snap = await readSheet(t.id);
+  const itemsOf = (s: SnapshotRow | null) => (s ? (typeof s.items === "string" ? JSON.parse(s.items) : s.items) as Exclude<SnapshotRow["items"], string> : []);
+  if (itemsOf(snap).length === 0) {
     // The whole starter list goes in as one statement, so a concurrent reader
     // sees either no rows (and seeds too, harmlessly: on conflict do nothing)
     // or all of them, never a half-written sheet.
@@ -122,15 +142,16 @@ export async function costSheetFor(t: TenantPricing): Promise<TenantCostSheet> {
        on conflict (tenant_id, sku) do nothing`,
       [t.id, JSON.stringify(items)],
     );
-    rows = await query("select sku, name, category, unit, unit_cost, labor_min from cost_items where tenant_id = $1 order by sort, sku", [t.id]);
+    snap = await readSheet(t.id);
   }
+  const rows = itemsOf(snap);
   return {
     items: rows.map((r) => ({ sku: r.sku, name: r.name, category: r.category, unit: r.unit, unitCost: Number(r.unit_cost), laborMin: Number(r.labor_min) })),
     // Once the owner has saved rates, use them exactly as saved, including a 0% markup.
     // Before that, the trade's starter rates apply.
-    laborRate: t.pricing_saved_at ? Number(t.labor_rate) : profile.laborRate,
-    markupPct: t.pricing_saved_at ? Number(t.markup_pct) : profile.markupPct,
-    supplier: t.supplier_name || profile.supplier,
+    laborRate: snap?.pricing_saved_at ? Number(snap.labor_rate) : profile.laborRate,
+    markupPct: snap?.pricing_saved_at ? Number(snap.markup_pct) : profile.markupPct,
+    supplier: snap?.supplier_name || profile.supplier,
     treatment,
   };
 }
