@@ -33,40 +33,38 @@ export async function quoteFollowUp(quoteId: string) {
   const crm = syncToCrmStep(quoteId).catch(() => undefined);
 
   await notifyOwnerStep(quoteId);
-  if (wantsEstimate) {
-    // Decision: the estimate is best-effort, the follow-up is not. If any
-    // estimate step exhausts its retries, mark the estimate failed (the
-    // customer page then shows "we'll call you") and carry on to the callback
-    // window, so the owner is still reminded and the lead is never dropped.
-    try {
-      await instantEstimate(quoteId);
-    } catch {
-      await markEstimateFailed(quoteId);
-    }
-  }
+
+  // Decision: the estimate also runs alongside, not before, the follow-up. A
+  // slow model must not delay the callback timer or the owner's "Mark
+  // contacted". The estimate is best-effort and the follow-up is not: if any
+  // estimate step exhausts its retries, the estimate is marked failed (the
+  // customer page says the owner will call) and the follow-up carries on.
+  const estimate = wantsEstimate ? instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId)) : Promise.resolve();
+  // Background work the run finishes before it ends, whichever way it ends.
+  const settle = () => Promise.all([estimate, crm]);
 
   await recordWaiting(quoteId, followUpMinutes);
   const first = await Promise.race([contactedP, sleep(`${followUpMinutes}m`).then(() => "timeout" as const)]);
   if (first === "contacted") {
     await recordContacted(quoteId);
-    await crm;
+    await settle();
     return { quoteId, outcome: "contacted" };
   }
 
   const stillOpen = await markOverdueAndNudge(quoteId);
   if (!stillOpen) {
-    await crm;
+    await settle();
     return { quoteId, outcome: "contacted" };
   }
 
   const second = await Promise.race([contactedP, sleep(`${followUpMinutes * 3}m`).then(() => "timeout" as const)]);
   if (second === "contacted") {
     await recordContacted(quoteId);
-    await crm;
+    await settle();
     return { quoteId, outcome: "contacted-late" };
   }
   await closeAsStale(quoteId);
-  await crm;
+  await settle();
   return { quoteId, outcome: "stale" };
 }
 
@@ -360,7 +358,7 @@ async function markOverdueAndNudge(quoteId: string) {
     kind: "overdue_nudge",
     to: null,
     subject: `Reminder: ${q.name} is still waiting for a call`,
-    body: `${q.name} (${q.phone}) got their estimate and hasn't been called yet. Call them back, then mark it contacted in the dashboard.`,
+    body: `${q.name} (${q.phone}) asked for a quote and hasn't been called yet. Call them back, then mark it contacted in the dashboard.`,
   });
   if (via !== "duplicate") await logEvent(quoteId, "overdue_nudge");
   return true;
