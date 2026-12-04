@@ -8,7 +8,10 @@
  * Mcheath at English Wikipedia, public domain, via Wikimedia Commons.
  */
 
-/** The hand-made before/after pair behind the hero sliders. */
+/**
+ * The before/after pair behind the hero sliders: the same public-domain house,
+ * with an "after" drawn by the live pipeline (scope, render, price) on preview.
+ */
 export const HERO_SAMPLE = { src: "/samples/hero-before.jpg", after: "/samples/hero-after.jpg" } as const;
 export const SAMPLE_PHOTOS = {
   landscaping: [

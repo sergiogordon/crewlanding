@@ -100,7 +100,7 @@ export default function Presentation() {
             <div className="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr] lg:items-center">
               <div>
                 <Compare before={sample.src} after={sample.after} alt="A front yard" />
-                <p className="mt-2.5 text-xs text-muted-foreground">Drag the handle. A sample: the live demo draws this on whatever photo you send it.</p>
+                <p className="mt-2.5 text-xs text-muted-foreground">Drag the handle. A real house, redrawn by the same pipeline in about 20 seconds. Send your own photo and it does the same.</p>
               </div>
               <ol className="relative rounded-2xl border border-white/10 bg-white/[0.04] p-2">
                 {TIMELINE.map((s, i) => (

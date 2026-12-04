@@ -46,7 +46,7 @@ Supporting: Neon Postgres (Marketplace), Blob (photos and renderings), BotID and
 
 - **Real:** the hosted app, the workflow runs, the model calls through AI Gateway, the pricing engine and editable cost sheet, and the network hop to a CRM hosted on Cloudflare Workers.
 - **Sample:** every business, price and person. The public form substitutes a sample contact on the server, so no real details are stored and no email is sent (`lib/demo.ts`). If no model is reachable, the estimate uses a labeled template scope and skips the rendering.
-- **Sample photos:** the landscaping samples are a real house, so every "after" is drawn live: "1950s Ranch-style House California" by Mcheath at English Wikipedia, public domain, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1950s_Ranch-style_House_California.jpg). The hero slider on the landing page and storefront uses a separate hand-made pair.
+- **Sample photos:** the landscaping samples are a real house, so every "after" is drawn live: "1950s Ranch-style House California" by Mcheath at English Wikipedia, public domain, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1950s_Ranch-style_House_California.jpg). The hero slider on the landing page and storefront shows that house next to a rendering the live pipeline drew from it.
 
 ## Run it locally
 
