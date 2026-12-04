@@ -50,7 +50,10 @@ export const DAILY_AI_LIMIT_PER_ORG = 12;
 
 export async function aiBudgetLeft(orgId: string) {
   const rows = await query<{ n: number }>(
-    "select count(*)::int as n from ai_generations where org_id = $1 and created_at > now() - interval '1 day'",
+    // Only site drafting counts here. Estimate calls from public leads have their
+    // own allowance (lib/estimate/ai.ts), so customer traffic can't lock the
+    // owner out of drafting a site.
+    "select count(*)::int as n from ai_generations where org_id = $1 and feature = 'draft' and created_at > now() - interval '1 day'",
     [orgId],
   );
   return DAILY_AI_LIMIT_PER_ORG - (rows[0]?.n ?? 0);
@@ -124,8 +127,8 @@ async function logGeneration(
   outputTokens?: number,
 ) {
   await query(
-    `insert into ai_generations (id, org_id, tenant_id, model, ok, used_fallback_template, input_tokens, output_tokens, ms)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `insert into ai_generations (id, org_id, tenant_id, model, ok, used_fallback_template, input_tokens, output_tokens, ms, feature)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft')`,
     [newId("gen"), ctx.orgId, ctx.tenantId ?? null, r.model ?? null, ok, r.source === "template", inputTokens ?? null, outputTokens ?? null, r.ms],
   ).catch(() => undefined);
 }

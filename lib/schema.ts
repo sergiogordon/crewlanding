@@ -162,6 +162,8 @@ create table if not exists estimates (
 );
 
 alter table outbox add column if not exists delivered_at timestamptz;
+-- Which allowance a model call counts against: 'draft' (site drafting) or 'estimate' (public leads).
+alter table ai_generations add column if not exists feature text not null default 'draft';
 
 create table if not exists org_flags (
   org_id text primary key,

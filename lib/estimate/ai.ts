@@ -21,6 +21,22 @@ export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || 
 export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-3.1-flash-image";
 export const RENDER_FALLBACK = () => process.env.AI_RENDER_FALLBACK_MODEL || "google/gemini-2.5-flash-image";
 
+/**
+ * Estimates come from public traffic, so they get their own daily allowance per
+ * workspace, separate from site drafting. Past it, estimates still go out on the
+ * labeled template scope, priced the same way, with no model calls.
+ * About 3 calls per landscaping lead (scope + two renderings).
+ */
+export const DAILY_ESTIMATE_AI_LIMIT_PER_ORG = Number(process.env.DAILY_ESTIMATE_AI_LIMIT_PER_ORG) || 90;
+
+export async function estimateBudgetLeft(orgId: string) {
+  const rows = await query<{ n: number }>(
+    "select count(*)::int as n from ai_generations where org_id = $1 and feature = 'estimate' and created_at > now() - interval '1 day'",
+    [orgId],
+  );
+  return DAILY_ESTIMATE_AI_LIMIT_PER_ORG - (rows[0]?.n ?? 0);
+}
+
 export function gatewayAvailable() {
   if (process.env.AI_FORCE_FALLBACK === "1") return false;
   return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
@@ -62,6 +78,9 @@ export async function readAndScope(input: {
   if (!gatewayAvailable()) {
     return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason: "AI Gateway not configured" };
   }
+  if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) {
+    return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason: "Daily estimate AI limit reached" };
+  }
   try {
     const res = await generateText({
       model: VISION_MODEL(),
@@ -98,6 +117,7 @@ export type RenderResult = { bytes: Uint8Array; contentType: string; model: stri
 /** Redraws the customer's own photo with the plan applied. One retry on a second model. */
 export async function renderConcept(input: { photo: Photo; prompt: string; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
   if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
+  if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
   for (const model of [RENDER_MODEL(), RENDER_FALLBACK()]) {
     const started = Date.now();
@@ -142,8 +162,8 @@ async function compress(bytes: Uint8Array, contentType: string): Promise<{ bytes
 
 async function logGeneration(ctx: { orgId: string; tenantId: string }, model: string | null, ok: boolean, template: boolean, ms: number, inTok?: number, outTok?: number) {
   await query(
-    `insert into ai_generations (id, org_id, tenant_id, model, ok, used_fallback_template, input_tokens, output_tokens, ms)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `insert into ai_generations (id, org_id, tenant_id, model, ok, used_fallback_template, input_tokens, output_tokens, ms, feature)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'estimate')`,
     [newId("gen"), ctx.orgId, ctx.tenantId, model, ok, template, inTok ?? null, outTok ?? null, ms],
   ).catch(() => undefined);
 }
