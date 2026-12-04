@@ -17,6 +17,8 @@ import { siteKeyTag, tenantTag } from "./site-data";
 import { attachDomain, detachDomain, normalizeHost } from "./domains";
 import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
+import { defaultSheet } from "./estimate/cost-sheet";
+import { treatmentFor } from "./trades";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -349,11 +351,23 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
   if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
 
-  // One statement, so it commits atomically: an estimate being priced at the
-  // same moment sees the whole old sheet or the whole new one, never a partial
-  // or empty one (which would drop lines or re-seed the starter list).
-  // Upsert the kept SKUs and delete the removed ones, so no key is deleted and
-  // re-inserted within the statement.
+  await replaceCostSheet(t.id, rows, { laborRate: rates.data.laborRate, markupPct: rates.data.markupPct, supplier: rates.data.supplier });
+  redirect(`/dashboard/sites/${t.id}/costs?saved=1&rev=${Date.now()}`);
+}
+
+/**
+ * Replaces a tenant's price list and rates in ONE statement, so it commits
+ * atomically: an estimate being priced at the same moment sees the whole old
+ * sheet or the whole new one, never a partial or empty one (which would drop
+ * lines, or re-seed the starter list next to custom rates). Kept SKUs are
+ * upserted and removed ones deleted, so no key is deleted and re-inserted
+ * within the statement. `rates: null` restores the trade's starter rates.
+ */
+async function replaceCostSheet(
+  tenantId: string,
+  rows: { sku: string; name: string; category: string; unit: string; unitCost: number; laborMin: number }[],
+  rates: { laborRate: number; markupPct: number; supplier: string } | null,
+) {
   const items = rows.map((r, i) => ({ id: newId("ci"), sku: r.sku, name: r.name, category: r.category, unit: r.unit, unit_cost: r.unitCost, labor_min: r.laborMin, sort: i }));
   await query(
     `with incoming as (
@@ -361,7 +375,9 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
          as x(id text, sku text, name text, category text, unit text, unit_cost numeric, labor_min numeric, sort integer)
      ),
      rates as (
-       update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4, pricing_saved_at = now() where id = $1
+       update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4,
+              pricing_saved_at = case when $6 then now() else null end
+        where id = $1
      ),
      removed as (
        delete from cost_items where tenant_id = $1 and sku not in (select sku from incoming)
@@ -371,16 +387,16 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
      on conflict (tenant_id, sku) do update set
        name = excluded.name, category = excluded.category, unit = excluded.unit,
        unit_cost = excluded.unit_cost, labor_min = excluded.labor_min, sort = excluded.sort, updated_at = now()`,
-    [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier, JSON.stringify(items)],
+    [tenantId, rates?.laborRate ?? 0, rates?.markupPct ?? 0, rates?.supplier ?? null, JSON.stringify(items), rates !== null],
   );
-  redirect(`/dashboard/sites/${t.id}/costs?saved=1&rev=${Date.now()}`);
 }
 
 export async function resetCostSheet(tenantId: string) {
   const session = await requireSession();
   const t = await tenantForSession(tenantId, session);
   if (!t) return;
-  await query("delete from cost_items where tenant_id = $1", [t.id]);
-  await query("update tenants set labor_rate = 0, markup_pct = 0, supplier_name = null, pricing_saved_at = null where id = $1", [t.id]);
+  // Same single statement as a save: the starter list and the starter rates go
+  // in together, so a concurrent estimate never sees an empty or half-reset sheet.
+  await replaceCostSheet(t.id, defaultSheet(treatmentFor(t)), null);
   redirect(`/dashboard/sites/${t.id}/costs?saved=reset&rev=${Date.now()}`);
 }
