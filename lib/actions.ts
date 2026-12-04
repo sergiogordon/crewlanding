@@ -1,0 +1,292 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { updateTag, refresh } from "next/cache";
+import { timingSafeEqual } from "node:crypto";
+import { resumeHook } from "workflow/api";
+import { z } from "zod";
+import { createSession, destroySession, getSession, newSandboxSession, requireSession, tenantForSession, DEMO_ORG_ID, DEMO_ORG_NAME } from "./auth";
+import { query, one, newId } from "./db";
+import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, type SiteContent } from "./content";
+import { aiBudgetLeft, draftSite } from "./ai";
+import { slugify, RESERVED_SLUGS } from "./hosts";
+import { syncRouting } from "./routing";
+import { logEvent } from "./leads";
+import { contactedToken } from "./tokens";
+import { siteKeyTag, tenantTag } from "./site-data";
+import { attachDomain, detachDomain, normalizeHost } from "./domains";
+import { crmRequest } from "./crm";
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+function same(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+// ---------- sign-in ----------
+
+export async function signInDemo(_: FormState, fd: FormData): Promise<FormState> {
+  const passcode = String(fd.get("passcode") || "").trim();
+  const expected = process.env.DEMO_PASSCODE || (process.env.NODE_ENV !== "production" ? "demo" : "");
+  if (!expected || !same(passcode, expected)) return { error: "That passcode isn't right." };
+  await createSession({ orgId: DEMO_ORG_ID, orgName: DEMO_ORG_NAME, kind: "demo" });
+  redirect("/dashboard");
+}
+
+export async function signInSandbox() {
+  const existing = await getSession();
+  if (!existing) await createSession(newSandboxSession());
+  redirect("/dashboard/new");
+}
+
+export async function signOut() {
+  await destroySession();
+  redirect("/sign-in");
+}
+
+// ---------- onboarding ----------
+
+async function uniqueSlug(base: string) {
+  let slug = base || "business";
+  if (RESERVED_SLUGS.has(slug)) slug = `${slug}-site`;
+  for (let i = 0; i < 20; i++) {
+    const candidate = i === 0 ? slug : `${slug}-${i + 1}`;
+    const taken = await one("select 1 from tenants where slug = $1", [candidate]);
+    if (!taken) return candidate;
+  }
+  return `${slug}-${Date.now().toString(36)}`;
+}
+
+export async function createSite(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const parsed = OnboardingSchema.safeParse(Object.fromEntries(fd.entries()));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
+  const a = parsed.data;
+
+  const count = await one<{ n: number }>("select count(*)::int as n from tenants where org_id = $1", [session.orgId]);
+  if (session.kind === "sandbox" && (count?.n ?? 0) >= 3) return { error: "Sandbox accounts can create up to 3 sites." };
+  if ((await aiBudgetLeft(session.orgId)) <= 0) return { error: "Daily AI limit reached for this account. Try again tomorrow." };
+
+  const id = newId("t");
+  const wantSlug = slugify(String(fd.get("slug") || "") || a.businessName);
+  const slug = await uniqueSlug(wantSlug);
+  const accent = (String(fd.get("accent") || "forest") as keyof typeof ACCENTS) in ACCENTS ? String(fd.get("accent")) : "forest";
+  const followUp = session.kind === "sandbox" ? 2 : 1440;
+
+  await query(
+    `insert into tenants (id, slug, business_name, trade, service_area, phone, email, hours, accent, org_id, follow_up_minutes)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [id, slug, a.businessName, a.trade, a.serviceArea, a.phone, a.email || null, a.hours || null, accent, session.orgId, followUp],
+  );
+  const draft = await draftSite(a, { orgId: session.orgId, tenantId: id });
+  await query(
+    "insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)",
+    [newId("v"), id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template"],
+  );
+  redirect(`/dashboard/sites/${id}?drafted=${draft.source}`);
+}
+
+// ---------- editing & publishing ----------
+
+function contentFromForm(fd: FormData): SiteContent {
+  const list = (prefix: string) => {
+    const out: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const v = fd.get(`${prefix}.${i}`);
+      if (v != null && String(v).trim()) out.push(String(v).trim());
+    }
+    return out;
+  };
+  const services: SiteContent["services"] = [];
+  for (let i = 0; i < 8; i++) {
+    const name = String(fd.get(`services.${i}.name`) || "").trim();
+    const description = String(fd.get(`services.${i}.description`) || "").trim();
+    const icon = String(fd.get(`services.${i}.icon`) || "wrench");
+    if (name) services.push({ name, description, icon: (ICONS as readonly string[]).includes(icon) ? (icon as SiteContent["services"][number]["icon"]) : "wrench" });
+  }
+  const faq: SiteContent["faq"] = [];
+  for (let i = 0; i < 8; i++) {
+    const q = String(fd.get(`faq.${i}.q`) || "").trim();
+    const a = String(fd.get(`faq.${i}.a`) || "").trim();
+    if (q) faq.push({ q, a });
+  }
+  const s = (k: string) => String(fd.get(k) || "").trim();
+  return {
+    headline: s("headline"),
+    subhead: s("subhead"),
+    services,
+    differentiators: list("differentiators"),
+    about: { heading: s("about.heading"), body: s("about.body") },
+    faq,
+    cta: { heading: s("cta.heading"), body: s("cta.body"), button: s("cta.button") },
+    seo: { title: s("seo.title"), description: s("seo.description") },
+  };
+}
+
+function friendlyZod(err: z.ZodError) {
+  const i = err.issues[0];
+  if (!i) return "Please check the content.";
+  const path = i.path.join(" › ").replace(/\b(\d+)\b/g, (n) => `#${Number(n) + 1}`);
+  return `${path}: ${i.message}`;
+}
+
+async function invalidateTenant(t: { id: string; slug: string }) {
+  updateTag(tenantTag(t.id));
+  updateTag(siteKeyTag(t.id));
+  updateTag(siteKeyTag(t.slug));
+}
+
+export async function saveContent(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const parsed = SiteContentSchema.safeParse(contentFromForm(fd));
+  if (!parsed.success) return { error: friendlyZod(parsed.error) };
+
+  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [t.id]);
+  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft','manual')", [
+    newId("v"), t.id, JSON.stringify(parsed.data),
+  ]);
+
+  if (fd.get("intent") !== "publish") return { ok: "Draft saved. Publish when you're ready." };
+
+  await query("update site_versions set status = 'archived' where tenant_id = $1 and status = 'published'", [t.id]);
+  await query("update site_versions set status = 'published', published_at = now() where tenant_id = $1 and status = 'draft'", [t.id]);
+  await query("update tenants set launched_at = coalesce(launched_at, now()) where id = $1", [t.id]);
+  const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1", [t.id])).map((r) => r.hostname);
+  const routing = await syncRouting(t.id, t.slug, hosts);
+  await invalidateTenant(t);
+  return { ok: `Published. Only ${t.business_name.replace(/\s*\(demo\)/i, "")} was refreshed${routing === "synced" ? "; routing updated in Global Config" : ""}.` };
+}
+
+export async function regenerateDraft(tenantId: string): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  if ((await aiBudgetLeft(session.orgId)) <= 0) return { error: "Daily AI limit reached for this account." };
+  const last = await one<{ content_json: SiteContent }>(
+    "select content_json from site_versions where tenant_id = $1 order by created_at desc limit 1",
+    [t.id],
+  );
+  const services = last?.content_json?.services?.map((s) => s.name).join(", ") || t.trade;
+  const difference = last?.content_json?.differentiators?.join(". ") || "Locally owned";
+  const draft = await draftSite(
+    { businessName: t.business_name, trade: t.trade, serviceArea: t.service_area, services, difference, phone: t.phone, hours: t.hours ?? "", email: t.email ?? "" },
+    { orgId: session.orgId, tenantId: t.id },
+  );
+  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [t.id]);
+  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)", [
+    newId("v"), t.id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template",
+  ]);
+  redirect(`/dashboard/sites/${t.id}?drafted=${draft.source}`);
+}
+
+// ---------- business details (facts the AI never writes) ----------
+
+const SettingsSchema = z.object({
+  businessName: z.string().trim().min(2).max(60),
+  phone: z.string().trim().regex(/^[0-9()+.\-\s]{7,20}$/, "Enter a phone number"),
+  hours: z.string().trim().max(60),
+  serviceArea: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().max(120).optional().or(z.literal("")),
+  accent: z.enum(Object.keys(ACCENTS) as [keyof typeof ACCENTS, ...(keyof typeof ACCENTS)[]]),
+  followUpMinutes: z.coerce.number().int().min(1).max(60 * 24 * 7),
+});
+
+export async function saveSettings(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const p = SettingsSchema.safeParse(Object.fromEntries(fd.entries()));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Please check the form." };
+  const s = p.data;
+  await query(
+    `update tenants set business_name=$2, phone=$3, hours=$4, service_area=$5, email=$6, accent=$7, follow_up_minutes=$8 where id=$1 and org_id=$9`,
+    [t.id, s.businessName, s.phone, s.hours || null, s.serviceArea, s.email || null, s.accent, s.followUpMinutes, session.orgId],
+  );
+  // Phone, hours and colors live on the tenant record, so they go live right away.
+  await invalidateTenant(t);
+  return { ok: "Saved. The live site shows the change now; other businesses are untouched." };
+}
+
+export async function saveLogo(tenantId: string, url: string): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  if (!/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//.test(url)) return { error: "Upload failed." };
+  await query("update tenants set logo_url = $2 where id = $1", [t.id, url]);
+  await query("insert into assets (id, tenant_id, blob_url, kind) values ($1,$2,$3,'logo')", [newId("a"), t.id, url]);
+  await invalidateTenant(t);
+  return { ok: "Logo updated." };
+}
+
+// ---------- leads ----------
+
+export async function markContacted(quoteId: string) {
+  const session = await requireSession();
+  const q = await one<{ id: string; tenant_id: string; status: string }>(
+    "select q.id, q.tenant_id, q.status from quote_requests q join tenants t on t.id = q.tenant_id where q.id = $1 and t.org_id = $2",
+    [quoteId, session.orgId],
+  );
+  if (!q || q.status === "contacted") return;
+  try {
+    // Resume the waiting workflow; it records the event and ends its timer.
+    await resumeHook(contactedToken(q.id), { by: session.orgName });
+  } catch {
+    // Workflow already finished (e.g. closed as stale) or never started: update directly.
+    const rows = await query("update quote_requests set status = 'contacted', contacted_at = now() where id = $1 and status <> 'contacted' returning id", [q.id]);
+    if (rows.length) await logEvent(q.id, "contacted", "Recorded directly");
+  }
+  // Give the workflow a moment to write its step so the UI shows it.
+  for (let i = 0; i < 10; i++) {
+    const r = await one<{ status: string }>("select status from quote_requests where id = $1", [q.id]);
+    if (r?.status === "contacted") break;
+    await new Promise((res) => setTimeout(res, 300));
+  }
+  refresh();
+}
+
+// ---------- custom domains ----------
+
+export async function addDomain(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const host = normalizeHost(String(fd.get("hostname") || ""));
+  if (!host) return { error: "Enter a domain like joeslandscaping.com or www.joeslandscaping.com" };
+  const taken = await one<{ tenant_id: string }>("select tenant_id from domains where hostname = $1", [host]);
+  if (taken && taken.tenant_id !== t.id) return { error: "That domain is already connected to another site." };
+  if (!taken) {
+    await query("insert into domains (id, tenant_id, hostname, kind) values ($1,$2,$3,'custom')", [newId("d"), t.id, host]);
+  }
+  const res = await attachDomain(host);
+  await syncRouting(t.id, t.slug, [host]);
+  updateTag(siteKeyTag(t.id));
+  return res.attached ? { ok: `${host} added. Add the DNS record below, then check again.` } : { ok: `${host} saved. ${res.note ?? ""}` };
+}
+
+export async function removeDomain(tenantId: string, hostname: string) {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return;
+  const rows = await query("delete from domains where tenant_id = $1 and hostname = $2 returning hostname", [t.id, hostname]);
+  if (rows.length) {
+    await detachDomain(hostname);
+    await syncRouting(t.id, t.slug, [], [hostname]);
+  }
+  refresh();
+}
+
+// ---------- CRM (external system on Cloudflare) ----------
+
+/** Demo control: make the agency CRM return 503s so the workflow's retries are visible. */
+export async function setCrmOutage(on: boolean) {
+  const session = await requireSession();
+  if (session.kind !== "demo") return { error: "Only the demo agency can switch the shared CRM." };
+  const res = await crmRequest("/admin/outage", { method: "POST", body: JSON.stringify({ on }) });
+  if (!res?.ok) return { error: "The CRM didn't answer. Try again." };
+  refresh();
+  return { ok: on ? "CRM outage on for up to 10 minutes." : "CRM back online." };
+}
