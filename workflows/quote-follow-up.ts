@@ -116,7 +116,7 @@ async function syncToCrmStep(quoteId: string) {
   await query("update quote_requests set crm_status = 'failed' where id = $1", [quoteId]);
   await logEvent(quoteId, "crm_failed", `CRM returned ${r.status || "no response"} after ${meta.attempt} attempts. Lead kept here.`);
 }
-syncToCrmStep.maxRetries = 5;
+syncToCrmStep.maxRetries = 8;
 
 async function recordWaiting(quoteId: string, minutes: number) {
   "use step";
