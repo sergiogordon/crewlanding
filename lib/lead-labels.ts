@@ -12,6 +12,7 @@ export const EVENT_LABELS: Record<string, string> = {
   estimate_sent: "Estimate sent to the customer",
   estimate_viewed: "Customer opened the estimate",
   estimate_accepted: "Customer asked for a site visit",
+  estimate_failed: "Instant estimate failed",
   crm_synced: "Sent to CRM",
   crm_retry: "CRM unavailable, retrying",
   crm_failed: "CRM sync failed",

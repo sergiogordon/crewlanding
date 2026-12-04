@@ -33,7 +33,17 @@ export async function quoteFollowUp(quoteId: string) {
   const crm = syncToCrmStep(quoteId).catch(() => undefined);
 
   await notifyOwnerStep(quoteId);
-  if (wantsEstimate) await instantEstimate(quoteId);
+  if (wantsEstimate) {
+    // Decision: the estimate is best-effort, the follow-up is not. If any
+    // estimate step exhausts its retries, mark the estimate failed (the
+    // customer page then shows "we'll call you") and carry on to the callback
+    // window, so the owner is still reminded and the lead is never dropped.
+    try {
+      await instantEstimate(quoteId);
+    } catch {
+      await markEstimateFailed(quoteId);
+    }
+  }
 
   await recordWaiting(quoteId, followUpMinutes);
   const first = await Promise.race([contactedP, sleep(`${followUpMinutes}m`).then(() => "timeout" as const)]);
@@ -66,9 +76,10 @@ export async function quoteFollowUp(quoteId: string) {
  */
 async function instantEstimate(quoteId: string) {
   const scoped = await scopeFromPhotos(quoteId);
-  // One rendering per photo, drawn in parallel. A rendering that fails is
+  // One rendering per photo, drawn in parallel. A rendering that fails, even
+  // after its retry (an unreadable photo, a Blob write error), is recorded as
   // skipped; it never holds up the priced estimate.
-  await Promise.all(scoped.renderPhotoIds.map((photoId, i) => drawConcept(quoteId, photoId, i)));
+  await Promise.all(scoped.renderPhotoIds.map((photoId, i) => drawConcept(quoteId, photoId, i).catch(() => recordRenderFailed(quoteId, i))));
   await priceFromCostSheet(quoteId);
   await sendEstimate(quoteId);
 }
@@ -251,6 +262,20 @@ async function sendEstimate(quoteId: string) {
   const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
   const s = Math.max(1, Math.round(ms / 1000));
   await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (demo: no email sent)"}`);
+}
+
+async function recordRenderFailed(quoteId: string, index: number) {
+  "use step";
+  const { logEvent } = await import("@/lib/leads");
+  await logEvent(quoteId, "render_skipped", `View ${index + 1} could not be drawn`);
+}
+
+async function markEstimateFailed(quoteId: string) {
+  "use step";
+  const { logEventOnce } = await import("@/lib/leads");
+  const { query } = await import("@/lib/db");
+  const rows = await query("update quote_requests set estimate_status = 'failed' where id = $1 and estimate_status <> 'sent' returning id", [quoteId]);
+  if (rows.length) await logEventOnce(quoteId, "estimate_failed", "The owner will call with an estimate");
 }
 
 async function syncToCrmStep(quoteId: string) {

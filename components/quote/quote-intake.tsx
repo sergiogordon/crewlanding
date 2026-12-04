@@ -137,8 +137,12 @@ export function QuoteIntake(p: IntakeProps) {
     setBusy(true);
     try {
       const have = new Set(shots.map((s) => s.label));
+      // Same cap as hand-picked photos: only fill the slots that are left.
+      let room = MAX_PHOTOS - shots.filter((s) => s.status !== "error").length;
       for (const s of p.samples) {
         if (have.has(s.label)) continue;
+        if (room <= 0) { setError(`Up to ${MAX_PHOTOS} photos is plenty.`); break; }
+        room--;
         const res = await fetch(s.src);
         if (!res.ok) throw new Error("Couldn't load the sample photo.");
         await upload(await res.blob(), s.label, s.key);

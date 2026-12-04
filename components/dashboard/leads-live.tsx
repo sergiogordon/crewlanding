@@ -66,6 +66,11 @@ function lanes(l: LeadCard, feed: LeadFeed, left: (at: string, s: number) => num
     { key: "sent", icon: Send, label: "Estimate sent", state: sent ? "done" : "todo", note: sent && l.sentAt ? `in ${duration(new Date(l.sentAt).getTime() - new Date(l.createdAt).getTime())}` : undefined },
   ];
   if (l.estimateStatus === "none" && !l.token) customer.splice(1, 4);
+  if (l.estimateStatus === "failed") {
+    // Keep what finished, replace the rest with one clear failure node.
+    const keep = customer.filter((n) => n.state === "done" || n.state === "skip");
+    customer.splice(0, customer.length, ...keep, { key: "failed", icon: AlertTriangle, label: "Estimate failed", state: "warn", note: "owner calls instead" });
+  }
 
   // Lane 2: the external CRM, where retries show.
   const retries = ev("crm_retry");
