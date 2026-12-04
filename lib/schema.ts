@@ -1,0 +1,108 @@
+// Single source of truth for the schema. Applied idempotently on first query
+// in each server instance (CREATE ... IF NOT EXISTS), so there is no separate
+// migration step to forget during the demo.
+export const SCHEMA_SQL = `
+create table if not exists tenants (
+  id text primary key,
+  slug text unique not null,
+  business_name text not null,
+  trade text not null,
+  service_area text not null,
+  phone text not null,
+  email text,
+  hours text,
+  accent text not null default 'forest',
+  org_id text not null,
+  logo_url text,
+  follow_up_minutes integer not null default 1440,
+  created_at timestamptz not null default now(),
+  launched_at timestamptz
+);
+create index if not exists tenants_org_idx on tenants(org_id);
+
+create table if not exists domains (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  hostname text unique not null,
+  kind text not null,
+  verified boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists site_versions (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  content_json jsonb not null,
+  status text not null,
+  source text not null default 'manual',
+  created_at timestamptz not null default now(),
+  published_at timestamptz
+);
+create index if not exists site_versions_tenant_idx on site_versions(tenant_id, status);
+
+create table if not exists assets (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  blob_url text not null,
+  kind text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists quote_requests (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  name text not null,
+  phone text not null,
+  email text,
+  service text,
+  message text,
+  status text not null default 'new',
+  crm_status text not null default 'pending',
+  workflow_run_id text,
+  created_at timestamptz not null default now(),
+  contacted_at timestamptz
+);
+create index if not exists quote_requests_tenant_idx on quote_requests(tenant_id, created_at desc);
+
+create table if not exists lead_events (
+  id bigserial primary key,
+  quote_id text not null references quote_requests(id) on delete cascade,
+  type text not null,
+  detail text,
+  at timestamptz not null default now()
+);
+create index if not exists lead_events_quote_idx on lead_events(quote_id, at);
+
+create table if not exists outbox (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  quote_id text,
+  kind text not null,
+  to_addr text not null,
+  subject text not null,
+  body text not null,
+  delivered_via text not null default 'inbox',
+  created_at timestamptz not null default now(),
+  unique (quote_id, kind)
+);
+
+create table if not exists ai_generations (
+  id text primary key,
+  org_id text not null,
+  tenant_id text,
+  model text,
+  ok boolean not null,
+  used_fallback_template boolean not null default false,
+  input_tokens integer,
+  output_tokens integer,
+  ms integer,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists bot_blocks (
+  id bigserial primary key,
+  tenant_id text,
+  reason text not null,
+  at timestamptz not null default now()
+);
+`;
