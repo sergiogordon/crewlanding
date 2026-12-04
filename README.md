@@ -22,7 +22,7 @@ All businesses, people and leads in the demo are made up.
 | Workflow | The quote follow-up: notify, CRM sync with backoff, durable `sleep`, nudge, resume on a hook. |
 | Cache Components (`use cache`, `cacheTag`, `updateTag`) | Published sites are cached per tenant; Publish invalidates one tenant only. |
 | BotID | Classifies quote submissions before anything is written. |
-| Vercel Firewall | Rate-limit rule on the quote endpoint (see the walkthrough). |
+| Vercel Firewall | Planned rate-limit rule on the quote endpoint (10 per IP per minute); see limitations in the walkthrough. |
 | Blob | Logo uploads straight from the browser (`handleUpload`, ownership check, images only, 2 MB). |
 | Vercel SDK (Domains) | Add, verify and check custom domains, showing the exact DNS records. |
 | OIDC federation | The app calls the external CRM with its own short-lived Vercel identity token. No shared secret. |

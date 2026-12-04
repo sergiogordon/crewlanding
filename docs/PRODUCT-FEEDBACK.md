@@ -21,3 +21,5 @@ Only things I ran into while building this, Dec 3–7, 2026. Each item says what
 9. **New projects default to Vercel Authentication on every deployment except custom domains.** Right for most teams, but for a public demo it means the production `*.vercel.app` URL asks reviewers to log in. It wasn't obvious from the project overview which URL a signed-out visitor could open.
 
 10. **Workflow's dev experience was smooth.** `sleep`, `createHook`/`resumeHook`, `RetryableError` with `retryAfter` and `getStepMetadata()` did exactly what the docs said, locally with no extra setup. The one thing I wanted was a per-run step timeline I could link to from my own dashboard; I built one from my own event table instead.
+
+11. **Firewall rule creation through the API returned an internal name.** Adding a rate-limit custom rule with the MCP server's `update_firewall_config` came back `403: You don't have permission to update the seawall config.` The permission may well be right for this account, but "seawall" isn't a name a customer would recognize, and the message doesn't say which role or plan the action needs.

@@ -153,6 +153,7 @@ The presentation page shows the demo's own numbers from the database and labels 
 
 - One theme with accent colors; no billing; no per-tenant analytics (Web Analytics filters don't include hostname, so it would need custom events).
 - Demo sign-in, not Clerk.
+- The Firewall rate-limit rule for `POST /api/quote` (10 per IP per minute) is designed but not applied: creating it through the API was refused for this account. BotID and the honeypot are live; the rule is one dashboard step.
 - Global Config writes need a Vercel API token that this deployment doesn't hold, so new sites route through the database fallback.
 - The CRM mock is a stand-in for a real CRM's API; field mapping for a specific CRM is not built.
 - Owner email goes to an in-app inbox unless Resend is configured.
