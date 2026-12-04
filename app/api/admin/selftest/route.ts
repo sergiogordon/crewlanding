@@ -58,7 +58,9 @@ export async function GET(req: Request) {
     business: "Brazos Valley Landscaping", profile: tradeProfile(sheet.treatment), sheet: sheet.items, ctx,
   });
   out.scope = { source: scoped.source, model: scoped.model, ms: scoped.ms, reason: scoped.reason, draft: scoped.draft };
-  out.pricing = priceScope(scoped.draft.scope, sheet.items, sheet);
+  if (url.searchParams.get("debug") === "1" && scoped.source === "template") out.debug = await debugScope(photo, sheet.items.map((i) => i.sku));
+  const pricing = priceScope(scoped.draft.scope, sheet.items, sheet);
+  out.pricing = { lines: pricing.lines.length, low: pricing.low, high: pricing.high, dropped: pricing.dropped };
 
   if (scoped.draft.renderPrompt) {
     const started = Date.now();
@@ -70,4 +72,19 @@ export async function GET(req: Request) {
     }
   } else out.render = { skipped: "no renderPrompt" };
   return NextResponse.json(out);
+}
+
+/** Raw model text for diagnosing a schema mismatch. */
+async function debugScope(photo: { bytes: Uint8Array; contentType: string }, skus: string[]) {
+  try {
+    const { VISION_MODEL } = await import("@/lib/estimate/ai");
+    const res = await generateText({
+      model: VISION_MODEL(),
+      messages: [{ role: "user", content: [{ type: "text", text: `Describe this yard in one sentence, then name two of these SKUs that fit: ${skus.slice(0, 8).join(", ")}` }, { type: "file", data: photo.bytes, mediaType: photo.contentType }] }],
+      abortSignal: AbortSignal.timeout(40_000),
+    });
+    return { text: res.text.slice(0, 400), model: res.response?.modelId };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message.slice(0, 400) : String(err) };
+  }
 }

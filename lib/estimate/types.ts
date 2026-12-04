@@ -1,31 +1,55 @@
 import { z } from "zod";
 import type { Pricing } from "./pricing";
 
-/** What the vision model may say about a lead. Prices are deliberately absent. */
+/**
+ * What the vision model may say about a lead. Prices are deliberately absent.
+ *
+ * Decision: the schema sent to the model is loose (no length limits, which
+ * providers don't enforce and models overshoot), and `tidyDraft` then trims
+ * and bounds everything. A slightly long sentence should never cost the
+ * customer a real estimate.
+ */
 export function draftSchema(skus: string[]) {
   return z.object({
     usable: z.boolean().describe("true if the photos (or the description) show enough to scope a first estimate"),
-    summary: z.string().min(20).max(420).describe("Two or three plain sentences to the homeowner about what you see"),
-    observations: z.array(z.string().min(6).max(140)).min(2).max(5).describe("Specific things visible in the photos"),
+    summary: z.string().describe("Two or three plain sentences to the homeowner about what you see. Under 60 words."),
+    observations: z.array(z.string()).describe("3 to 5 specific things visible in the photos, one short sentence each"),
     concept: z.object({
-      title: z.string().min(4).max(60),
-      description: z.string().min(30).max(420).describe("The plan in plain words: what gets built, planted, repaired or replaced"),
+      title: z.string().describe("A short name for the plan, under 8 words"),
+      description: z.string().describe("The plan in plain words: what gets built, planted, repaired or replaced. Under 70 words."),
     }),
     scope: z
       .array(z.object({
         sku: z.enum(skus as [string, ...string[]]),
-        qty: z.number().positive().max(400),
-        why: z.string().min(4).max(120).describe("Why this line and how the quantity was estimated"),
+        qty: z.number().describe("Quantity in the item's unit. Greater than zero."),
+        why: z.string().describe("Why this line and how the quantity was estimated, under 20 words"),
       }))
-      .min(1)
-      .max(10),
-    assumptions: z.array(z.string().min(6).max(140)).min(1).max(4).describe("What you assumed that a site visit will confirm"),
-    renderPrompt: z.string().max(700).describe("For yard photos: a precise instruction for redrawing the same photo with the finished design. Empty for repairs."),
+      .describe("3 to 8 line items from the cost sheet"),
+    assumptions: z.array(z.string()).describe("2 to 4 things you assumed that a site visit will confirm"),
+    renderPrompt: z.string().describe("For yard photos: a precise instruction for redrawing the same photo with the finished design. Empty string for repairs."),
     confidence: z.enum(["low", "medium", "high"]),
   });
 }
 
 export type EstimateDraft = z.infer<ReturnType<typeof draftSchema>>;
+
+const clip = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+/** Bounds a model's draft for display and pricing. Returns null if nothing usable is left. */
+export function tidyDraft(d: EstimateDraft): EstimateDraft | null {
+  const scope = (d.scope ?? []).filter((l) => l && Number.isFinite(l.qty) && l.qty > 0).slice(0, 10).map((l) => ({ sku: l.sku, qty: l.qty, why: clip(l.why, 160) }));
+  if (!scope.length || !clip(d.summary, 10)) return null;
+  return {
+    usable: Boolean(d.usable),
+    summary: clip(d.summary, 520),
+    observations: (d.observations ?? []).map((o) => clip(o, 180)).filter(Boolean).slice(0, 5),
+    concept: { title: clip(d.concept?.title, 70) || "Your project", description: clip(d.concept?.description, 560) },
+    scope,
+    assumptions: (d.assumptions ?? []).map((o) => clip(o, 180)).filter(Boolean).slice(0, 4),
+    renderPrompt: clip(d.renderPrompt, 1200),
+    confidence: d.confidence ?? "medium",
+  };
+}
 
 export type EstimateStage = "received" | "reading" | "drawing" | "pricing" | "sent" | "failed";
 

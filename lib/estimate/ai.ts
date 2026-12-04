@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
 import type { CostItem } from "./pricing";
-import { draftSchema, type EstimateDraft } from "./types";
+import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 
 /**
  * The two model calls behind an instant estimate, both through AI Gateway.
@@ -80,7 +80,8 @@ export async function readAndScope(input: {
         gateway: { models: VISION_FALLBACKS(), user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-scope"] },
       },
     });
-    const draft = schema.parse(res.output);
+    const draft = tidyDraft(schema.parse(res.output));
+    if (!draft) throw new Error("Model returned an empty scope");
     const meta = res.providerMetadata as { gateway?: { routing?: { resolvedProviderApiModelId?: string } } } | undefined;
     const model = meta?.gateway?.routing?.resolvedProviderApiModelId || res.response?.modelId || VISION_MODEL();
     await logGeneration(input.ctx, model, true, false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
@@ -119,13 +120,24 @@ export async function renderConcept(input: { photo: Photo; prompt: string; ctx: 
       });
       const file = res.files.find((f) => f.mediaType.startsWith("image/"));
       await logGeneration(input.ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
-      if (file) return { bytes: file.uint8Array, contentType: file.mediaType, model };
+      if (file) return { ...(await compress(file.uint8Array, file.mediaType)), model };
     } catch (err) {
       last = err instanceof Error ? err.message.slice(0, 200) : "image model error";
       await logGeneration(input.ctx, model, false, false, Date.now() - started);
     }
   }
   return { error: last };
+}
+
+/** Image models return multi-megabyte PNGs. Re-encode for the web; if sharp isn't available, keep the original. */
+async function compress(bytes: Uint8Array, contentType: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const out = await sharp(bytes).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+    return { bytes: new Uint8Array(out), contentType: "image/jpeg" };
+  } catch {
+    return { bytes, contentType };
+  }
 }
 
 async function logGeneration(ctx: { orgId: string; tenantId: string }, model: string | null, ok: boolean, template: boolean, ms: number, inTok?: number, outTok?: number) {
