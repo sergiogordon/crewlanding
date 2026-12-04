@@ -105,4 +105,63 @@ create table if not exists bot_blocks (
   reason text not null,
   at timestamptz not null default now()
 );
+
+alter table tenants add column if not exists labor_rate numeric not null default 0;
+alter table tenants add column if not exists markup_pct numeric not null default 0;
+alter table tenants add column if not exists supplier_name text;
+alter table tenants add column if not exists instant_estimates boolean not null default true;
+
+alter table quote_requests add column if not exists token text;
+alter table quote_requests add column if not exists address text;
+alter table quote_requests add column if not exists estimate_status text not null default 'none';
+alter table quote_requests add column if not exists estimate_sent_at timestamptz;
+alter table quote_requests add column if not exists accepted_at timestamptz;
+create unique index if not exists quote_requests_token_idx on quote_requests(token);
+
+create table if not exists cost_items (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  sku text not null,
+  name text not null,
+  category text not null,
+  unit text not null,
+  unit_cost numeric not null default 0,
+  labor_min numeric not null default 0,
+  sort integer not null default 0,
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, sku)
+);
+
+create table if not exists media (
+  id text primary key,
+  tenant_id text not null references tenants(id) on delete cascade,
+  quote_id text,
+  kind text not null,
+  url text,
+  content_type text not null,
+  data text,
+  label text,
+  bytes integer,
+  sort integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists media_quote_idx on media(quote_id, kind, sort);
+
+create table if not exists estimates (
+  quote_id text primary key references quote_requests(id) on delete cascade,
+  tenant_id text not null references tenants(id) on delete cascade,
+  draft jsonb,
+  pricing jsonb,
+  source text,
+  model text,
+  render_model text,
+  ms integer,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists org_flags (
+  org_id text primary key,
+  crm_drill_until timestamptz
+);
 `;

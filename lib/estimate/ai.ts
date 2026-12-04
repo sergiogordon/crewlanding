@@ -1,0 +1,215 @@
+import { generateText, Output } from "ai";
+import { query, newId } from "@/lib/db";
+import type { TradeProfile } from "@/lib/trades";
+import type { CostItem } from "./pricing";
+import { draftSchema, type EstimateDraft } from "./types";
+
+/**
+ * The two model calls behind an instant estimate, both through AI Gateway.
+ *
+ *  1. readAndScope: a vision model looks at the customer's photos and returns
+ *     typed JSON: what it sees, a plan, and which cost-sheet SKUs the job needs.
+ *  2. renderConcept: an image model redraws the customer's own photo with the
+ *     plan applied (landscaping only).
+ *
+ * Neither call can put a price on the page. See pricing.ts.
+ */
+export const VISION_MODEL = () => process.env.AI_VISION_MODEL || process.env.AI_PRIMARY_MODEL || "openai/gpt-5-mini";
+export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "google/gemini-2.5-flash,anthropic/claude-haiku-5.5").split(",").map((s) => s.trim()).filter(Boolean);
+// Gemini image models edit a supplied photo in place and are served in the US
+// region this team's Gateway is pinned to (image-only models are not).
+export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-3.1-flash-image";
+export const RENDER_FALLBACK = () => process.env.AI_RENDER_FALLBACK_MODEL || "google/gemini-2.5-flash-image";
+
+export function gatewayAvailable() {
+  if (process.env.AI_FORCE_FALLBACK === "1") return false;
+  return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
+}
+
+export type Photo = { bytes: Uint8Array; contentType: string };
+
+const SYSTEM = (p: TradeProfile, business: string) => `You are the estimator for ${business}, a local ${p.treatment === "general" ? "service" : p.treatment} business in Texas.
+A homeowner just sent photos through the website. Write a first estimate scope the owner would stand behind.
+
+Rules:
+- Describe only what the photos and the homeowner's note actually show. If something is unclear, say so in assumptions.
+- Pick line items ONLY from the cost sheet below, by SKU. Do not invent SKUs. You never state prices; the system prices each line from the owner's cost sheet.
+- Estimate quantities like a crew lead would from photos: conservative, round numbers, and explain each one in "why" (for example "front bed is about 30 ft x 4 ft, 3 in deep = 1.5 cu yd").
+- Keep the scope to what the homeowner asked for. 3 to 8 lines is typical.
+- Plain, warm language a homeowner trusts. No hype, no guarantees, no licenses or warranties, no timelines you can't know.
+- If the photos don't show a ${p.noun} at all, set usable to false and scope only a site visit or the smallest sensible line.
+${p.visual
+    ? `- renderPrompt: write one instruction for an image editor to redraw the FIRST photo as the finished job. Keep the house, camera angle, driveway, sky and lighting exactly the same. Change only the landscaping, and only with things from your scope (name the plants, mulch, stone and edging). Photorealistic, natural, achievable in one install.`
+    : `- renderPrompt: leave empty.`}`;
+
+function sheetForPrompt(items: CostItem[]) {
+  return items.map((i) => `${i.sku} | ${i.name} | per ${i.unit}`).join("\n");
+}
+
+export type ScopeResult = { draft: EstimateDraft; source: "ai" | "template"; model: string | null; ms: number; reason?: string };
+
+export async function readAndScope(input: {
+  photos: Photo[];
+  service: string | null;
+  message: string | null;
+  business: string;
+  profile: TradeProfile;
+  sheet: CostItem[];
+  ctx: { orgId: string; tenantId: string };
+}): Promise<ScopeResult> {
+  const started = Date.now();
+  const schema = draftSchema(input.sheet.map((i) => i.sku));
+  if (!gatewayAvailable()) {
+    return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason: "AI Gateway not configured" };
+  }
+  try {
+    const res = await generateText({
+      model: VISION_MODEL(),
+      system: SYSTEM(input.profile, input.business),
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: `Service requested: ${input.service || "not specified"}\nHomeowner's note: ${input.message || "(none)"}\n\nCost sheet (SKU | item | unit):\n${sheetForPrompt(input.sheet)}\n\n${input.photos.length ? `${input.photos.length} photo(s) attached.` : "No photos attached; scope from the note alone and set confidence to low."}` },
+          ...input.photos.slice(0, 3).map((p) => ({ type: "file" as const, data: p.bytes, mediaType: p.contentType })),
+        ],
+      }],
+      output: Output.object({ schema }),
+      abortSignal: AbortSignal.timeout(60_000),
+      maxRetries: 1,
+      providerOptions: {
+        gateway: { models: VISION_FALLBACKS(), user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-scope"] },
+      },
+    });
+    const draft = schema.parse(res.output);
+    const meta = res.providerMetadata as { gateway?: { routing?: { resolvedProviderApiModelId?: string } } } | undefined;
+    const model = meta?.gateway?.routing?.resolvedProviderApiModelId || res.response?.modelId || VISION_MODEL();
+    await logGeneration(input.ctx, model, true, false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
+    return { draft, source: "ai", model, ms: Date.now() - started };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message.slice(0, 200) : "model error";
+    await logGeneration(input.ctx, null, false, true, Date.now() - started);
+    return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason };
+  }
+}
+
+export type RenderResult = { bytes: Uint8Array; contentType: string; model: string } | { error: string };
+
+/** Redraws the customer's own photo with the plan applied. One retry on a second model. */
+export async function renderConcept(input: { photo: Photo; prompt: string; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
+  if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
+  let last = "no image returned";
+  for (const model of [RENDER_MODEL(), RENDER_FALLBACK()]) {
+    const started = Date.now();
+    try {
+      const res = await generateText({
+        model,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "text", text: `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.` },
+            { type: "file", data: input.photo.bytes, mediaType: input.photo.contentType },
+          ],
+        }],
+        abortSignal: AbortSignal.timeout(90_000),
+        maxRetries: 1,
+        providerOptions: {
+          gateway: { user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-render"] },
+          google: { responseModalities: ["TEXT", "IMAGE"] },
+        },
+      });
+      const file = res.files.find((f) => f.mediaType.startsWith("image/"));
+      await logGeneration(input.ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
+      if (file) return { bytes: file.uint8Array, contentType: file.mediaType, model };
+    } catch (err) {
+      last = err instanceof Error ? err.message.slice(0, 200) : "image model error";
+      await logGeneration(input.ctx, model, false, false, Date.now() - started);
+    }
+  }
+  return { error: last };
+}
+
+async function logGeneration(ctx: { orgId: string; tenantId: string }, model: string | null, ok: boolean, template: boolean, ms: number, inTok?: number, outTok?: number) {
+  await query(
+    `insert into ai_generations (id, org_id, tenant_id, model, ok, used_fallback_template, input_tokens, output_tokens, ms)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [newId("gen"), ctx.orgId, ctx.tenantId, model, ok, template, inTok ?? null, outTok ?? null, ms],
+  ).catch(() => undefined);
+}
+
+// ---------- Deterministic fallback ----------
+// If every model is down, the lead still gets a real, priced first estimate:
+// a standard scope for the requested service, clearly labeled as a template.
+
+const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] = [
+  [/mulch|bed|flower|plant|garden|native|landscap|curb|refresh|design/i, [
+    { sku: "BED-PREP", qty: 2, why: "Typical front bed, about 200 sq ft" },
+    { sku: "SOIL-BED", qty: 1, why: "Top up tired bed soil" },
+    { sku: "PLANT-3G", qty: 8, why: "Foundation shrubs every 3 to 4 ft" },
+    { sku: "PLANT-1G", qty: 14, why: "Perennial color along the front edge" },
+    { sku: "MULCH-HW", qty: 2, why: "200 sq ft at 3 in deep" },
+    { sku: "EDGE-STEEL", qty: 4, why: "About 40 ft of bed edge" },
+  ]],
+  [/sod|lawn|turf|grass/i, [
+    { sku: "SOD-STAUG", qty: 2, why: "About 900 sq ft of thin lawn" },
+    { sku: "COMPOST", qty: 2, why: "Top-dress before laying sod" },
+    { sku: "HAUL", qty: 1, why: "Old turf removal" },
+  ]],
+  [/mow/i, [{ sku: "MOW-VISIT", qty: 4, why: "First month of weekly visits" }]],
+  [/irrigat|sprinkler|drip/i, [
+    { sku: "IRR-HEAD", qty: 4, why: "Typical repair visit" },
+    { sku: "DRIP-ZONE", qty: 1, why: "Convert front beds to drip" },
+  ]],
+  [/tree|shrub|trim|prun/i, [{ sku: "TRIM-HR", qty: 3, why: "Half-day trim for a typical lot" }, { sku: "HAUL", qty: 1, why: "Brush haul-off" }]],
+  [/stone|path|patio|hardscape|flagstone|rock/i, [
+    { sku: "FLAG-OK", qty: 1, why: "About 100 sq ft of path" },
+    { sku: "GRANITE-DG", qty: 1.5, why: "Base and joints" },
+    { sku: "EDGE-STEEL", qty: 4, why: "Hold the path edges" },
+  ]],
+  [/heater|tank/i, [
+    { sku: "WH-40G", qty: 1, why: "Like-for-like 40 gal replacement" },
+    { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" },
+    { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" },
+  ]],
+  [/leak|pipe|repipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
+  [/drain|clog|sewer/i, [{ sku: "DRAIN-CLEAR", qty: 1, why: "Clear one line" }, { sku: "CAM-INSPECT", qty: 1, why: "Confirm the cause" }]],
+  [/fixture|faucet|toilet|disposal/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
+  [/replace|new roof|shingle/i, [
+    { sku: "TEAROFF", qty: 24, why: "Typical 2,400 sq ft roof" }, { sku: "UNDERLAY", qty: 24, why: "Full deck" },
+    { sku: "ROOF-SQ", qty: 24, why: "Full deck" }, { sku: "RIDGE", qty: 6, why: "About 60 ft of ridge" },
+  ]],
+  [/storm|hail|roof|repair|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
+  [/gutter/i, [{ sku: "GUTTER", qty: 120, why: "Typical eave length" }]],
+  [/panel|breaker/i, [{ sku: "PANEL-200", qty: 1, why: "Upgrade to 200 amp" }, { sku: "PERMIT", qty: 1, why: "Required for a panel change" }]],
+  [/charger|ev\b/i, [{ sku: "EV-L2", qty: 1, why: "One 240 V circuit" }, { sku: "WIRE-10", qty: 3, why: "About 30 ft from the panel" }, { sku: "PERMIT", qty: 1, why: "Required for a new circuit" }]],
+  [/light|fan|fixture|outlet/i, [{ sku: "LIGHT-CAN", qty: 4, why: "One room" }, { sku: "OUTLET-GFCI", qty: 2, why: "Kitchen or bath" }]],
+  [/outage|troubleshoot/i, [{ sku: "TROUBLE-HR", qty: 2, why: "Typical diagnosis" }]],
+];
+
+function templateDraft(input: { service: string | null; message: string | null; business: string; profile: TradeProfile; sheet: CostItem[] }): EstimateDraft {
+  const hay = `${input.service ?? ""} ${input.message ?? ""}`;
+  const have = new Set(input.sheet.map((i) => i.sku));
+  let scope: { sku: string; qty: number; why: string }[] = [];
+  for (const [re, lines] of TEMPLATE_SCOPES) {
+    if (!re.test(hay)) continue;
+    const usable = lines.filter((l) => have.has(l.sku));
+    if (usable.length) { scope = usable; break; }
+  }
+  if (!scope.length) {
+    const first = input.sheet.find((i) => /visit|call|inspect|hour/i.test(`${i.name} ${i.unit}`)) ?? input.sheet[0];
+    scope = [{ sku: first.sku, qty: 1, why: "Start with a visit to scope the job" }];
+  }
+  const what = input.service || `your ${input.profile.noun}`;
+  return {
+    usable: true,
+    summary: `Thanks for the photos. Here's a standard first scope for ${what.toLowerCase()} so you have real numbers right away. ${input.business} will tighten it up after seeing the ${input.profile.noun} in person.`,
+    observations: ["Photos received and saved with your request", "Scope below is the standard package for this service"],
+    concept: {
+      title: input.service ? `${input.service}: standard scope` : "Standard first scope",
+      description: `A typical ${what.toLowerCase()} job for a home in this area, priced line by line from the current cost sheet. Quantities are placeholders until someone has measured.`,
+    },
+    scope,
+    assumptions: ["Quantities are typical for the service, not measured from your photos", "Final price is confirmed on a site visit"],
+    renderPrompt: "",
+    confidence: "low",
+  };
+}

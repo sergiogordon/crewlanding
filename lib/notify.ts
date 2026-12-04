@@ -1,7 +1,7 @@
 import { query, newId } from "./db";
 
 /**
- * Owner notifications. Every message lands in the in-app inbox (outbox table),
+ * Owner and customer notifications. Every message lands in the in-app inbox (outbox table),
  * keyed on (quote_id, kind) so a retried workflow step can never send twice.
  * If RESEND_API_KEY and EMAIL_FROM are set and the business has an email,
  * the same message also goes out by email.
@@ -9,7 +9,7 @@ import { query, newId } from "./db";
 export async function notifyOwner(input: {
   tenantId: string;
   quoteId: string;
-  kind: "new_quote" | "overdue_nudge";
+  kind: "new_quote" | "overdue_nudge" | "estimate" | "accepted";
   to: string | null;
   subject: string;
   body: string;
