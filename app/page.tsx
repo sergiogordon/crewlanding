@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { query } from "@/lib/db";
-import { SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { HERO_SAMPLE } from "@/lib/estimate/samples";
 import { appUrl, siteUrl } from "@/lib/hosts";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,7 @@ const GUARDS = [
 export default function Presentation() {
   const sandbox = appUrl("/sign-in");
   const demoSite = `${siteUrl("brazos-valley")}#quote`;
-  const sample = SAMPLE_PHOTOS.landscaping[0];
+  const sample = HERO_SAMPLE;
   return (
     <div className="bg-background">
       <header className="dark sticky top-0 z-40 border-b border-white/10 bg-[oklch(0.16_0.012_200)]/90 text-foreground backdrop-blur">

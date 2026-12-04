@@ -1,12 +1,19 @@
 /**
  * Bundled sample photos so anyone can try the estimate flow without a yard of
- * their own. Each "before" has a pre-drawn "after" used only when no image
- * model is configured; with AI Gateway available the after is drawn live.
+ * their own. The landscaping samples are a real house (public domain, credited
+ * below), so the "after" is always drawn live by the image model. A sample with
+ * a pre-drawn `after` falls back to it only when no image model is configured.
+ *
+ * yard-front.jpg / yard-side.jpg: "1950s Ranch-style House California" by
+ * Mcheath at English Wikipedia, public domain, via Wikimedia Commons.
  */
+
+/** The hand-made before/after pair behind the hero sliders. */
+export const HERO_SAMPLE = { src: "/samples/hero-before.jpg", after: "/samples/hero-after.jpg" } as const;
 export const SAMPLE_PHOTOS = {
   landscaping: [
-    { key: "yard-front", src: "/samples/yard-front.jpg", after: "/samples/yard-front-after.jpg", label: "Front yard, bare beds" },
-    { key: "yard-side", src: "/samples/yard-side.jpg", after: "/samples/yard-side-after.jpg", label: "Side yard, patchy lawn" },
+    { key: "yard-front", src: "/samples/yard-front.jpg", after: null, label: "Front yard, tired beds" },
+    { key: "yard-side", src: "/samples/yard-side.jpg", after: null, label: "Side beds, bare dirt edge" },
   ],
   plumbing: [{ key: "water-heater", src: "/samples/water-heater.jpg", after: null, label: "Leaking water heater" }],
   roofing: [{ key: "roof-hail", src: "/samples/roof-hail.jpg", after: null, label: "Missing shingles" }],
@@ -14,14 +21,15 @@ export const SAMPLE_PHOTOS = {
   general: [],
 } as const;
 
-const AFTER = new Map<string, string>(
-  Object.values(SAMPLE_PHOTOS).flat().filter((s) => s.after).map((s) => [`sample:${s.key}`, s.after as string]),
-);
+type Sample = { key: string; src: string; after: string | null; label: string };
+const ALL: readonly Sample[] = Object.values(SAMPLE_PHOTOS).flat();
+
+const AFTER = new Map<string, string>(ALL.flatMap((s) => (s.after ? [[`sample:${s.key}`, s.after] as const] : [])));
 
 export function sampleAfterFor(label: string | null | undefined): string | null {
   return label ? (AFTER.get(label) ?? null) : null;
 }
 
 export function isSampleKey(key: string) {
-  return Object.values(SAMPLE_PHOTOS).flat().some((s) => s.key === key);
+  return ALL.some((s) => s.key === key);
 }

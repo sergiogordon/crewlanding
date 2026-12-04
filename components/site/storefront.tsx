@@ -7,7 +7,7 @@ import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
 import { ServiceIcon } from "@/components/icon";
 import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
-import { SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
@@ -88,7 +88,7 @@ function PromiseChip({ profile }: { profile: TradeProfile }) {
 
 function LandscapeHero({ site, profile }: P) {
   const { tenant: t, content: c } = site;
-  const sample = SAMPLE_PHOTOS.landscaping[0];
+  const sample = HERO_SAMPLE;
   return (
     <section aria-labelledby="site-headline" className="relative overflow-hidden">
       <div className="grain absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" aria-hidden />
