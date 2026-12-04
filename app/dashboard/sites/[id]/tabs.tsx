@@ -11,7 +11,6 @@ export function SiteTabs({ id }: { id: string }) {
     { href: base, label: "Content" },
     { href: `${base}/leads`, label: "Leads" },
     { href: `${base}/settings`, label: "Business details" },
-    { href: `${base}/domain`, label: "Domain" },
   ];
   return (
     <nav className="-mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" aria-label="Site sections">

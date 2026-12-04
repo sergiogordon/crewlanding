@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import { SAMPLE_QUOTE } from "@/lib/sample-quote";
 
 export function QuoteForm({
   tenantId,
@@ -16,7 +17,6 @@ export function QuoteForm({
 }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState("");
-  const [name, setName] = useState("");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -32,7 +32,6 @@ export function QuoteForm({
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Something went wrong. Please call us instead.");
-      setName(String(fd.get("name") || "").split(" ")[0]);
       setState("sent");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -44,9 +43,9 @@ export function QuoteForm({
     return (
       <div className="flex flex-col items-center py-8 text-center" role="status">
         <CheckCircle2 className="size-10" style={{ color: "var(--accent)" }} aria-hidden />
-        <h3 className="mt-3 text-lg font-semibold">Thanks{name ? `, ${name}` : ""}!</h3>
+        <h3 className="mt-3 text-lg font-semibold">Sample quote sent</h3>
         <p className="mt-1 max-w-xs text-sm text-muted">
-          {businessName.replace(/\s*\(demo\)\s*/i, "")} has your request and will call you back soon.
+          Your sample quote for {businessName.replace(/\s*\(demo\)\s*/i, "")} is in the demo. No one will call you.
         </p>
         <button className="btn-ghost mt-5" onClick={() => setState("idle")}>Send another</button>
       </div>
@@ -55,19 +54,9 @@ export function QuoteForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate={false}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="label" htmlFor="q-name">Name</label>
-          <input id="q-name" name="name" required maxLength={80} autoComplete="name" className="input" placeholder="Jordan Smith" />
-        </div>
-        <div>
-          <label className="label" htmlFor="q-phone">Phone</label>
-          <input id="q-phone" name="phone" required type="tel" maxLength={24} autoComplete="tel" className="input" placeholder="(555) 555-0142" />
-        </div>
-      </div>
-      <div>
-        <label className="label" htmlFor="q-email">Email <span className="font-normal text-muted">(optional)</span></label>
-        <input id="q-email" name="email" type="email" maxLength={120} autoComplete="email" className="input" placeholder="you@example.com" />
+      <div className="rounded-lg bg-panel p-3 text-sm text-muted">
+        <span className="font-medium text-ink">{SAMPLE_QUOTE.name}</span> · {SAMPLE_QUOTE.phone}
+        <p className="mt-1">{SAMPLE_QUOTE.message}</p>
       </div>
       <div>
         <label className="label" htmlFor="q-service">What do you need?</label>
@@ -78,10 +67,6 @@ export function QuoteForm({
           ))}
         </select>
       </div>
-      <div>
-        <label className="label" htmlFor="q-message">Details <span className="font-normal text-muted">(optional)</span></label>
-        <textarea id="q-message" name="message" rows={3} maxLength={1000} className="input resize-none" placeholder="Tell us about the job, the property and timing." />
-      </div>
       {/* Honeypot: real people never see or fill this. */}
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label htmlFor="q-company">Company</label>
@@ -91,7 +76,7 @@ export function QuoteForm({
       <button type="submit" disabled={state === "sending"} className="btn-accent w-full py-3 text-[15px]">
         {state === "sending" ? <><Loader2 className="size-4 animate-spin" aria-hidden /> Sending…</> : button}
       </button>
-      <p className="text-center text-xs text-muted">No spam. We only use this to reply about your quote.</p>
+      <p className="text-center text-xs text-muted">The demo submits only the sample contact above. No callback will be made.</p>
     </form>
   );
 }

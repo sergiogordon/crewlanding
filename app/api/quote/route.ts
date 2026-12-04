@@ -4,15 +4,12 @@ import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one, newId } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
+import { SAMPLE_QUOTE } from "@/lib/sample-quote";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40),
-  name: z.string().trim().min(2, "Please add your name").max(80),
-  phone: z.string().trim().regex(/^[0-9()+.\-\s]{7,24}$/, "Please add a phone number we can call"),
-  email: z.string().trim().email("That email doesn't look right").max(120).optional().or(z.literal("")),
   service: z.string().trim().max(80).optional(),
-  message: z.string().trim().max(1000).optional(),
   company: z.string().optional(), // honeypot
 });
 
@@ -47,10 +44,16 @@ export async function POST(req: Request) {
   );
   if (!tenant) return NextResponse.json({ error: "This business isn't accepting requests yet." }, { status: 404 });
 
+  // Only keep a known published service label. Contact data comes from the fixture.
+  const live = await one<{ content_json: { services?: { name: string }[] } }>(
+    "select content_json from site_versions where tenant_id = $1 and status = 'published' order by published_at desc limit 1",
+    [tenant.id],
+  );
+  const service = live?.content_json?.services?.find((item) => item.name === q.service)?.name ?? null;
   const id = newId("q");
   await query(
     `insert into quote_requests (id, tenant_id, name, phone, email, service, message) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [id, tenant.id, q.name, q.phone, q.email || null, q.service || null, q.message || null],
+    [id, tenant.id, SAMPLE_QUOTE.name, SAMPLE_QUOTE.phone, null, service, SAMPLE_QUOTE.message],
   );
   await logEvent(id, "received");
 

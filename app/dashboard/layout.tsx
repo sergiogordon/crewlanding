@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Inbox, LayoutGrid, LogOut, Plus } from "lucide-react";
+import { LayoutGrid, LogOut, Plus } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { signOut } from "@/lib/actions";
 
@@ -36,7 +36,6 @@ function TopBar({ orgName, kind }: { orgName?: string; kind?: string }) {
         </Link>
         <nav className="flex items-center gap-1 text-sm">
           <Link href="/dashboard" aria-label="Sites" className="flex min-h-11 min-w-11 items-center justify-center sm:justify-start gap-1.5 rounded-md px-3 py-1.5 text-muted hover:bg-panel hover:text-ink"><LayoutGrid className="size-4" aria-hidden /> <span className="hidden sm:inline">Sites</span></Link>
-          <Link href="/dashboard/inbox" aria-label="Owner inbox" className="flex min-h-11 min-w-11 items-center justify-center sm:justify-start gap-1.5 rounded-md px-3 py-1.5 text-muted hover:bg-panel hover:text-ink"><Inbox className="size-4" aria-hidden /> <span className="hidden sm:inline">Owner inbox</span></Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {orgName && <span className="hidden max-w-[16rem] truncate text-sm text-muted md:inline">{orgName}{kind === "sandbox" ? " · sandbox" : ""}</span>}

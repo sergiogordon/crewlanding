@@ -3,7 +3,7 @@
 A Vercel take-home build. A local marketing agency runs websites and lead gen for about 20 service businesses (landscapers, plumbers, roofers). Today each client has its own page builder, every edit is a manual login, and quote requests sit in a shared inbox overnight. This app replaces the per-client sites with one multi-tenant Vercel app and connects to the agency's CRM, so:
 
 - an owner answers five questions and AI drafts a site in about a minute,
-- the site goes live on its own subdomain or the owner's domain,
+- the demo site publishes at a path URL; hostname routing and custom domains are a pilot extension,
 - every quote request runs a durable follow-up (owner notified, CRM sync with retries, a nudge if nobody calls back) until someone marks it contacted,
 - publishing one business refreshes only that business's pages.
 
@@ -31,7 +31,7 @@ Sites created from the dashboard are served by path at `https://sites.sergiogord
 | Workflow | The quote follow-up: notify, CRM sync with backoff, durable `sleep`, nudge, resume on a hook. |
 | Cache Components (`use cache`, `cacheTag`, `updateTag`) | Published sites are cached per tenant; Publish invalidates one tenant only. |
 | BotID | Classifies quote submissions before anything is written. |
-| Vercel Firewall | Rate-limit rule applied on `POST /api/quote` (10 requests per IP per 60 s, then 429). |
+| Vercel Firewall | The demo calls BotID; confirm the separate per-IP Firewall rule in the Vercel dashboard before relying on it. |
 | Blob | Logo uploads straight from the browser (`handleUpload`, ownership check, images only, 2 MB). |
 | Vercel SDK (Domains) | Add, verify and check custom domains, showing the exact DNS records. |
 | OIDC federation | The app calls the external CRM with its own short-lived Vercel identity token. No shared secret. |
@@ -53,7 +53,7 @@ With no `DATABASE_URL` the app uses embedded PGlite (real Postgres in WASM) in `
 - Dashboard: http://app.localhost:3000 (or http://localhost:3000/dashboard). Click **Try it in a sandbox**, or sign in as the demo agency with `DEMO_PASSCODE` (default `demo` locally).
 - Tenant sites: http://brazos-valley.localhost:3000 and http://cedar-creek.localhost:3000
 
-Without `AI_GATEWAY_API_KEY`, drafting uses the deterministic template. Without `CRM_URL` (or outside Vercel, where there is no OIDC token) the CRM step records "CRM not configured". BotID bypasses in development.
+Outside Vercel without `AI_GATEWAY_API_KEY`, drafting uses the deterministic template. Without `CRM_URL` (or outside Vercel, where there is no OIDC token) the CRM step records "CRM not configured". BotID bypasses in development.
 
 ## Repo layout
 

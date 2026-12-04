@@ -286,7 +286,10 @@ export async function removeDomain(tenantId: string, hostname: string) {
 /** Demo control: make the agency CRM return 503s so the workflow's retries are visible. */
 export async function setCrmOutage(on: boolean) {
   const session = await requireSession();
-  if (session.kind !== "demo") return { error: "Only the demo agency can switch the shared CRM." };
+  // Never let reviewer accounts interrupt the shared mock. Only isolated rehearsals opt in.
+  if (process.env.DEMO_ENABLE_SHARED_OUTAGE !== "true" || session.kind !== "demo") {
+    return { error: "CRM fault injection is only available in an isolated rehearsal." };
+  }
   const res = await crmRequest("/admin/outage", { method: "POST", body: JSON.stringify({ on }) });
   if (!res?.ok) return { error: "The CRM didn't answer. Try again." };
   refresh();
