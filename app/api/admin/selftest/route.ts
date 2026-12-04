@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { generateText } from "ai";
 import { DEMO_ORG_ID } from "@/lib/auth";
-import { one } from "@/lib/db";
+import { one, query, newId } from "@/lib/db";
 import { RENDER_MODEL, readAndScope, renderConcept } from "@/lib/estimate/ai";
 import { costSheetFor } from "@/lib/estimate/cost-sheet";
 import { saveMedia } from "@/lib/estimate/media";
@@ -22,6 +22,31 @@ export const maxDuration = 300;
 export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview" && process.env.NODE_ENV === "production") return NextResponse.json({ error: "not found" }, { status: 404 });
   const url = new URL(req.url);
+  // ?id=<run>: read a stored result. ?async=1: start a run in the background and
+  // return its id at once (model calls can outlast a caller's timeout).
+  const readId = url.searchParams.get("id");
+  if (readId) {
+    const row = await one<{ result: unknown; created_at: string }>("select result, created_at from diagnostics where id = $1", [readId]);
+    return NextResponse.json(row ?? { pending: true });
+  }
+  if (url.searchParams.get("async") === "1") {
+    const id = newId("diag");
+    after(async () => {
+      const started = Date.now();
+      let result: unknown;
+      try {
+        result = await (await run(url)).json();
+      } catch (err) {
+        result = { error: err instanceof Error ? err.message.slice(0, 400) : String(err) };
+      }
+      await query("insert into diagnostics (id, result) values ($1, $2) on conflict (id) do update set result = excluded.result", [id, JSON.stringify({ totalMs: Date.now() - started, ...(result as object) })]);
+    });
+    return NextResponse.json({ id, poll: `/api/admin/selftest?id=${id}` });
+  }
+  return run(url);
+}
+
+async function run(url: URL) {
   const t = await one<TenantRow>("select * from tenants where id = 't_demo_brazos'");
   if (!t) return NextResponse.json({ error: "demo tenant missing" }, { status: 500 });
   const ctx = { orgId: DEMO_ORG_ID, tenantId: t.id };
