@@ -2,6 +2,15 @@
 
 How the site builder is put together, where things live in the code, and why it is built this way. The customer-facing version of this story is the presentation page at the app's root (`app/page.tsx`).
 
+## Live URLs
+
+- Presentation: https://sites.sergiogordon.us
+- App (dashboard): https://app.sites.sergiogordon.us/sign-in. Reviewers: click **Start a sandbox**, no passcode needed.
+- Tenant sites: https://brazos-valley.sites.sergiogordon.us and https://cedar-creek.sites.sergiogordon.us
+- Repo: https://github.com/sergiogordon/site-builder
+
+Sites created from the dashboard are served by path at `https://sites.sergiogordon.us/s/<slug>` (no wildcard certificate yet; see limitations in the walkthrough).
+
 ## 1. Customer, problem, current stack
 
 **Customer:** a local marketing agency that runs sites and lead gen for about 20 service businesses.
@@ -153,8 +162,9 @@ The presentation page shows the demo's own numbers from the database and labels 
 
 - One theme with accent colors; no billing; no per-tenant analytics (Web Analytics filters don't include hostname, so it would need custom events).
 - Demo sign-in, not Clerk.
-- The Firewall rate-limit rule for `POST /api/quote` (10 per IP per minute) is designed but not applied: creating it through the API was refused for this account. BotID and the honeypot are live; the rule is one dashboard step.
+- The Firewall rate-limit rule for `POST /api/quote` (10 per IP per minute) is applied on the Vercel project (10 requests per IP per 60 s, then 429), alongside BotID and the honeypot.
 - Global Config writes need a Vercel API token that this deployment doesn't hold, so new sites route through the database fallback.
+- There is no wildcard certificate for `*.sites.sergiogordon.us` (DNS is on Cloudflare and no Vercel API token is set), so sites created from the dashboard are shown and linked by path (`/s/<slug>` on the root domain). Only the two demo businesses have their own subdomains. A wildcard needs `_acme-challenge` delegation to Vercel.
 - The CRM mock is a stand-in for a real CRM's API; field mapping for a specific CRM is not built.
 - Owner email goes to an in-app inbox unless Resend is configured.
 - Tenant subdomains should share a root domain on the Public Suffix List before production, so they can't set cookies for each other.

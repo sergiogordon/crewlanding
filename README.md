@@ -11,6 +11,15 @@ All businesses, people and leads in the demo are made up.
 
 **Docs:** [Walkthrough: architecture, code layout and decisions](docs/WALKTHROUGH.md) · [Product feedback](docs/PRODUCT-FEEDBACK.md) · [CRM mock](crm-mock/README.md)
 
+## Live URLs
+
+- Presentation: https://sites.sergiogordon.us
+- App (dashboard): https://app.sites.sergiogordon.us/sign-in. Reviewers: click **Start a sandbox**, no passcode needed.
+- Tenant sites: https://brazos-valley.sites.sergiogordon.us and https://cedar-creek.sites.sergiogordon.us
+- Repo: https://github.com/sergiogordon/site-builder
+
+Sites created from the dashboard are served by path at `https://sites.sergiogordon.us/s/<slug>` (no wildcard certificate yet; see limitations in the walkthrough).
+
 ## Vercel products used
 
 | Product | What it does here |
@@ -22,7 +31,7 @@ All businesses, people and leads in the demo are made up.
 | Workflow | The quote follow-up: notify, CRM sync with backoff, durable `sleep`, nudge, resume on a hook. |
 | Cache Components (`use cache`, `cacheTag`, `updateTag`) | Published sites are cached per tenant; Publish invalidates one tenant only. |
 | BotID | Classifies quote submissions before anything is written. |
-| Vercel Firewall | Planned rate-limit rule on the quote endpoint (10 per IP per minute); see limitations in the walkthrough. |
+| Vercel Firewall | Rate-limit rule applied on `POST /api/quote` (10 requests per IP per 60 s, then 429). |
 | Blob | Logo uploads straight from the browser (`handleUpload`, ownership check, images only, 2 MB). |
 | Vercel SDK (Domains) | Add, verify and check custom domains, showing the exact DNS records. |
 | OIDC federation | The app calls the external CRM with its own short-lived Vercel identity token. No shared secret. |
