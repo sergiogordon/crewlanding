@@ -104,7 +104,7 @@ export default {
 
     if (url.pathname === "/status" && req.method === "GET") {
       if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
-      return json({ outage: Boolean(await env.LEADS.get("flag:outage")) });
+      return json({ outage: Boolean(await env.LEADS.get("flag:outage")), drill: true });
     }
 
     if (url.pathname === "/admin/outage" && req.method === "POST") {

@@ -292,7 +292,7 @@ async function syncToCrmStep(quoteId: string) {
   if (r.retryable && !lastAttempt) {
     await query("update quote_requests set crm_status = 'retrying' where id = $1", [quoteId]);
     const waitS = r.retryAfterSeconds ?? Math.min(15 * 2 ** (meta.attempt - 1), 120);
-    await logEvent(quoteId, "crm_retry", `Attempt ${meta.attempt}: CRM returned ${r.status || "no response"}${r.drill ? " (outage drill)" : ""}. Next try in ${waitS}s.`);
+    await logEvent(quoteId, "crm_retry", `Attempt ${meta.attempt}: CRM returned ${r.status || "no response"}${r.drill ? (r.simulated ? " (outage drill, simulated in the app)" : " (outage drill)") : ""}. Next try in ${waitS}s.`);
     throw new RetryableError(`CRM returned ${r.status}`, { retryAfter: waitS * 1000 });
   }
   // Out of retries or a non-retryable error: keep the lead, flag it, move on.

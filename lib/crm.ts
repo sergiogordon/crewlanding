@@ -24,7 +24,7 @@ export type CrmLead = {
 
 export type CrmResult =
   | { ok: true; crmId: string; duplicate: boolean }
-  | { ok: false; retryable: boolean; status: number; retryAfterSeconds?: number; error: string; drill?: boolean }
+  | { ok: false; retryable: boolean; status: number; retryAfterSeconds?: number; error: string; drill?: boolean; simulated?: boolean }
   | { ok: false; skipped: true };
 
 /** Local development only: lets `CRM_URL` point at the in-app stand-in (/api/dev-crm) without an OIDC token. */
@@ -62,6 +62,16 @@ export async function setDrill(orgId: string, on: boolean) {
   );
 }
 
+/** Older deployments of the CRM mock don't know the drill header. Ask once per instance. */
+let crmHonorsDrill: boolean | null = null;
+async function crmSupportsDrill(): Promise<boolean> {
+  if (crmHonorsDrill !== null) return crmHonorsDrill;
+  const res = await crmRequest("/status");
+  const body = res?.ok ? ((await res.json().catch(() => ({}))) as { drill?: boolean }) : {};
+  crmHonorsDrill = body.drill === true;
+  return crmHonorsDrill;
+}
+
 export function crmConfigured() {
   return Boolean(process.env.CRM_URL);
 }
@@ -72,6 +82,11 @@ export async function pushLeadToCrm(lead: CrmLead): Promise<CrmResult> {
   const auth = await authHeader();
   if (!auth) return { ok: false, skipped: true };
   const drill = (await drillActive(lead.orgId)) > 0;
+  if (drill && !(await crmSupportsDrill())) {
+    // The deployed CRM predates the drill header, so it would accept the lead.
+    // Fail the attempt here instead, and say so in the timeline.
+    return { ok: false, retryable: true, status: 503, retryAfterSeconds: 10, error: "drill (simulated in the app)", drill: true, simulated: true };
+  }
   const { orgId: _orgId, ...body } = lead;
   let res: Response;
   try {

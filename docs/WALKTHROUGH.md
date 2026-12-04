@@ -131,7 +131,7 @@ The presentation page labels its dollar figure as a scenario and its targets as 
 - Demo sign-in, not an identity provider. No billing. No per-tenant analytics.
 - New sites are served by path (`/s/<slug>`); only the two demo businesses have subdomains (no wildcard certificate).
 - The CRM is a stand-in; field mapping for a specific CRM is not built. The Workers KV write is not transactional under simultaneous deliveries.
-- The outage drill needs the updated `crm-mock/worker.js` deployed.
+- Until the updated `crm-mock/worker.js` is deployed, drilled attempts are failed inside the app and labeled as simulated.
 
 ## 8. Tooling and how AI output was validated
 
