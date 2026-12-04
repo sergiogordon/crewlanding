@@ -1,6 +1,6 @@
 # CRM mock (Cloudflare Worker)
 
-Stands in for the agency's real CRM so the quote workflow crosses a real network boundary outside Vercel.
+Stands in for the agency's real CRM so every lead crosses a real network boundary outside Vercel.
 Deployed as `site-builder-crm-mock` on Cloudflare Workers (free plan) with one KV namespace bound as `LEADS`
 and three plain variables. There is no shared secret: every call carries the Vercel app's OIDC token, and the
 Worker verifies its signature against Vercel's JWKS, plus issuer, audience, expiry and `project_id`.
@@ -11,5 +11,15 @@ Worker verifies its signature against Vercel's JWKS, plus issuer, audience, expi
 | `OIDC_AUDIENCE` | `https://vercel.com/<team-slug>` |
 | `OIDC_PROJECT_ID` | the Vercel project id of the site builder |
 
-See the header of `worker.js` for the endpoints. `POST /admin/outage {"on":true}` makes `/leads` return 503 for
-10 minutes so you can watch the workflow retry with backoff and then sync.
+See the header of `worker.js` for the endpoints.
+
+**Outage drill.** A `POST /leads` that carries `X-Simulate-Outage: 1` gets `503` with `Retry-After: 10`. The app
+sends that header only for the workspace that started a drill (`lib/crm.ts`), so one reviewer can watch the
+workflow retry without interrupting anyone else. The header is checked after auth, so only the verified Vercel
+project can ask for it. After changing `worker.js`, redeploy it:
+
+```bash
+npx wrangler deploy crm-mock/worker.js --name site-builder-crm-mock
+```
+
+The older `POST /admin/outage {"on":true}` switch still exists and affects every caller; the app no longer uses it.
