@@ -4,10 +4,10 @@ export const metadata = { title: "New site · LocalSiteKit" };
 
 export default function NewSitePage() {
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <h1 className="text-2xl font-semibold tracking-tight">New business site</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Five questions. AI drafts the copy from your answers only; phone, hours and service area come straight from what you type. You review before it goes live.
+      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+        Five questions. The copy is written from your answers while you watch, in the look that fits the trade. You review and publish it yourself.
       </p>
       <NewSiteForm />
     </div>

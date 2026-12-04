@@ -10,12 +10,41 @@ export type DraftResult = {
   reason?: string;
 };
 
-const SYSTEM = `You write websites for small local service businesses (landscapers, plumbers, roofers).
+export const DRAFT_SYSTEM = `You write websites for small local service businesses (landscapers, plumbers, roofers).
 Write plain, warm, specific copy a homeowner trusts. Rules:
 - Use ONLY facts in the owner's answers. Never invent licenses, certifications, years in business, awards, prices, discounts, guarantees, review counts or staff names.
 - Do not include phone numbers, emails, addresses or hours in any field; the site adds those from the owner's records.
 - Mention the service area naturally. No hype words like "best", "#1", "unmatched".
 - Pick the closest icon for each service from the allowed list.`;
+
+export function draftPrompt(a: Pick<OnboardingAnswers, "businessName" | "trade" | "serviceArea" | "services" | "difference">) {
+  return `Owner's answers:
+Business name: ${a.businessName}
+Trade: ${a.trade}
+Service area: ${a.serviceArea}
+Main services: ${a.services}
+What makes them different: ${a.difference}`;
+}
+
+export function draftModels() {
+  return {
+    primary: process.env.AI_PRIMARY_MODEL || "openai/gpt-5-mini",
+    fallbacks: (process.env.AI_FALLBACK_MODELS || "deepseek/deepseek-v4-flash").split(",").map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+export function draftGatewayAvailable() {
+  return process.env.AI_FORCE_FALLBACK !== "1" && Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
+}
+
+/** Replaces any unpublished draft for the tenant and records where it came from. */
+export async function saveDraft(ctx: { orgId: string; tenantId: string }, r: DraftResult, tokens?: { input?: number; output?: number }) {
+  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [ctx.tenantId]);
+  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)", [
+    newId("v"), ctx.tenantId, JSON.stringify(r.content), r.source === "ai" ? `ai:${r.model ?? ""}` : "template",
+  ]);
+  await logGeneration(ctx, r, r.source === "ai", tokens?.input, tokens?.output);
+}
 
 export const DAILY_AI_LIMIT_PER_ORG = 12;
 
@@ -51,13 +80,8 @@ export async function draftSite(a: OnboardingAnswers, ctx: { orgId: string; tena
     try {
       const res = await generateText({
         model: primary,
-        system: SYSTEM,
-        prompt: `Owner's answers:
-Business name: ${a.businessName}
-Trade: ${a.trade}
-Service area: ${a.serviceArea}
-Main services: ${a.services}
-What makes them different: ${a.difference}`,
+        system: DRAFT_SYSTEM,
+        prompt: draftPrompt(a),
         output: Output.object({ schema: SiteContentSchema }),
         abortSignal: AbortSignal.timeout(25_000),
         maxRetries: 1,

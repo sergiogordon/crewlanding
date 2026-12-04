@@ -1,197 +1,221 @@
 "use client";
 
-import { useActionState, useRef, useState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
-import { ArrowRight, BookOpen, Check, ClipboardList, Construction, Loader2, MapPin, Palette, ShieldCheck, Sparkles, Zap } from "lucide-react";
-import { createSite } from "@/lib/actions";
-import { ACCENTS } from "@/lib/content";
-import { FormMessage } from "@/components/forms";
-import { DraftStatus } from "@/components/ai-elements/draft-status";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useObject } from "@ai-sdk/react";
+import { ArrowRight, Check, Construction, Droplets, Leaf, Loader2, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { ServiceIcon } from "@/components/icon";
+import { beginSite, finishSite } from "@/lib/actions";
+import { ACCENTS, SiteContentSchema } from "@/lib/content";
+import { treatmentFor } from "@/lib/trades";
+import { cn } from "@/lib/utils";
 
 const EXAMPLES = [
-  {
-    label: "Roofing",
-    displayName: "Pecan Hollow Roofing",
-    icon: Construction,
-    data: {
-      businessName: "Pecan Hollow Roofing (demo)",
-      trade: "Roofing",
-      serviceArea: "Weatherford, Aledo and Parker County, TX",
-      services: "Roof replacement, storm and hail damage repair, gutter installation, roof inspections",
-      difference: "Family crew, not subcontractors. We photograph every part of the roof so you see what we see. Cleanup with a magnet sweep for nails.",
-      phone: "(817) 555-0175",
-      hours: "Mon–Sat, 7am–7pm",
-      accent: "slate",
-    },
-  },
-  {
-    label: "Electrical",
-    displayName: "Trinity Spark Electric",
-    icon: Zap,
-    data: {
-      businessName: "Trinity Spark Electric (demo)",
-      trade: "Electrician",
-      serviceArea: "Arlington, Grand Prairie and Mansfield, TX",
-      services: "Panel upgrades, EV charger installs, ceiling fans and lighting, troubleshooting outages",
-      difference: "Same-week appointment options. A clear explanation before work starts. We'll walk through the panel and write down what we find.",
-      phone: "(682) 555-0133",
-      hours: "Mon–Fri, 8am–6pm",
-      accent: "clay",
-    },
-  },
-];
+  { label: "Landscaping", name: "Paluxy Creek Landscapes", icon: Leaf, data: {
+    businessName: "Paluxy Creek Landscapes (demo)", trade: "Landscaping", serviceArea: "Godley, Cleburne and Johnson County, TX",
+    services: "Native plant beds, sod and lawn renovation, flagstone paths, drip irrigation, seasonal cleanups",
+    difference: "Owner designs every job. We use Texas natives that survive August. You see a rendering of your own yard before we start. Same crew start to finish.",
+    phone: "(817) 555-0148", hours: "Mon–Sat, 7am–6pm", accent: "forest" } },
+  { label: "Plumbing", name: "Nolan River Plumbing", icon: Droplets, data: {
+    businessName: "Nolan River Plumbing (demo)", trade: "Plumbing", serviceArea: "Cleburne, Keene and Alvarado, TX",
+    services: "Water heater replacement, leak repair, drain cleaning, fixture installs",
+    difference: "The price is explained before work starts. Shoe covers every time. The plumber who quotes the job does the job.",
+    phone: "(817) 555-0127", hours: "Mon–Fri, 7am–7pm", accent: "ocean" } },
+  { label: "Roofing", name: "Pecan Hollow Roofing", icon: Construction, data: {
+    businessName: "Pecan Hollow Roofing (demo)", trade: "Roofing", serviceArea: "Weatherford, Aledo and Parker County, TX",
+    services: "Roof replacement, storm and hail damage repair, gutter installation, roof inspections",
+    difference: "Family crew, not subcontractors. We photograph every part of the roof so you see what we see. Cleanup with a magnet sweep for nails.",
+    phone: "(817) 555-0175", hours: "Mon–Sat, 7am–7pm", accent: "slate" } },
+  { label: "Electrical", name: "Trinity Spark Electric", icon: Zap, data: {
+    businessName: "Trinity Spark Electric (demo)", trade: "Electrician", serviceArea: "Arlington, Grand Prairie and Mansfield, TX",
+    services: "Panel upgrades, EV charger installs, ceiling fans and lighting, troubleshooting outages",
+    difference: "Same-week appointments. A clear explanation before work starts. We walk through the panel and write down what we find.",
+    phone: "(682) 555-0133", hours: "Mon–Fri, 8am–6pm", accent: "clay" } },
+] as const;
 
-function Submit() {
-  const { pending } = useFormStatus();
+const EMPTY = { businessName: "", trade: "", serviceArea: "", services: "", difference: "", phone: "", hours: "", email: "", accent: "forest" };
+type Answers = typeof EMPTY;
+
+export function NewSiteForm() {
+  const router = useRouter();
+  const [a, setA] = useState<Answers>(EMPTY);
+  const [example, setExample] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [phase, setPhase] = useState<"idle" | "creating" | "writing" | "saving">("idle");
+  const tenant = useRef<string | null>(null);
+  const answers = useRef<Answers>(EMPTY);
+  const started = useRef(0);
+  const set = (k: keyof Answers) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setA((p) => ({ ...p, [k]: e.target.value }));
+
+  const { object, submit, isLoading } = useObject({
+    api: "/api/draft",
+    schema: SiteContentSchema,
+    onFinish: async () => {
+      // Whatever happened to the stream, the server guarantees a draft exists.
+      setPhase("saving");
+      const id = tenant.current!;
+      const r = await finishSite(id, answers.current);
+      router.push(`/dashboard/sites/${id}?drafted=${"source" in r ? r.source : "template"}`);
+    },
+    onError: async () => {
+      const id = tenant.current;
+      if (!id) return;
+      await finishSite(id, answers.current);
+      router.push(`/dashboard/sites/${id}?drafted=template`);
+    },
+  });
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (phase !== "idle") return;
+    setError("");
+    setPhase("creating");
+    answers.current = a;
+    const r = await beginSite(a);
+    if ("error" in r) { setError(r.error); setPhase("idle"); return; }
+    tenant.current = r.tenantId;
+    started.current = Date.now();
+    setPhase("writing");
+    submit({ tenantId: r.tenantId, answers: a });
+  }
+
+  const busy = phase !== "idle";
+  const treatment = treatmentFor({ trade: a.trade || "general", business_name: a.businessName });
   return (
-    <div className="rounded-2xl border border-[#d7e4db] bg-white p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#eaf3ed] text-[#2c664e]"><ShieldCheck size={19} aria-hidden /></span>
-          <p className="text-xs leading-relaxed text-[#43574b]"><strong className="block text-sm font-semibold text-[#1b3428]">Draft first. Publish yourself.</strong>Nothing from this form goes live automatically.</p>
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Card className="gap-3 border-brand/30 bg-brand-soft/40 py-4">
+          <CardHeader className="px-4">
+            <CardTitle className="text-sm">Start from an example brief</CardTitle>
+            <CardDescription>Every business here is fictional. Load one, change anything, or type your own.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-2 px-4">
+            {EXAMPLES.map((ex, i) => (
+              <button key={ex.label} type="button" disabled={busy} aria-pressed={example === i}
+                onClick={() => { setA({ ...EMPTY, ...ex.data }); setExample(i); }}
+                className={cn("flex min-w-0 items-center gap-2.5 rounded-lg border bg-card p-2.5 text-left transition-colors hover:border-brand focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none", example === i && "border-brand ring-1 ring-brand")}>
+                <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-brand"><ex.icon className="size-4" aria-hidden /></span>
+                <span className="min-w-0"><span className="block truncate text-sm font-medium">{ex.name}</span><span className="block text-xs text-muted-foreground">{ex.label}</span></span>
+                {example === i && <Check className="ml-auto size-4 shrink-0 text-brand" aria-hidden />}
+              </button>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>The business</CardTitle><CardDescription>Who you are and where you work.</CardDescription></CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field label="Business name" id="businessName"><Input id="businessName" required minLength={2} maxLength={60} value={a.businessName} onChange={set("businessName")} placeholder="Brazos Valley Landscaping" disabled={busy} /></Field>
+            <Field label="Trade" id="trade">
+              <Input id="trade" required list="trades" maxLength={40} value={a.trade} onChange={set("trade")} placeholder="Landscaping" disabled={busy} />
+              <datalist id="trades">{["Landscaping", "Plumbing", "Roofing", "HVAC", "Electrician", "Pest control", "House cleaning", "Painting", "Fencing", "Pool service"].map((t) => <option key={t} value={t} />)}</datalist>
+            </Field>
+            <Field label="Service area" id="serviceArea" className="sm:col-span-2"><Input id="serviceArea" required maxLength={80} value={a.serviceArea} onChange={set("serviceArea")} placeholder="Granbury, Godley and Hood County, TX" disabled={busy} /></Field>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>What the copy should say</CardTitle><CardDescription>The AI writes only from these two answers. It is told not to invent licenses, prices or guarantees.</CardDescription></CardHeader>
+          <CardContent className="grid gap-4">
+            <Field label="Top services, comma separated" id="services"><Textarea id="services" required rows={2} maxLength={300} value={a.services} onChange={set("services")} placeholder="Weekly mowing, flower beds, irrigation repair, tree trimming" disabled={busy} /></Field>
+            <Field label="What makes you different?" id="difference"><Textarea id="difference" required rows={3} maxLength={300} value={a.difference} onChange={set("difference")} placeholder="Same crew every visit. Texts the day before. Owner walks every job." disabled={busy} /></Field>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Facts the AI never writes</CardTitle><CardDescription>Phone and hours go on the site exactly as typed.</CardDescription></CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field label="Phone" id="phone"><Input id="phone" required type="tel" autoComplete="off" value={a.phone} onChange={set("phone")} placeholder="(254) 555-0123" disabled={busy} /></Field>
+            <Field label="Hours" id="hours"><Input id="hours" maxLength={60} value={a.hours} onChange={set("hours")} placeholder="Mon–Sat, 7am–6pm" disabled={busy} /></Field>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-2 text-sm font-medium">Dashboard color</legend>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(ACCENTS).map(([key, c]) => (
+                  <label key={key} className="flex cursor-pointer items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm has-[:checked]:border-foreground has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40">
+                    <input type="radio" name="accent" value={key} checked={a.accent === key} onChange={() => setA((p) => ({ ...p, accent: key }))} className="sr-only" disabled={busy} />
+                    <span className="size-3.5 rounded-full" style={{ background: c.hex }} aria-hidden /> {c.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </CardContent>
+        </Card>
+
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        <div className="flex flex-wrap items-center gap-4">
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy ? <><Loader2 className="animate-spin" aria-hidden /> {phase === "creating" ? "Setting up…" : phase === "writing" ? "Writing your site…" : "Opening the editor…"}</> : <><Sparkles aria-hidden /> Draft my site <ArrowRight aria-hidden /></>}
+          </Button>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-4 text-brand" aria-hidden /> Nothing goes live until you publish it.</p>
         </div>
-        <button
-          type="submit"
-          disabled={pending}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#183e2e] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#285840] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285840] disabled:cursor-wait disabled:opacity-65 sm:w-auto"
-        >
-          {pending ? <><Loader2 className="size-4 motion-safe:animate-spin" aria-hidden /> Drafting your site…</> : <><Sparkles className="size-4" aria-hidden /> Draft my site <ArrowRight className="size-4" aria-hidden /></>}
-        </button>
-      </div>
-      {pending && <DraftStatus />}
+      </form>
+
+      <DraftPreview a={a} object={object} writing={phase === "writing" && isLoading} busy={busy} treatment={treatment} />
     </div>
   );
 }
 
-function BriefSection({ index, icon: Icon, title, description, children }: { index: string; icon: typeof MapPin; title: string; description: string; children: ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-[#dee6de] bg-white p-4 sm:p-6">
-      <div className="mb-4 flex items-center gap-3 border-b border-[#e8ede8] pb-4">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eaf3ed] text-[#2d684f]"><Icon size={19} aria-hidden /></span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold tracking-tight text-[#192f25]">{title}</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-[#4f6256]">{description}</p>
-        </div>
-        <span className="text-xs font-semibold tracking-wider text-[#526a5b]">{index}</span>
-      </div>
-      <div className="space-y-4">{children}</div>
-    </section>
-  );
+function Field({ label, id, className, children }: { label: string; id: string; className?: string; children: React.ReactNode }) {
+  return <div className={cn("space-y-1.5", className)}><Label htmlFor={id}>{label}</Label>{children}</div>;
 }
 
-const FIELD = "input border-[#dce5dd] bg-[#fbfcfa] text-[#193125] placeholder:text-[#607067] focus:border-[#5c9278] focus:ring-[#e5f1e9]";
-const LABEL = "label text-[#244234]";
+type Partial = ReturnType<typeof useObject<typeof SiteContentSchema>>["object"];
 
-export function NewSiteForm() {
-  const [state, action] = useActionState(createSite, undefined);
-  const form = useRef<HTMLFormElement>(null);
-  const [example, setExample] = useState<number | null>(null);
-
-  function fillExample(index: number) {
-    const f = form.current;
-    if (!f) return;
-    for (const [k, v] of Object.entries(EXAMPLES[index].data)) {
-      const el = f.elements.namedItem(k);
-      if (el instanceof RadioNodeList) el.value = v;
-      else if (el && "value" in el) (el as HTMLInputElement).value = v;
-    }
-    setExample(index);
-  }
-
+/** The site, appearing as the model writes it. Fields are undefined until their tokens arrive. */
+function DraftPreview({ a, object: o, writing, busy, treatment }: { a: Answers; object: Partial; writing: boolean; busy: boolean; treatment: string }) {
+  const name = a.businessName.replace(/\s*\(demo\)\s*/i, "") || "Your business";
+  const Line = ({ w }: { w: string }) => <span className={cn("block h-3 rounded bg-foreground/8", busy && "animate-pulse", w)} />;
   return (
-    <form ref={form} action={action} className="mt-6 space-y-4">
-      <section aria-labelledby="sample-title" className="overflow-hidden rounded-2xl border border-[#bdd5c7] bg-[#eaf3ed]">
-        <div className="flex items-start gap-3 p-4 sm:p-5">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#1e4836] text-white"><BookOpen size={17} aria-hidden /></span>
-          <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[.16em] text-[#365b46]">Sandbox · sample inputs</p>
-            <h2 id="sample-title" className="mt-0.5 text-lg font-semibold tracking-tight text-[#163b2a]">Start with a fictional business</h2>
-            <p className="mt-1 text-sm leading-relaxed text-[#3e5849]">Load a brief and make it yours, or type fictional details from scratch.</p>
-          </div>
+    <div className="lg:sticky lg:top-20">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Live preview</p>
+        {writing ? <Badge variant="brand" className="gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-current" /> Streaming from AI Gateway</Badge> : <Badge variant="muted">{o ? "Draft written" : "Waiting for your answers"}</Badge>}
+      </div>
+      <div data-theme={treatment} className="overflow-hidden rounded-xl border bg-background text-foreground shadow-lg shadow-black/5">
+        <div className="flex items-center gap-2 border-b bg-card px-4 py-2.5">
+          <span className="flex gap-1.5" aria-hidden><i className="size-2.5 rounded-full bg-foreground/15" /><i className="size-2.5 rounded-full bg-foreground/15" /><i className="size-2.5 rounded-full bg-foreground/15" /></span>
+          <span className="ml-2 truncate rounded bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">{name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "your-business"}.sites…</span>
         </div>
-        <div className="grid gap-2 border-t border-[#c8dece] p-3 sm:grid-cols-2 sm:p-4">
-          {EXAMPLES.map((item, i) => (
-            <button
-              key={item.label}
-              type="button"
-              aria-label={i === 0 ? "Fill with an example business: Pecan Hollow Roofing" : "Fill with Trinity Spark Electric example"}
-              aria-pressed={example === i}
-              onClick={() => fillExample(i)}
-              className="flex min-w-0 items-center gap-2.5 rounded-xl border border-[#c6d8cc] bg-white p-3 text-left text-[#254535] transition hover:border-[#5c9278] aria-pressed:border-[#5c9278] aria-pressed:bg-[#f7fcf7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285840]"
-            >
-              <item.icon size={18} className="shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <strong className="block text-sm">{item.displayName}</strong>
-                <span className="block text-xs text-[#526a5b]">{item.label} brief</span>
-              </span>
-              {example === i ? <Check size={17} className="shrink-0" aria-hidden /> : <ArrowRight size={16} className="shrink-0" aria-hidden />}
-            </button>
-          ))}
-        </div>
-        {example !== null && <p className="border-t border-[#c8dece] px-4 py-2 text-xs font-medium text-[#30563f]" role="status">{EXAMPLES[example].displayName} loaded. Review or change the details below.</p>}
-      </section>
-
-      <BriefSection index="01 / 03" icon={MapPin} title="Business and market" description="Tell us who you are and where you work.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-6 p-6">
           <div>
-            <label className={LABEL} htmlFor="businessName">Business name</label>
-            <input id="businessName" name="businessName" required minLength={2} maxLength={60} className={FIELD} placeholder="Brazos Valley Landscaping" />
+            <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-brand uppercase">{a.trade || "Trade"} · {a.serviceArea || "Service area"}</p>
+            <h2 className="mt-2 min-h-[2.2em] font-display text-3xl leading-[1.05] font-semibold tracking-tight text-balance">{o?.headline ?? <span className="space-y-2"><Line w="w-11/12 h-6" /><Line w="w-2/3 h-6 mt-2" /></span>}</h2>
+            <p className="mt-3 min-h-[3em] text-sm leading-relaxed text-muted-foreground">{o?.subhead ?? <span className="space-y-2"><Line w="w-full" /><Line w="w-4/5 mt-2" /></span>}</p>
+            <span className="mt-4 inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm font-medium text-brand-foreground">{o?.cta?.button ?? "Get an estimate"}</span>
           </div>
-          <div>
-            <label className={LABEL} htmlFor="trade">Trade</label>
-            <input id="trade" name="trade" required list="trades" maxLength={40} className={FIELD} placeholder="Landscaping" />
-            <datalist id="trades">{["Landscaping", "Plumbing", "Roofing", "HVAC", "Electrician", "Pest control", "House cleaning", "Painting", "Fencing", "Pool service"].map((t) => <option key={t} value={t} />)}</datalist>
-          </div>
-        </div>
-        <div>
-          <label className={LABEL} htmlFor="serviceArea">Service area</label>
-          <input id="serviceArea" name="serviceArea" required maxLength={80} className={FIELD} placeholder="Granbury, Godley and Hood County, TX" />
-        </div>
-      </BriefSection>
-
-      <BriefSection index="02 / 03" icon={ClipboardList} title="Services and differentiators" description="Give the draft the details that matter to your customers.">
-        <div>
-          <label className={LABEL} htmlFor="services">Top services <span className="font-normal text-[#516458]">(comma separated)</span></label>
-          <textarea id="services" name="services" required rows={2} maxLength={300} className={`${FIELD} resize-y`} placeholder="Weekly mowing, flower beds, irrigation repair, tree trimming" />
-        </div>
-        <div>
-          <label className={LABEL} htmlFor="difference">What makes you different?</label>
-          <textarea id="difference" name="difference" required rows={3} maxLength={300} aria-describedby="difference-hint" className={`${FIELD} resize-y`} placeholder="Same crew every visit. Texts the day before. Owner walks every job." />
-          <p id="difference-hint" className="mt-1.5 text-xs text-[#516458]">Use sample facts you can stand behind. The AI is instructed not to invent credentials, prices or guarantees.</p>
-        </div>
-      </BriefSection>
-
-      <BriefSection index="03 / 03" icon={Palette} title="Contact and brand" description="Set the appearance and fictional contact details.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={LABEL} htmlFor="phone">Phone</label>
-            <input id="phone" name="phone" required type="tel" autoComplete="off" className={FIELD} placeholder="(254) 555-0123" />
-          </div>
-          <div>
-            <label className={LABEL} htmlFor="hours">Hours</label>
-            <input id="hours" name="hours" maxLength={60} className={FIELD} placeholder="Mon–Sat, 7am–6pm" />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={LABEL} htmlFor="email">Sample owner email <span className="font-normal text-[#516458]">(optional)</span></label>
-            <input id="email" name="email" type="email" autoComplete="off" aria-describedby="sample-email-hint" className={FIELD} placeholder="owner@example.com" />
-            <p id="sample-email-hint" className="mt-1.5 text-xs text-[#516458]">The sandbox never sends email.</p>
-          </div>
-        </div>
-        <fieldset>
-          <legend className={LABEL}>Accent color</legend>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(ACCENTS).map(([key, a], i) => (
-              <label key={key} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#dce5dd] px-3 py-2 text-sm text-[#294437] has-[:checked]:border-[#5c9278] has-[:checked]:bg-[#eaf3ed] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#285840]">
-                <input type="radio" name="accent" value={key} defaultChecked={i === 0} className="sr-only" />
-                <span className="size-3.5 rounded-full" style={{ background: a.hex }} aria-hidden /> {a.name}
-              </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(o?.services?.length ? o.services : [undefined, undefined, undefined, undefined]).map((s, i) => (
+              <div key={i} className={cn("rounded-lg border bg-card p-3", s && "animate-rise")}>
+                <div className="flex items-center gap-2">
+                  <span className="grid size-7 place-items-center rounded-md bg-secondary text-brand">{s?.icon ? <ServiceIcon name={s.icon} className="size-4" /> : <span className="size-3 rounded-sm bg-foreground/10" />}</span>
+                  <span className="text-sm font-medium">{s?.name ?? <Line w="w-24" />}</span>
+                </div>
+                <p className="mt-2 min-h-[2.4em] text-xs leading-snug text-muted-foreground">{s?.description ?? <Line w="w-full" />}</p>
+              </div>
             ))}
           </div>
-        </fieldset>
-      </BriefSection>
-
-      <FormMessage state={state} />
-      <Submit />
-    </form>
+          <div className="rounded-lg bg-secondary/70 p-4">
+            <p className="font-display text-lg font-semibold tracking-tight">{o?.about?.heading ?? <Line w="w-40 h-4" />}</p>
+            <p className="mt-2 min-h-[4em] text-sm leading-relaxed text-muted-foreground">{o?.about?.body ?? <span><Line w="w-full" /><Line w="w-full mt-2" /><Line w="w-2/3 mt-2" /></span>}</p>
+            {o?.differentiators?.length ? (
+              <ul className="mt-3 flex flex-wrap gap-1.5">{o.differentiators.map((d, i) => d && <li key={i} className="animate-rise rounded-full border bg-card px-2.5 py-1 text-xs font-medium">{d}</li>)}</ul>
+            ) : null}
+          </div>
+          {o?.faq?.length ? (
+            <ul className="divide-y rounded-lg border bg-card text-sm">
+              {o.faq.map((f, i) => f?.q && <li key={i} className="animate-rise px-4 py-2.5"><p className="font-medium">{f.q}</p>{f.a && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{f.a}</p>}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">The model fills a typed schema (headline, services, FAQ…) and each field shows up here the moment it is written. The page design comes from the trade, not from the model.</p>
+    </div>
   );
 }

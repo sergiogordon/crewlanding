@@ -7,8 +7,8 @@ import { resumeHook } from "workflow/api";
 import { z } from "zod";
 import { createSession, destroySession, getSession, newSandboxSession, requireSession, tenantForSession, DEMO_ORG_ID, DEMO_ORG_NAME } from "./auth";
 import { query, one, newId } from "./db";
-import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, type SiteContent } from "./content";
-import { aiBudgetLeft, draftSite } from "./ai";
+import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, templateContent, type SiteContent } from "./content";
+import { aiBudgetLeft, draftSite, saveDraft } from "./ai";
 import { slugify, RESERVED_SLUGS } from "./hosts";
 import { syncRouting } from "./routing";
 import { logEvent } from "./leads";
@@ -59,9 +59,13 @@ async function uniqueSlug(base: string) {
   return `${slug}-${Date.now().toString(36)}`;
 }
 
-export async function createSite(_: FormState, fd: FormData): Promise<FormState> {
+/**
+ * Step 1 of onboarding: validate the owner's answers and create the business.
+ * The copy is then streamed by /api/draft so the owner watches it being written.
+ */
+export async function beginSite(input: Record<string, string>): Promise<{ error: string } | { tenantId: string }> {
   const session = await requireSession();
-  const parsed = OnboardingSchema.safeParse(Object.fromEntries(fd.entries()));
+  const parsed = OnboardingSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
   const a = parsed.data;
 
@@ -70,22 +74,32 @@ export async function createSite(_: FormState, fd: FormData): Promise<FormState>
   if ((await aiBudgetLeft(session.orgId)) <= 0) return { error: "Daily AI limit reached for this account. Try again tomorrow." };
 
   const id = newId("t");
-  const wantSlug = slugify(String(fd.get("slug") || "") || a.businessName);
-  const slug = await uniqueSlug(wantSlug);
-  const accent = (String(fd.get("accent") || "forest") as keyof typeof ACCENTS) in ACCENTS ? String(fd.get("accent")) : "forest";
+  const slug = await uniqueSlug(slugify(a.businessName));
+  const accent = String(input.accent || "forest") in ACCENTS ? String(input.accent) : "forest";
   const followUp = session.kind === "sandbox" ? 2 : 1440;
-
   await query(
     `insert into tenants (id, slug, business_name, trade, service_area, phone, email, hours, accent, org_id, follow_up_minutes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [id, slug, a.businessName, a.trade, a.serviceArea, a.phone, a.email || null, a.hours || null, accent, session.orgId, followUp],
   );
-  const draft = await draftSite(a, { orgId: session.orgId, tenantId: id });
-  await query(
-    "insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)",
-    [newId("v"), id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template"],
-  );
-  redirect(`/dashboard/sites/${id}?drafted=${draft.source}`);
+  return { tenantId: id };
+}
+
+/**
+ * Step 3: make sure a draft exists. If the stream was cut off or the model's
+ * JSON didn't pass the schema, the owner still lands on an editable draft
+ * (the labeled template), never on an empty page.
+ */
+export async function finishSite(tenantId: string, answers: Record<string, string>): Promise<{ source: "ai" | "template" } | { error: string }> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const existing = await one<{ source: string }>("select source from site_versions where tenant_id = $1 and status = 'draft' order by created_at desc limit 1", [t.id]);
+  if (existing) return { source: existing.source.startsWith("ai") ? "ai" : "template" };
+  const parsed = OnboardingSchema.safeParse(answers);
+  if (!parsed.success) return { error: "Please check the form." };
+  await saveDraft({ orgId: session.orgId, tenantId: t.id }, { content: templateContent(parsed.data), source: "template", ms: 0, reason: "stream did not complete" });
+  return { source: "template" };
 }
 
 // ---------- editing & publishing ----------
