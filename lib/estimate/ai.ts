@@ -201,14 +201,21 @@ const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] =
 ];
 
 function templateDraft(input: { service: string | null; message: string | null; business: string; profile: TradeProfile; sheet: CostItem[] }): EstimateDraft {
-  const hay = `${input.service ?? ""} ${input.message ?? ""}`;
   const have = new Set(input.sheet.map((i) => i.sku));
-  let scope: { sku: string; qty: number; why: string }[] = [];
-  for (const [re, lines] of TEMPLATE_SCOPES) {
-    if (!re.test(hay)) continue;
-    const usable = lines.filter((l) => have.has(l.sku));
-    if (usable.length) { scope = usable; break; }
-  }
+  const match = (text: string | null) => {
+    if (!text) return [];
+    for (const [re, lines] of TEMPLATE_SCOPES) {
+      if (!re.test(text)) continue;
+      const usable = lines.filter((l) => have.has(l.sku));
+      if (usable.length) return usable;
+    }
+    return [];
+  };
+  // The service the customer picked decides the package. The free-text note is
+  // only consulted when the service matches nothing, so incidental words in it
+  // ("the panel is 25 feet away") can't swap an EV charger for a panel upgrade.
+  let scope: { sku: string; qty: number; why: string }[] = match(input.service);
+  if (!scope.length) scope = match(input.message);
   if (!scope.length) {
     const first = input.sheet.find((i) => /visit|call|inspect|hour/i.test(`${i.name} ${i.unit}`)) ?? input.sheet[0];
     scope = [{ sku: first.sku, qty: 1, why: "Start with a visit to scope the job" }];
