@@ -192,60 +192,63 @@ const SOD = (sku: string): Line[] => [
   { sku: "COMPOST", qty: 2, why: "Top-dress before laying sod" },
   { sku: "HAUL", qty: 1, why: "Old turf removal" },
 ];
-const TEMPLATE_SCOPES: [RegExp, Line[]][] = [
+// A family groups a broad rule with the more specific rules that refine it
+// (tank -> tankless heater, hardwood -> cedar mulch). A note can only refine
+// within a family, so unrelated words in it can't swap the job.
+const TEMPLATE_SCOPES: [RegExp, Line[], family?: string][] = [
   // ---- Landscaping
   [/mow|lawn (care|maintenance|service)|weekly lawn|yard maintenance/i, [{ sku: "MOW-VISIT", qty: 4, why: "First month of weekly visits" }]],
   [/perennial|groundcover|annuals?\b|seasonal color/i, [{ sku: "BED-PREP", qty: 1, why: "Loosen and weed about 100 sq ft" }, { sku: "PLANT-1G", qty: 24, why: "Color planted about 12 in apart" }, { sku: "MULCH-HW", qty: 1, why: "Mulch the new planting" }]],
   [/clean ?-?ups?|leaf|leaves|seasonal/i, [{ sku: "TRIM-HR", qty: 3, why: "Half-day cleanup for a typical lot" }, { sku: "HAUL", qty: 1, why: "Debris haul-off" }]],
   [/landscape light|path light|low-?voltage|outdoor light/i, [{ sku: "LIGHT-PATH", qty: 6, why: "Lights every 6 to 8 ft along a walk" }]],
-  [/limestone|stone edging|rock edging/i, [{ sku: "EDGE-STONE", qty: 40, why: "About 40 ft of bed edge" }]],
-  [/edging/i, [{ sku: "EDGE-STEEL", qty: 6, why: "About 60 ft of bed edge" }]],
+  [/limestone|stone edging|rock edging/i, [{ sku: "EDGE-STONE", qty: 40, why: "About 40 ft of bed edge" }], "edging"],
+  [/edging/i, [{ sku: "EDGE-STEEL", qty: 6, why: "About 60 ft of bed edge" }], "edging"],
   [/weed barrier|landscape fabric|\bfabric\b/i, [{ sku: "FABRIC", qty: 2, why: "About 200 sq ft under rock or mulch" }, { sku: "MULCH-HW", qty: 2, why: "Cover the fabric" }]],
   [/river rock|rock bed|xeriscap|dry creek/i, [{ sku: "FABRIC", qty: 2, why: "About 200 sq ft under the rock" }, { sku: "ROCK-RIVER", qty: 2, why: "2 to 3 in deep over 200 sq ft" }, { sku: "EDGE-STEEL", qty: 4, why: "Hold the rock in place" }]],
   [/decomposed granite|\bdg\b/i, [{ sku: "GRANITE-DG", qty: 3, why: "About 200 sq ft, 3 in deep, compacted" }, { sku: "EDGE-STEEL", qty: 4, why: "Hold the edges" }]],
   // Trimming before planting: "tree and shrub trimming" is maintenance.
   [/trim|prun/i, [{ sku: "TRIM-HR", qty: 3, why: "Half-day trim for a typical lot" }, { sku: "HAUL", qty: 1, why: "Brush haul-off" }]],
-  [/30[- ]?gal/i, [{ sku: "TREE-30G", qty: 1, why: "One larger shade tree" }, { sku: "COMPOST", qty: 0.5, why: "Amend the planting hole" }, { sku: "MULCH-HW", qty: 0.5, why: "Mulch ring" }]],
-  [/tree (planting|install)|plant(ing)? (a |new )?trees?|new trees?|^trees?\b/i, [{ sku: "TREE-15G", qty: 2, why: "Two shade or ornamental trees" }, { sku: "COMPOST", qty: 0.5, why: "Amend the planting holes" }, { sku: "MULCH-HW", qty: 0.5, why: "Mulch rings" }]],
+  [/30[- ]?gal/i, [{ sku: "TREE-30G", qty: 1, why: "One larger shade tree" }, { sku: "COMPOST", qty: 0.5, why: "Amend the planting hole" }, { sku: "MULCH-HW", qty: 0.5, why: "Mulch ring" }], "tree"],
+  [/tree (planting|install)|plant(ing)? (a |new )?trees?|new trees?|^trees?\b/i, [{ sku: "TREE-15G", qty: 2, why: "Two shade or ornamental trees" }, { sku: "COMPOST", qty: 0.5, why: "Amend the planting holes" }, { sku: "MULCH-HW", qty: 0.5, why: "Mulch rings" }], "tree"],
   [/ornamental grass/i, [{ sku: "PLANT-5G", qty: 6, why: "Grasses about 3 ft apart" }, { sku: "MULCH-HW", qty: 1, why: "Mulch the new planting" }]],
   [/shrub (planting|install)|plant(ing)? shrubs|new shrubs|^shrubs?\b/i, [{ sku: "BED-PREP", qty: 1, why: "Prep about 100 sq ft" }, { sku: "PLANT-3G", qty: 8, why: "Shrubs every 3 to 4 ft" }, { sku: "MULCH-HW", qty: 1, why: "Mulch the new planting" }]],
-  [/cedar/i, BEDS("MULCH-CEDAR")],
-  [/mulch|bed|flower|plant|garden|native|landscap|curb|refresh|design/i, BEDS("MULCH-HW")],
-  [/bermuda/i, SOD("SOD-BERM")],
+  [/cedar/i, BEDS("MULCH-CEDAR"), "beds"],
+  [/mulch|bed|flower|plant|garden|native|landscap|curb|refresh|design/i, BEDS("MULCH-HW"), "beds"],
+  [/bermuda/i, SOD("SOD-BERM"), "sod"],
   [/compost|top-?dress/i, [{ sku: "COMPOST", qty: 2, why: "About 1/4 in over a typical lawn" }]],
-  [/sod|turf|lawn|grass/i, SOD("SOD-STAUG")],
+  [/sod|turf|lawn|grass/i, SOD("SOD-STAUG"), "sod"],
   [/irrigat|sprinkler|drip/i, [{ sku: "IRR-HEAD", qty: 4, why: "Typical repair visit" }, { sku: "DRIP-ZONE", qty: 1, why: "Convert front beds to drip" }]],
   [/tree|shrub|trim|prun/i, [{ sku: "TRIM-HR", qty: 3, why: "Half-day trim for a typical lot" }, { sku: "HAUL", qty: 1, why: "Brush haul-off" }]],
   [/stone|path|patio|hardscape|flagstone|walkway/i, [{ sku: "FLAG-OK", qty: 1, why: "About 100 sq ft of path" }, { sku: "GRANITE-DG", qty: 1.5, why: "Base and joints" }, { sku: "EDGE-STEEL", qty: 4, why: "Hold the path edges" }]],
   [/haul|debris|junk|dump/i, [{ sku: "HAUL", qty: 1, why: "One load" }]],
   // ---- Plumbing
-  [/tankless/i, [{ sku: "WH-TANKLESS", qty: 1, why: "Whole-house tankless unit" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }]],
-  [/50[- ]?gal/i, [{ sku: "WH-50G", qty: 1, why: "Like-for-like 50 gal replacement" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }]],
-  [/heater|tank/i, [{ sku: "WH-40G", qty: 1, why: "Like-for-like 40 gal replacement" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }]],
+  [/tankless/i, [{ sku: "WH-TANKLESS", qty: 1, why: "Whole-house tankless unit" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }], "heater"],
+  [/50[- ]?gal/i, [{ sku: "WH-50G", qty: 1, why: "Like-for-like 50 gal replacement" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }], "heater"],
+  [/heater|tank/i, [{ sku: "WH-40G", qty: 1, why: "Like-for-like 40 gal replacement" }, { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" }, { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" }], "heater"],
   [/re-?pip/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Walk the existing lines" }, { sku: "PEX-10", qty: 12, why: "About 120 ft for a partial repipe" }, { sku: "VALVE-SHUT", qty: 4, why: "New stops at each fixture" }]],
   [/shut-?off|\bvalves?\b/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Visit" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace the old stops" }]],
   [/camera/i, [{ sku: "CAM-INSPECT", qty: 1, why: "Camera the line and record it" }]],
   [/leak|pipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
   [/drain|clog|sewer/i, [{ sku: "DRAIN-CLEAR", qty: 1, why: "Clear one line" }, { sku: "CAM-INSPECT", qty: 1, why: "Confirm the cause" }]],
-  [/toilet/i, [{ sku: "TOILET", qty: 1, why: "One toilet, set and sealed" }, { sku: "VALVE-SHUT", qty: 1, why: "New stop valve" }]],
-  [/disposal/i, [{ sku: "DISPOSAL", qty: 1, why: "One 1/2 HP disposal" }]],
-  [/fixture|faucet|sink/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
+  [/toilet/i, [{ sku: "TOILET", qty: 1, why: "One toilet, set and sealed" }, { sku: "VALVE-SHUT", qty: 1, why: "New stop valve" }], "fixture"],
+  [/disposal/i, [{ sku: "DISPOSAL", qty: 1, why: "One 1/2 HP disposal" }], "fixture"],
+  [/fixture|faucet|sink/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }], "fixture"],
   // ---- Roofing. Specific repairs first; a whole new roof needs explicit wording,
   // and "a few missing shingles" must never fall through to a replacement.
-  [/tarp|emergency/i, [{ sku: "TARP", qty: 1, why: "Cover the damaged area until the repair" }, { sku: "INSPECT", qty: 1, why: "Document the damage" }]],
-  [/flashing|pipe boot/i, [{ sku: "FLASH", qty: 2, why: "Reseal the flashing and one boot" }]],
-  [/\bvents?\b/i, [{ sku: "VENT", qty: 2, why: "Replace two vents" }]],
+  [/tarp|emergency/i, [{ sku: "TARP", qty: 1, why: "Cover the damaged area until the repair" }, { sku: "INSPECT", qty: 1, why: "Document the damage" }], "roof-repair"],
+  [/flashing|pipe boot/i, [{ sku: "FLASH", qty: 2, why: "Reseal the flashing and one boot" }], "roof-repair"],
+  [/\bvents?\b/i, [{ sku: "VENT", qty: 2, why: "Replace two vents" }], "roof-repair"],
   [/^(roof )?inspections?\b|inspection only/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope with photos" }]],
-  [/storm|hail|missing|damage|repair|patch|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
+  [/storm|hail|missing|damage|repair|patch|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }], "roof-repair"],
   [/replace(ment)?\b.*roof|roof\b.*replace|new roof|re-?roof|full roof|whole roof|tear-?off/i, [
     { sku: "TEAROFF", qty: 24, why: "Typical 2,400 sq ft roof" }, { sku: "UNDERLAY", qty: 24, why: "Full deck" },
     { sku: "ROOF-SQ", qty: 24, why: "Full deck" }, { sku: "RIDGE", qty: 6, why: "About 60 ft of ridge" },
   ]],
-  [/roof|shingle/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
+  [/roof|shingle/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }], "roof-repair"],
   [/gutter/i, [{ sku: "GUTTER", qty: 120, why: "Typical eave length" }]],
   // ---- Electrical
-  [/fan.*light|light.*fan/i, [{ sku: "FAN", qty: 1, why: "One ceiling fan, customer supplied" }, { sku: "LIGHT-CAN", qty: 4, why: "One room of recessed lights" }]],
-  [/\bfans?\b/i, [{ sku: "FAN", qty: 1, why: "One ceiling fan, customer supplied" }]],
+  [/fan.*light|light.*fan/i, [{ sku: "FAN", qty: 1, why: "One ceiling fan, customer supplied" }, { sku: "LIGHT-CAN", qty: 4, why: "One room of recessed lights" }], "fan"],
+  [/\bfans?\b/i, [{ sku: "FAN", qty: 1, why: "One ceiling fan, customer supplied" }], "fan"],
   [/^breakers?\b|breaker (replace|swap)/i, [{ sku: "TROUBLE-HR", qty: 1, why: "Find the bad breaker" }, { sku: "BREAKER", qty: 1, why: "Replace it" }]],
   [/panel|breaker/i, [{ sku: "PANEL-200", qty: 1, why: "Upgrade to 200 amp" }, { sku: "PERMIT", qty: 1, why: "Required for a panel change" }]],
   [/charger|ev\b|circuit/i, [{ sku: "EV-L2", qty: 1, why: "One 240 V circuit" }, { sku: "WIRE-10", qty: 3, why: "About 30 ft from the panel" }, { sku: "PERMIT", qty: 1, why: "Required for a new circuit" }]],
@@ -257,20 +260,25 @@ const TEMPLATE_SCOPES: [RegExp, Line[]][] = [
 
 function templateDraft(input: { service: string | null; message: string | null; business: string; profile: TradeProfile; sheet: CostItem[] }): EstimateDraft {
   const have = new Set(input.sheet.map((i) => i.sku));
-  const match = (text: string | null) => {
-    if (!text) return [];
-    for (const [re, lines] of TEMPLATE_SCOPES) {
+  const match = (text: string | null): { i: number; lines: Line[]; family?: string } | null => {
+    if (!text) return null;
+    for (const [i, [re, lines, family]] of TEMPLATE_SCOPES.entries()) {
       if (!re.test(text)) continue;
       const usable = lines.filter((l) => have.has(l.sku));
-      if (usable.length) return usable;
+      if (usable.length) return { i, lines: usable, family };
     }
-    return [];
+    return null;
   };
-  // The service the customer picked decides the package. The free-text note is
-  // only consulted when the service matches nothing, so incidental words in it
-  // ("the panel is 25 feet away") can't swap an EV charger for a panel upgrade.
-  let scope: Line[] = match(input.service);
-  if (!scope.length) scope = match(input.message);
+  // The service the customer picked decides the package. The note is used when
+  // the service matches nothing, or to refine it within the same family: a more
+  // specific rule (earlier in the list) for the same kind of job, like a
+  // tankless heater under "Water heaters". Unrelated words in the note ("the
+  // panel is 25 feet away") can't swap an EV charger for a panel upgrade.
+  const byService = match(input.service);
+  const byNote = match(input.message);
+  let scope: Line[] = byService?.lines ?? [];
+  if (!byService) scope = byNote?.lines ?? [];
+  else if (byNote && byService.family && byNote.family === byService.family && byNote.i < byService.i) scope = byNote.lines;
   if (!scope.length) {
     const first = input.sheet.find((i) => /visit|call|inspect|hour/i.test(`${i.name} ${i.unit}`)) ?? input.sheet[0];
     scope = [{ sku: first.sku, qty: 1, why: "Start with a visit to scope the job" }];

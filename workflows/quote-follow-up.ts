@@ -234,7 +234,7 @@ async function priceFromCostSheet(quoteId: string) {
   // Every dollar comes from the owner's sheet. The model only chose SKUs and quantities.
   const pricing = priceScope(draft.scope, sheet.items, sheet);
   // Never send a $0 estimate: with nothing priceable, fail the estimate and let the owner call.
-  if (pricing.lines.length === 0) throw new FatalError(`No priceable lines for ${quoteId}`);
+  if (pricing.lines.length === 0 || pricing.subtotal <= 0) throw new FatalError(`Nothing priceable for ${quoteId}`);
   await query("update estimates set pricing = $2, updated_at = now() where quote_id = $1", [quoteId, JSON.stringify(pricing)]);
   await logEventOnce(quoteId, "estimate_priced", `${pricing.lines.length} lines · ${sheet.supplier} · $${Math.round(pricing.low).toLocaleString("en-US")} to $${Math.round(pricing.high).toLocaleString("en-US")}`);
 }

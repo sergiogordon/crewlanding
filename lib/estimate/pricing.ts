@@ -79,7 +79,9 @@ export function priceScope(
   const lines: PricedLine[] = [];
   for (const line of merged.values()) {
     const item = bySku.get(line.sku)!;
-    const qty = Math.round(line.qty * 4) / 4; // quarter units are as fine as a crew estimates
+    // Quarter units are as fine as a crew estimates. Any positive quantity bills at
+    // least a quarter unit, so a tiny one (0.1 ton) never rounds to a $0 line.
+    const qty = Math.max(0.25, Math.round(line.qty * 4) / 4);
     const materials = cents(qty * item.unitCost * (1 + opts.markupPct / 100));
     const laborHours = Math.round(((qty * item.laborMin) / 60) * 100) / 100;
     const labor = cents(laborHours * opts.laborRate);
