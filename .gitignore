@@ -1,0 +1,11 @@
+node_modules
+.next
+.pglite
+.env*.local
+.env
+.vercel
+.workflow-data
+next-env.d.ts
+*.tsbuildinfo
+crm-mock/node_modules
+/.swc
