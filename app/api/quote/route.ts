@@ -92,6 +92,8 @@ export async function POST(req: Request) {
     await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
   } catch (err) {
     // The lead is already saved; the dashboard shows it and the owner can still act.
+    // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
+    await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
     await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
   }
   return NextResponse.json({ ok: true, id, token });

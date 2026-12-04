@@ -345,14 +345,30 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
   if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
 
-  await query("update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4, pricing_saved_at = now() where id = $1", [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier]);
-  await query("delete from cost_items where tenant_id = $1", [t.id]);
-  for (const [i, r] of rows.entries()) {
-    await query(
-      "insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-      [newId("ci"), t.id, r.sku, r.name, r.category, r.unit, r.unitCost, r.laborMin, i],
-    );
-  }
+  // One statement, so it commits atomically: an estimate being priced at the
+  // same moment sees the whole old sheet or the whole new one, never a partial
+  // or empty one (which would drop lines or re-seed the starter list).
+  // Upsert the kept SKUs and delete the removed ones, so no key is deleted and
+  // re-inserted within the statement.
+  const items = rows.map((r, i) => ({ id: newId("ci"), sku: r.sku, name: r.name, category: r.category, unit: r.unit, unit_cost: r.unitCost, labor_min: r.laborMin, sort: i }));
+  await query(
+    `with incoming as (
+       select * from jsonb_to_recordset($5::jsonb)
+         as x(id text, sku text, name text, category text, unit text, unit_cost numeric, labor_min numeric, sort integer)
+     ),
+     rates as (
+       update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4, pricing_saved_at = now() where id = $1
+     ),
+     removed as (
+       delete from cost_items where tenant_id = $1 and sku not in (select sku from incoming)
+     )
+     insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort, updated_at)
+     select id, $1, sku, name, category, unit, unit_cost, labor_min, sort, now() from incoming
+     on conflict (tenant_id, sku) do update set
+       name = excluded.name, category = excluded.category, unit = excluded.unit,
+       unit_cost = excluded.unit_cost, labor_min = excluded.labor_min, sort = excluded.sort, updated_at = now()`,
+    [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier, JSON.stringify(items)],
+  );
   redirect(`/dashboard/sites/${t.id}/costs?saved=1`);
 }
 

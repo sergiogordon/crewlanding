@@ -185,11 +185,14 @@ const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] =
   [/leak|pipe|repipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
   [/drain|clog|sewer/i, [{ sku: "DRAIN-CLEAR", qty: 1, why: "Clear one line" }, { sku: "CAM-INSPECT", qty: 1, why: "Confirm the cause" }]],
   [/fixture|faucet|toilet|disposal/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
-  [/replace|new roof|shingle/i, [
+  // Repairs are checked first. A whole new roof needs explicit wording; "a few
+  // missing shingles" must never fall through to a full replacement.
+  [/storm|hail|missing|damage|repair|patch|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
+  [/replace(ment)?\b.*roof|roof\b.*replace|new roof|re-?roof|full roof|whole roof/i, [
     { sku: "TEAROFF", qty: 24, why: "Typical 2,400 sq ft roof" }, { sku: "UNDERLAY", qty: 24, why: "Full deck" },
     { sku: "ROOF-SQ", qty: 24, why: "Full deck" }, { sku: "RIDGE", qty: 6, why: "About 60 ft of ridge" },
   ]],
-  [/storm|hail|roof|repair|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
+  [/roof|shingle/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
   [/gutter/i, [{ sku: "GUTTER", qty: 120, why: "Typical eave length" }]],
   [/panel|breaker/i, [{ sku: "PANEL-200", qty: 1, why: "Upgrade to 200 amp" }, { sku: "PERMIT", qty: 1, why: "Required for a panel change" }]],
   [/charger|ev\b/i, [{ sku: "EV-L2", qty: 1, why: "One 240 V circuit" }, { sku: "WIRE-10", qty: 3, why: "About 30 ft from the panel" }, { sku: "PERMIT", qty: 1, why: "Required for a new circuit" }]],
