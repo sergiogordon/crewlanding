@@ -7,7 +7,14 @@ A Vercel take-home build. A local marketing agency runs websites and lead gen fo
 - every quote request runs a durable follow-up (owner notified, CRM sync with retries, a nudge if nobody calls back) until someone marks it contacted,
 - publishing one business refreshes only that business's pages.
 
-All businesses, people and leads in the demo are made up.
+All businesses, people and leads in the demo are made up. The industry photographs are generated illustrations, not customer projects or employee photos.
+
+### Design walkthrough
+
+- **Brazos Valley Landscaping:** an editorial garden lookbook, lawn-care service cards and a landscape project planner.
+- **Cedar Creek Plumbing:** a photo-led service desk with above-the-fold coverage and hours, problem-first service choices and a tailored intake.
+- **New sites:** the supplied trade selects a presentation and quote language. Roofing and electrical have their own starter treatments; other trades inherit a general layout. The AI writes editable content, not layout code or images.
+- **Quote flow:** a service link can preselect the job in an accessible two-step shadcn-style Card flow. The server supplies fixed synthetic contact details. The confirmation displays the actual application request reference; the Leads timeline and external mock show the CRM receipt separately.
 
 **Docs:** [Walkthrough: architecture, code layout and decisions](docs/WALKTHROUGH.md) · [Product feedback](docs/PRODUCT-FEEDBACK.md) · [CRM mock](crm-mock/README.md)
 
@@ -24,7 +31,7 @@ Sites created from the dashboard are served by path at `https://sites.sergiogord
 
 | Product | What it does here |
 | --- | --- |
-| Next.js 16 (shared multi-tenant app, Vercel for Platforms pattern) | One codebase serves every business; tenants differ only by content and branding. |
+| Next.js 16 (shared multi-tenant app, Vercel for Platforms pattern) | Shared application and data model; each site uses trade-specific presentation and its own editable content. |
 | `proxy.ts` (runs as Routing Middleware) | Reads the Host, strips spoofable `x-tenant-*` headers, resolves the tenant and rewrites to `/s/<tenantId>`. |
 | Global Config (formerly Edge Config) | Fast hostname → tenant lookups in the proxy; Postgres stays the source of truth. |
 | AI SDK 7 + AI Gateway | Owner answers → Zod-validated site JSON, with fallback models, per-tenant tags and a template fallback. |

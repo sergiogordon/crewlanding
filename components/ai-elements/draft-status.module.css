@@ -1,0 +1,35 @@
+/*
+ * Adapted from shadcn/ui's MIT-licensed shimmer utility in
+ * https://github.com/shadcn-ui/ui/blob/main/packages/shadcn/src/tailwind.css.
+ * Copyright (c) 2023 shadcn. See LICENSE-shadcn.md in this directory.
+ * Scoped to the actual draft status; no global Tailwind or runtime dependency.
+ */
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@supports (background-clip: text) and (color: oklch(from currentColor l c h)) {
+  .shimmer {
+    --spread: calc(3ch + 40px);
+    --base: currentColor;
+    --highlight: #497858;
+    display: inline-block;
+    background-image: linear-gradient(
+      110deg,
+      var(--base) calc(50% - var(--spread)),
+      color-mix(in oklch, var(--highlight), var(--base) 50%) calc(50% - var(--spread) * .5),
+      var(--highlight) 50%,
+      color-mix(in oklch, var(--highlight), var(--base) 50%) calc(50% + var(--spread) * .5),
+      var(--base) calc(50% + var(--spread))
+    );
+    background-repeat: no-repeat;
+    background-size: calc(200% + var(--spread) * 2) 100%;
+    background-position: 0 0;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 2s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .shimmer { animation: none; background-image: none; -webkit-text-fill-color: currentColor; }
+}

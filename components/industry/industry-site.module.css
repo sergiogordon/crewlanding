@@ -1,0 +1,608 @@
+.site {
+  --s-ink: #172432;
+  --s-muted: #53606c;
+  --s-paper: #f9fafb;
+  --s-rule: #dae0e5;
+  --s-wash: #edf0f3;
+  --s-dark: #101b26;
+  --s-on-dark: #eef2f5;
+  --s-button: var(--accent);
+  --s-button-ink: #fff;
+  --s-display: ui-sans-serif, system-ui, sans-serif;
+  color: var(--s-ink);
+  background: var(--s-paper);
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+.site[data-industry="landscaping"] {
+  --s-ink: #1c3027;
+  --s-muted: #465b4d;
+  --s-paper: #f8f6ed;
+  --s-rule: #dcded0;
+  --s-wash: #eeeee0;
+  --s-dark: #1d372e;
+  --s-on-dark: #f1f3e7;
+  --s-button: #234738;
+  --s-button-ink: #fffdf1;
+  --s-display: Georgia, "Times New Roman", serif;
+}
+.site[data-industry="plumbing"] {
+  --s-ink: #111d2d;
+  --s-muted: #43576a;
+  --s-paper: #f9fbfc;
+  --s-rule: #d9e4e9;
+  --s-wash: #edf4f6;
+  --s-dark: #0b1f2d;
+  --s-on-dark: #f0fbff;
+  --s-button: #a8ead8;
+  --s-button-ink: #0a2932;
+}
+.site :where(a, button, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+.site :where(section[id]) { scroll-margin-top: 5.4rem; }
+.site :where(h1, h2, h3, p) { margin: 0; }
+.site :where(h1, h2) { text-wrap: balance; }
+.shell {
+  width: min(100% - clamp(2.3rem, 9vw, 9rem), 79rem);
+  margin-inline: auto;
+}
+.skip {
+  position: absolute;
+  z-index: 50;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.8rem 1rem;
+  color: var(--s-button-ink);
+  background: var(--s-button);
+  transform: translateY(-170%);
+}
+.skip:focus { transform: none; }
+.demoBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  background: var(--s-dark);
+  color: var(--s-on-dark);
+  gap: 0.3rem 0.6rem;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.035em;
+  line-height: 1.35;
+}
+.demoBar strong { font-weight: 720; }
+.demoDivider { opacity: 0.56; }
+.demoDot, .kicker > span, .plumbEdition > span:first-child {
+  display: inline-block;
+  background: currentColor;
+  border-radius: 50%;
+  width: 0.35rem;
+  height: 0.35rem;
+  flex: 0 0 auto;
+}
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--s-paper);
+  border-bottom: 1px solid var(--s-rule);
+}
+.headerInner {
+  width: min(100% - clamp(2.3rem, 7vw, 8rem), 84rem);
+  min-height: 5rem;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(1rem, 2.5vw, 2.6rem);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: inherit;
+  font-weight: 780;
+  font-size: clamp(0.87rem, 1.7vw, 1.06rem);
+  letter-spacing: -0.036em;
+  line-height: 1.15;
+  max-width: 18rem;
+}
+.site[data-industry="landscaping"] .brand { font-family: var(--s-display); font-weight: 700; }
+.brandMark {
+  height: 2.6rem;
+  width: 2.6rem;
+  min-width: 2.6rem;
+  display: grid;
+  place-items: center;
+  color: var(--s-on-dark);
+  background: var(--s-dark);
+  border-radius: 0.4rem;
+  overflow: hidden;
+}
+.brandMark img { width: 100%; height: 100%; object-fit: cover; }
+.site[data-industry="landscaping"] .brandMark { border-radius: 50%; }
+.site[data-industry="plumbing"] .brandMark {
+  color: #a8ead8;
+  background: #112938;
+  border-radius: 0.45rem 0.45rem 0.45rem 0;
+}
+.nav, .headerActions, .heroActions {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 2vw, 1.6rem);
+  flex-shrink: 0;
+}
+.nav a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.83rem; font-weight: 630; }
+.nav a:hover, .downLink:hover, .serviceLink:hover { text-decoration: underline; text-underline-offset: 0.32em; }
+.primary, .call, .callCompact {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  border-radius: 0.35rem;
+  padding: 0.7rem 1.05rem;
+  color: inherit;
+  font-weight: 690;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-wrap: pretty;
+  transition: background-color 180ms ease, color 180ms ease, filter 180ms ease;
+}
+.primary {
+  color: var(--s-button-ink);
+  background: var(--s-button);
+}
+.primary:hover { filter: brightness(1.12); }
+.primary svg, .call svg, .callCompact svg, .downLink svg, .serviceLink svg { flex-shrink: 0; }
+.call { border: 1px solid currentColor; }
+.callCompact { padding: 0.5rem 0.3rem; }
+.headerActions .primary { min-height: 2.8rem; padding-inline: 0.95rem; }
+.call:hover, .callCompact:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.165em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+.kicker > span { width: 0.38rem; height: 0.38rem; }
+.site h1 {
+  font-family: var(--s-display);
+  font-size: clamp(2.9rem, 6.25vw, 6.3rem);
+  letter-spacing: -0.064em;
+  line-height: 0.98;
+  font-weight: 720;
+}
+.site[data-industry="landscaping"] h1, .site[data-industry="landscaping"] h2 { font-weight: 480; }
+.site h2 {
+  font-family: var(--s-display);
+  font-size: clamp(2.15rem, 4.2vw, 4.05rem);
+  letter-spacing: -0.057em;
+  line-height: 1.02;
+  font-weight: 730;
+}
+.site h3 { font-size: clamp(1.07rem, 2.25vw, 1.5rem); line-height: 1.16; letter-spacing: -0.035em; font-weight: 720; }
+.heroText {
+  color: var(--s-muted);
+  max-width: 37rem;
+  line-height: 1.65;
+  font-size: clamp(1rem, 1.58vw, 1.15rem);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.heroActions { flex-wrap: wrap; }
+.downLink, .serviceLink {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  font-weight: 680;
+  font-size: 0.83rem;
+}
+.areaLine {
+  display: flex;
+  gap: 0.5rem;
+  color: var(--s-muted);
+  align-items: center;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.areaLine svg { flex-shrink: 0; }
+
+/* Brazos Valley: an editorial opening framed as an outdoor lookbook. */
+.landHero {
+  width: min(100% - clamp(2.3rem, 7vw, 8rem), 84rem);
+  margin: clamp(1.15rem, 2.8vw, 2.8rem) auto clamp(2rem, 5vw, 4.1rem);
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: stretch;
+  gap: clamp(1.5rem, 4vw, 4.2rem);
+}
+.landIntro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  padding-block: clamp(1rem, 3vw, 3.3rem);
+}
+.landIntro h1 { margin: 1.12rem 0 1.12rem; font-size: clamp(2.85rem, 5.3vw, 5.4rem); }
+.landIntro .heroActions { margin-top: 1.8rem; }
+.landIntro .areaLine { margin-top: 1.5rem; }
+.landPhoto {
+  min-height: clamp(28rem, 45vw, 39rem);
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #5b6950;
+  border-radius: 0.25rem 4rem 0.25rem 0.25rem;
+}
+.landPhoto img, .plumbHero img { object-fit: cover; }
+.landPhoto img { object-position: center 54%; }
+.landPhoto::after {
+  content: "";
+  position: absolute;
+  inset: 60% 0 0;
+  background: linear-gradient(transparent, #12231eae);
+  z-index: 0;
+}
+.landPhoto figcaption {
+  position: absolute;
+  inset: auto 1.2rem 1.25rem;
+  z-index: 1;
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  color: white;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+.landPhoto figcaption span { margin-left: auto; font: 0.63rem ui-monospace, monospace; letter-spacing: 0.09em; }
+
+/* Cedar Creek: a bold technician-led service page and an immediate service strip. */
+.plumbHero {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: clamp(30rem, 42vw, 42rem);
+  background: var(--s-dark);
+  color: white;
+}
+.plumbHero img { z-index: -2; object-position: 67% 48%; }
+.plumbTint {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #071722 2%, #071722f0 30%, #071722b0 54%, #07172208 78%), linear-gradient(0deg, #07172289, transparent 34%);
+}
+.plumbIntro { width: min(100% - clamp(2.3rem, 9vw, 9rem), 79rem); margin: auto; padding-block: 4rem 5rem; }
+.plumbIntro .kicker { color: #a8ead8; }
+.plumbIntro h1 { max-width: 13.5ch; margin: 1.2rem 0 1.25rem; }
+.plumbIntro .heroText { color: #e1eef0; max-width: 34rem; }
+.plumbIntro .heroActions { margin-top: 1.55rem; }
+.plumbIntro .call { border-color: #d6ecef80; }
+.plumbEdition {
+  position: absolute;
+  bottom: 1.2rem;
+  right: max(1.1rem, (100% - 79rem) / 2);
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  color: #f4ffff;
+  font: 0.65rem ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
+.plumbEdition > span:first-child { color: #a8ead8; }
+.serviceStrip { border-bottom: 1px solid var(--s-rule); background: #eaf4f5; }
+.serviceStrip .shell { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.serviceStrip :is(p,a) {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-height: 5.55rem;
+  padding: 0.85rem clamp(0.8rem, 2.5vw, 2rem);
+  color: var(--s-muted);
+  font-size: 0.79rem;
+  line-height: 1.3;
+  border-inline-start: 1px solid var(--s-rule);
+}
+.serviceStrip :is(p,a):first-child { padding-left: 0; border: 0; }
+.serviceStrip a:hover { color: var(--s-ink); text-decoration: underline; }
+.serviceStrip b { color: var(--s-ink); display: block; padding-bottom: 0.25rem; }
+.serviceStrip svg { color: #0b6058; flex-shrink: 0; }
+
+/* New tenants retain their AI/editor content and get a complete trade treatment. */
+.tradeHero {
+  background: linear-gradient(125deg, var(--s-paper) 42%, color-mix(in srgb, var(--accent-soft) 60%, var(--s-paper)));
+  border-bottom: 1px solid var(--s-rule);
+}
+.tradeHero .shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: clamp(2rem, 6vw, 6.25rem);
+  align-items: center;
+  padding-block: clamp(3rem, 7vw, 7.25rem);
+}
+.tradeHero h1 { margin: 1.1rem 0 1.35rem; }
+.tradeHero .heroActions { margin: 1.65rem 0 1.4rem; }
+.tradeAside {
+  background: var(--s-dark);
+  color: var(--s-on-dark);
+  border-radius: 1.3rem;
+  padding: clamp(1.35rem, 4vw, 2.8rem);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.tradeGraphic {
+  height: 8rem;
+  margin-bottom: 1.6rem;
+  color: var(--accent-soft);
+  display: grid;
+  place-items: center start;
+  border-bottom: 1px solid #ffffff2c;
+}
+.site:is([data-industry="roofing"], [data-industry="electrical"]) .tradeGraphic {
+  position: relative;
+  overflow: hidden;
+  height: clamp(9rem, 19vw, 17rem);
+  border-radius: 0.65rem;
+  border: 0;
+}
+.tradeGraphic img { object-fit: cover; object-position: center 49%; }
+.tradeGraphic svg { width: 4rem; height: 4rem; stroke-width: 1; }
+.tradeAside::before, .botanical::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -25% -32% auto auto;
+  width: 20rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 11px, #ffffff25 12px 13px);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.tradeAside ul { list-style: none; margin: 1rem 0; padding: 0; }
+.tradeAside li { display: flex; gap: 0.56rem; align-items: center; min-height: 2.5rem; border-bottom: 1px solid #ffffff25; font-size: 0.88rem; }
+.serviceMini { height: 1rem; width: 1rem; flex-shrink: 0; }
+
+/* Service layouts deliberately diverge, rather than just swapping color tokens. */
+.services { padding-block: clamp(3.2rem, 7.5vw, 7.25rem); }
+.site[data-industry="landscaping"] .services { border-top: 1px solid var(--s-rule); background: #f0f1e7; }
+.sectionHead { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.65fr); gap: 1.1rem 2.5rem; align-items: end; margin-bottom: clamp(1.55rem, 4vw, 3rem); }
+.sectionHead h2, .approachCopy h2, .requestIntro h2, .faq h2 { margin-top: 0.8rem; }
+.sectionHead > p, .approachCopy > p:not(.kicker,.areaLine), .requestIntro > p:not(.kicker) {
+  font-size: clamp(0.93rem, 1.5vw, 1.1rem);
+  line-height: 1.7;
+  color: var(--s-muted);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.serviceList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.6rem, 1.3vw, 1.2rem);
+}
+.service {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.9rem;
+  border: 1px solid var(--s-rule);
+  background: #fff;
+  border-radius: 0.6rem;
+  padding: clamp(1rem, 2.4vw, 1.8rem);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.service:hover { border-color: var(--s-muted); }
+.serviceTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.number { color: var(--s-muted); font: 0.7rem ui-monospace, monospace; letter-spacing: 0.09em; }
+.serviceIcon {
+  width: 2.65rem;
+  height: 2.65rem;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 0.4rem;
+}
+.icon { width: 1.33rem; height: 1.33rem; }
+.serviceText p { color: var(--s-muted); line-height: 1.6; margin-top: 0.45rem; font-size: 0.89rem; }
+.serviceLink { margin-top: auto; align-self: flex-start; }
+.site[data-industry="landscaping"] .serviceList { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--s-rule); }
+.site[data-industry="landscaping"] .service {
+  border: 0;
+  background: var(--s-paper);
+  border-radius: 0;
+  min-height: 15.5rem;
+  border-right: 1px solid var(--s-rule);
+  border-bottom: 1px solid var(--s-rule);
+}
+.site[data-industry="landscaping"] .service:hover { background: #ffffff; }
+.site[data-industry="landscaping"] .serviceIcon { border-radius: 50%; background: #e8ede1; }
+.site[data-industry="landscaping"] .service h3 { font-family: var(--s-display); font-size: clamp(1.28rem, 2vw, 1.55rem); font-weight: 520; }
+.site[data-industry="plumbing"] .serviceList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.site[data-industry="plumbing"] .service {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "icon copy" "icon link";
+  gap: 0 0.85rem;
+  border-radius: 0.45rem;
+}
+.site[data-industry="plumbing"] .serviceTop { grid-area: icon; align-self: start; }
+.site[data-industry="plumbing"] .serviceTop .number { display: none; }
+.site[data-industry="plumbing"] .serviceIcon { background: #e1f2ef; color: #104c4a; border-radius: 0.4rem; }
+.site[data-industry="plumbing"] .serviceText { grid-area: copy; padding-top: 0.1rem; }
+.site[data-industry="plumbing"] .serviceLink { grid-area: link; color: #17605b; }
+.landApproach, .tradeApproach { padding-block: clamp(3.1rem, 7vw, 6.5rem); border-top: 1px solid var(--s-rule); }
+:is(.landApproach, .tradeApproach) .shell { display: grid; grid-template-columns: minmax(0, 0.88fr) minmax(0, 1fr); align-items: center; gap: clamp(1.8rem, 6vw, 6rem); }
+.approachCopy > p:not(.kicker) { margin-top: 1rem; }
+.botanical {
+  min-height: 19rem;
+  aspect-ratio: 1.32;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #314f3f;
+  color: #edf0d7;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  border-radius: 3.4rem 0.22rem 0.22rem;
+}
+.botanical::before {
+  width: 32rem;
+  inset: auto auto -10rem -10rem;
+  opacity: 0.8;
+}
+.botanical::after {
+  content: "";
+  position: absolute;
+  inset: 1rem;
+  border-radius: 2.7rem 0 0;
+  border: 1px solid #e9efd857;
+}
+.botanical[data-photo]::before {
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+  opacity: 1;
+  background: linear-gradient(0deg, #172c20d9, #152b20a8 42%, #172c204d);
+  z-index: -1;
+}
+.botanical img { object-fit: cover; object-position: 50% 62%; z-index: -2; }
+.botanical > span { text-align: center; font: 700 0.68rem/1.5 ui-monospace, monospace; letter-spacing: 0.22em; }
+.approachCopy ul, .expect ul { display: grid; gap: 0.7rem; margin: 1.35rem 0 0; padding: 0; list-style: none; }
+.approachCopy li, .plumbDetail {
+  height: 8.4rem;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  background: var(--s-dark);
+  border-radius: 0.35rem;
+  margin-bottom: 1.25rem;
+}
+.plumbDetail img { z-index: -2; object-fit: cover; object-position: 53% 46%; }
+.plumbDetail::before { content: ""; position: absolute; inset: 40% 0 0; z-index: -1; background: linear-gradient(transparent,#0b1f2dba); }
+.plumbDetail span { position: absolute; bottom: 0.55rem; right: 0.6rem; font: 0.56rem ui-monospace, monospace; letter-spacing: 0.09em; color: white; }
+.expect li { display: flex; align-items: flex-start; gap: 0.6rem; line-height: 1.35; }
+.approachCopy li svg { flex-shrink: 0; margin-top: 0.1rem; }
+.tradeApproach { background: var(--s-wash); }
+.expect { padding: clamp(1.3rem, 4vw, 2.7rem); border: 1px solid var(--s-rule); border-radius: 0.7rem; background: #fff; }
+.expect li { align-items: center; min-height: 2.75rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--s-rule); }
+.expect li:last-child { border: 0; }
+.expect li span { background: var(--s-wash); color: var(--s-muted); padding: 0.36rem; border-radius: 0.25rem; font: 0.67rem ui-monospace, monospace; }
+
+/* Quote is a separate conversion moment and remains the same workflow endpoint. */
+.request { background: var(--s-dark); color: var(--s-on-dark); padding-block: clamp(3.1rem, 7vw, 6.6rem); }
+.request .shell {
+  display: grid;
+  grid-template-columns: minmax(0, 0.87fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.8rem, 6vw, 6rem);
+}
+.requestIntro > p:not(.kicker) { color: var(--s-on-dark); margin-top: 1rem; opacity: 0.9; }
+.request dl { display: grid; gap: 0.75rem; margin-top: 1.4rem; }
+.request dt { display: flex; align-items: center; gap: 0.6rem; font-size: 0.72rem; font-weight: 750; }
+.request dt svg { flex-shrink: 0; }
+.request dd { font-size: 0.83rem; opacity: 0.9; margin: 0.14rem 0 0 1.72rem; }
+.requestForm { color: var(--s-ink); min-width: 0; }
+.previewNotice { border: 1px dashed var(--s-rule); border-radius: 0.65rem; background: var(--s-paper); padding: 1.5rem; }
+.faq { padding-block: clamp(3.1rem, 7vw, 6.25rem); }
+.faq .shell { display: grid; grid-template-columns: minmax(0, 0.74fr) minmax(0, 1.26fr); gap: 1.25rem clamp(2rem, 5vw, 5rem); align-items: start; }
+.faqList { border-top: 1px solid var(--s-rule); }
+.faqList details { border-bottom: 1px solid var(--s-rule); }
+.faqList summary {
+  min-height: 3.45rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0.15rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+.faqList summary::-webkit-details-marker { display: none; }
+.faqList summary svg { flex-shrink: 0; transition: transform 180ms ease; }
+.faqList details[open] summary svg { transform: rotate(45deg); }
+.faqList details p { padding: 0 0.15rem 0.95rem; line-height: 1.65; font-size: 0.9rem; color: var(--s-muted); white-space: pre-line; }
+.footer { border-top: 1px solid var(--s-rule); background: var(--s-wash); }
+.footer .shell { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem 1.8rem; padding-block: 1.4rem; color: var(--s-muted); font-size: 0.79rem; }
+.footer .brand { color: var(--s-ink); }
+.footer .call { border: 0; min-height: 2.75rem; padding: 0; }
+.footer small { font: 0.65rem/1.52 ui-monospace, monospace; margin-left: auto; }
+
+@media (max-width: 62rem) {
+  .nav { display: none; }
+  .site[data-industry="landscaping"] .serviceList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site[data-industry="landscaping"] .service { min-height: 12rem; }
+}
+@media (max-width: 50rem) {
+  .headerInner { min-height: 4.2rem; }
+  .site :where(section[id]) { scroll-margin-top: 4.5rem; }
+  .site h1 { font-size: clamp(2.6rem, 9vw, 4.25rem); }
+  .landHero { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
+  .landIntro { padding-block: 1.3rem 0.5rem; }
+  .landIntro h1 { max-width: 16ch; }
+  .landPhoto { min-height: 0; aspect-ratio: 1.9; border-top-right-radius: 2.3rem; }
+  .plumbHero { min-height: 33rem; }
+  .plumbTint { background: linear-gradient(90deg, #071722f5 0%, #071722b9 65%, #07172256 100%), linear-gradient(0deg, #071722a5, transparent 35%); }
+  .plumbHero img { object-position: 65% 50%; }
+  .serviceStrip :is(p,a) { padding-inline: 0.65rem; font-size: 0.74rem; }
+  .serviceStrip svg { width: 1rem; height: 1rem; }
+  .tradeHero .shell { grid-template-columns: 1fr; }
+  .tradeGraphic { height: 4.75rem; }
+  .tradeGraphic svg { width: 2.8rem; height: 2.8rem; }
+  .sectionHead, .request .shell, .faq .shell { grid-template-columns: minmax(0, 1fr); }
+  :is(.landApproach,.tradeApproach) .shell { gap: 1.7rem; }
+  .footer small { width: 100%; margin-left: 0; }
+}
+@media (max-width: 38rem) {
+  .headerActions .callCompact { display: none; }
+  .headerActions .primary { font-size: 0.71rem; min-height: 2.75rem; padding: 0.55rem 0.56rem; gap: 0.22rem; }
+  .headerActions .primary svg { width: 0.8rem; height: 0.8rem; }
+  .brand { flex: 0 1 auto; }
+  .brandMark { width: 2.3rem; height: 2.3rem; min-width: 2.3rem; }
+  .brandMark svg { width: 1.1rem; }
+  .headerInner { gap: 0.45rem; }
+  .headerActions { max-width: 46%; }
+  .demoBar { font-size: 0.62rem; }
+  .plumbHero { min-height: 35rem; align-items: end; }
+  .plumbTint { background: linear-gradient(0deg, #071722 10%, #071722ee 48%, #07172258 84%, #07172237), linear-gradient(90deg, #0717225c, transparent); }
+  .plumbHero img { object-position: 69% 35%; }
+  .plumbIntro { padding-block: 8rem 3.5rem; }
+  .plumbEdition .editionShort { display: none; }
+  .serviceStrip .shell { grid-template-columns: 1fr 1fr; }
+  .serviceStrip a { display: none; }
+  .serviceStrip :is(p,a) { align-items: start; min-height: auto; padding-block: 0.75rem; }
+  .serviceStrip svg { margin-top: 0.14rem; }
+  .serviceList, .site[data-industry="plumbing"] .serviceList { grid-template-columns: minmax(0, 1fr); }
+  .site[data-industry="landscaping"] .service { min-height: auto; padding: 0.8rem; gap: 0.65rem; }
+  .site[data-industry="landscaping"] .serviceText p { font-size: 0.83rem; }
+  .site[data-industry="landscaping"] .serviceLink { font-size: 0.75rem; }
+  :is(.landApproach,.tradeApproach) .shell { grid-template-columns: minmax(0, 1fr); }
+  .botanical { min-height: 13rem; width: 100%; min-width: 0; aspect-ratio: 2; }
+  .botanical svg { width: 2.8rem; height: 2.8rem; }
+  .botanical > span { font-size: 0.61rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site *, .site ::before, .site ::after { transition-duration: 0.01ms !important; }
+}

@@ -1,257 +1,236 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
-import { ArrowRight, ArrowUpRight, Bot, CircleCheck, Clock, Globe, Inbox, Layers, Rocket, Sparkles, Zap } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Braces, Check, CircleDot, Clock3, GitBranch, Layers3, Leaf, ShieldCheck, Sparkles, Workflow, Wrench } from "lucide-react";
 import { query } from "@/lib/db";
 import { appUrl } from "@/lib/hosts";
+import styles from "@/components/showcase/presentation.module.css";
 
 export const metadata = {
-  title: "LocalSiteKit on Vercel · Customer walkthrough",
-  description: "How a local marketing agency launches client sites in minutes and follows up every lead, on one multi-tenant Vercel app.",
+  title: "LocalSiteKit · Two distinct businesses, one platform",
+  description: "A Vercel case study: an agency turns a five-question brief into a branded local business site and follows every synthetic quote through a durable workflow.",
 };
 
-const PAINS = [
-  { icon: Clock, title: "New client sites take days", body: "Copy, page-builder setup and DNS per client. The agency can't onboard faster than its slowest designer." },
-  { icon: Layers, title: "Every change is a login", body: "A new phone number or seasonal promo means signing in to one of ~20 separate sites and hoping nothing else breaks." },
-  { icon: Inbox, title: "Leads sit in an inbox", body: "A 9 PM quote request waits until someone checks a shared inbox. A lead that waits a day is often a lost job, and the ad spend that bought it is wasted." },
-  { icon: Bot, title: "Spam buries real leads", body: "Contact forms fill with bots, so owners stop trusting the inbox at all." },
+const SITES = [
+  {
+    url: "/s/brazos-valley",
+    image: "/showcase/brazos-hero.webp",
+    title: "Brazos Valley",
+    trade: "Landscaping",
+    place: "Granbury & Godley, TX",
+    colors: styles.field,
+    icon: Leaf,
+    note: "Warm typography, outdoor photography and an estimate flow that starts with the yard.",
+  },
+  {
+    url: "/s/cedar-creek",
+    image: "/showcase/cedar-hero.webp",
+    title: "Cedar Creek",
+    trade: "Plumbing",
+    place: "Cleburne & Burleson, TX",
+    colors: styles.water,
+    icon: Wrench,
+    note: "A crisp service-first layout and a quote flow that starts with the problem.",
+  },
 ];
 
 const PRODUCTS = [
-  { name: "AI SDK + AI Gateway", why: "Turn a short business brief into an editable draft. The schema checks structure, Gateway can try fallback models, and a clearly labeled template keeps onboarding usable if generation fails." },
-  { name: "Next.js Cache Components", why: "One app hosts many businesses. Publish invalidates only the edited tenant’s content; other sites retain their cache. The owner—not the model—decides what goes live." },
-  { name: "Vercel Workflow", why: "Save the quote, notify the owner in-app, sync to the external CRM, and wait for follow-up. Retries and the contacted callback live in the workflow rather than a cron-driven state machine." },
+  { icon: Sparkles, name: "AI SDK + AI Gateway", output: "Brief → editable draft", body: "Structured generation turns an owner’s facts into page copy. Schema validation, model fallback and a labeled template cover failure without publishing anything automatically." },
+  { icon: Layers3, name: "Next.js Cache Components", output: "Publish → one tenant", body: "One application serves distinct businesses. Publish updates the edited tenant’s content and invalidates its cache tags; another business’s content is left alone." },
+  { icon: Workflow, name: "Vercel Workflow", output: "Quote → follow-up", body: "The app saves the quote, then a durable run logs notice, syncs to an external CRM mock, and waits for a timer or contacted callback. No cron-driven polling loop." },
 ];
 
-const DEMO_STEPS = [
-  { t: "Draft a site", d: "Start a sandbox with fictional business details. Check whether the editor labels the draft as model-generated or a template." },
-  { t: "Publish and compare", d: "Publish, edit one detail, and compare the updated site with the unchanged second business." },
-  { t: "Send a sample quote", d: "Submit fictional contact details, then look for the same CRM receipt ID in the agency dashboard and external mock." },
-  { t: "Follow up", d: "Wait for the short demo timer, look for Overdue, then mark the lead contacted. Rehearse CRM failure separately, not against the shared demo." },
+const DEMO = [
+  { title: "Draft", text: "Choose a fictional brief in the sandbox. Check the source label so you can tell Gateway output from a template." },
+  { title: "Publish", text: "Open the live path, change one detail, and publish again. Compare it with the unchanged second business." },
+  { title: "Request", text: "Submit a synthetic quote, then match the CRM receipt shown in Leads to the external mock." },
+  { title: "Follow up", text: "Watch the two-minute demo timer record Overdue, then mark the lead contacted to close it." },
 ];
 
 const ROLLOUT = [
-  { t: "Preview", d: "Every change ships to a preview deployment first; we check the two demo businesses and run the quote flow end to end." },
-  { t: "Shadow", d: "One real client on a platform subdomain, built from their current content. Their old site stays live; leads go to both." },
-  { t: "Canary", d: "Point that client's domain at Vercel. The old site stays up for a week as a fallback." },
-  { t: "Cutover", d: "Move the rest in batches of five, quietest clients first." },
-  { t: "Rollback", d: "Repoint DNS or remove the domain. Keep the lead store intact and reconcile pending or failed CRM receipts before declaring the rollback complete." },
+  ["Preview", "Check public paths, both brands and the synthetic quote flow."],
+  ["Shadow", "Build one pilot site beside the incumbent; reconcile leads against the CRM."],
+  ["Canary", "Point one tenant’s domain to Vercel. Keep its old site ready."],
+  ["Cut over", "Expand in batches once lead receipts and follow-up agree."],
+  ["Roll back", "Restore the previous route and reconcile pending or failed receipts."],
 ];
 
 export default function Presentation() {
+  const sandboxUrl = appUrl("/sign-in");
+
   return (
-    <div className="bg-white">
-      <header className="sticky top-0 z-30 border-b border-line/70 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
-          <span className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="grid size-7 place-items-center rounded-md bg-ink text-[11px] text-white">LS</span> LocalSiteKit
-          </span>
-          <nav className="flex items-center gap-1 text-sm">
-            <a href="#problem" className="hidden rounded-md px-3 py-1.5 text-muted hover:text-ink md:block">Problem</a>
-            <a href="#architecture" className="hidden rounded-md px-3 py-1.5 text-muted hover:text-ink md:block">Architecture</a>
-            <a href="#rollout" className="hidden rounded-md px-3 py-1.5 text-muted hover:text-ink md:block">Rollout</a>
-            <Link href={appUrl("/sign-in")} className="btn-primary px-3 py-1.5">Live demo <ArrowRight className="size-4" aria-hidden /></Link>
+    <div className={styles.page}>
+      <a className={styles.skip} href="#main-content">Skip to content</a>
+      <header className={styles.header}>
+        <div className={styles.shell}>
+          <a href="#main-content" className={styles.brand} aria-label="LocalSiteKit home">
+            <span className={styles.logomark} aria-hidden><span /><span /></span> LocalSiteKit
+          </a>
+          <nav aria-label="Case study sections" className={styles.nav}>
+            <a href="#showcase">Showcase</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#rollout">Rollout</a>
           </nav>
+          <Link href={sandboxUrl} className={styles.headerCta}>Start sandbox <ArrowUpRight size={16} aria-hidden /></Link>
         </div>
       </header>
 
-      <main>
-        <section className="relative overflow-hidden border-b border-line">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_0%,rgba(0,0,0,0.06),transparent)]" aria-hidden />
-          <div className="relative mx-auto max-w-4xl px-5 py-20 text-center sm:py-28">
-            <p className="chip mx-auto">Customer walkthrough · Lone Star Local Marketing (demo agency)</p>
-            <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-              Launch a client site in minutes. Follow up every lead, every time.
-            </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-lg text-muted text-pretty">
-              One multi-tenant Vercel app replaces a separate site stack for each client. AI drafts each site from the owner&apos;s answers, and every quote request runs a durable follow-up until someone calls back.
-            </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href={appUrl("/sign-in")} className="btn-primary px-5 py-3">Open the live demo <ArrowRight className="size-4" aria-hidden /></Link>
-              <a href="/s/brazos-valley" className="btn-ghost px-5 py-3">See a demo business <ArrowUpRight className="size-4" aria-hidden /></a>
+      <main id="main-content" tabIndex={-1}>
+        <section className={styles.hero} aria-labelledby="hero-title">
+          <div className={styles.shell}>
+            <div className={styles.heroCopy}>
+              <p className={styles.darkEyebrow}><span /> A live Vercel case study <span className={styles.eyebrowRule} /> 01 / LOCAL SERVICES</p>
+              <h1 id="hero-title">One platform.<br /><em>Distinct local brands.</em></h1>
+              <div className={styles.heroActions}>
+                <p>Launch a tailored client site in minutes, then see every quote through to a callback. One shared app for the agency, not one site stack per customer.</p>
+                <div className={styles.heroLinks}>
+                  <Link href={sandboxUrl} className={styles.primary}>Start a sandbox <ArrowUpRight size={18} aria-hidden /></Link>
+                  <a href="#showcase" className={styles.ghost}>Explore both sites <ArrowDown size={16} aria-hidden /></a>
+                </div>
+              </div>
             </div>
-            <p className="mt-4 text-xs text-muted">Fictional showcase. Use sample business and contact details only.</p>
+
+            <div id="showcase" className={styles.showcase} aria-label="Explore two site designs">
+              {SITES.map((site, i) => (
+                <Link key={site.url} href={site.url} className={`${styles.preview} ${site.colors}`}>
+                  <div className={styles.previewTop}>
+                    <span><site.icon size={15} aria-hidden /> {site.trade}</span>
+                    <span className={styles.previewIndex}>SITE / 0{i + 1}</span>
+                  </div>
+                  <div className={styles.previewMedia}>
+                    <Image src={site.image} alt="" fill sizes="(max-width: 740px) 95vw, (max-width: 1240px) 47vw, 570px" />
+                  </div>
+                  <div className={styles.previewBody}>
+                    <div>
+                      <p className={styles.place}>{site.place}</p>
+                      <h2>{site.title} {site.trade}</h2>
+                      <p className={styles.previewNote}>{site.note}</p>
+                    </div>
+                    <span className={styles.previewArrow} aria-hidden><ArrowUpRight size={21} /></span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+            <p className={styles.caption}><span><CircleDot size={13} aria-hidden /> Two fictional businesses</span><span>One deployment · separate content, design and lead feeds</span></p>
           </div>
         </section>
 
-        <Section id="problem" kicker="1 · What you told me" title="Sites take days to launch, and leads sit overnight.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {PAINS.map((p) => (
-              <div key={p.title} className="card p-5">
-                <p.icon className="size-5" aria-hidden />
-                <h3 className="mt-3 font-semibold">{p.title}</h3>
-                <p className="mt-1 text-[15px] leading-relaxed text-muted">{p.body}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-6 rounded-lg bg-panel p-4 text-sm text-muted"><strong>Illustrative, not measured:</strong> Five delayed quote requests × a 20% close rate × $1,000 per job puts $1,000 in potential revenue at risk.</p>
-          <blockquote className="mt-8 border-l-2 border-ink pl-4 text-lg">
-            &ldquo;When a homeowner fills out a quote form at 9 PM, who sees it, and how long until someone calls them back?&rdquo;
-          </blockquote>
-        </Section>
-
-        <Section id="architecture" kicker="2 · Today's stack and the target boundary" title="Replace the hosting. Connect what already works. Leave the rest.">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="card p-5">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Today</h3>
-              <Flow nodes={["~20 page-builder / WordPress sites", "Contact form emails a shared inbox", "Someone checks it… eventually", "Manual copy into the CRM"]} tone="muted" />
-              <p className="mt-4 text-sm text-muted">Every edit is a login per site. Nothing tracks whether a lead was called.</p>
+        <Section id="problem" index="01" label="Customer problem" title="A new client shouldn’t mean another stack.">
+          <div className={styles.problem}>
+            <div>
+              <p className={styles.intro}>At the fictional Lone Star Local Marketing, the slow part isn’t figuring out what a customer needs. It’s rebuilding the same infrastructure for each business and tracking leads through a shared inbox.</p>
+              <ul className={styles.problemList}>
+                <li><Clock3 size={18} aria-hidden /><span><strong>Days to launch.</strong> Copy, page-builder setup and DNS happen per client.</span></li>
+                <li><Layers3 size={18} aria-hidden /><span><strong>One login per edit.</strong> Even a new phone number means signing in to another site.</span></li>
+                <li><Workflow size={18} aria-hidden /><span><strong>No visible follow-up.</strong> The 9 p.m. quote request waits until someone checks the inbox.</span></li>
+              </ul>
             </div>
-            <div className="card p-5">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Target</h3>
-              <Flow nodes={["One Vercel app, a site per business", "Quote form → BotID → durable Workflow", "In-app notice + lead pushed to the external CRM", "Reminder if nobody calls back in time"]} tone="ink" />
-              <p className="mt-4 text-sm text-muted">A new client gets a site in the shared app, not a separate project.</p>
-            </div>
-          </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <Boundary label="Replace" items={["Per-client hosting and page builders", "Manual per-site edits", "Inbox-only lead handling"]} />
-            <Boundary label="Connect" items={["The agency's CRM (system of record)", "Existing client domains in a later rollout"]} />
-            <Boundary label="Stays outside" items={["Registrars and DNS", "Google Business Profile and Ads", "The CRM itself"]} />
+            <aside className={styles.risk}>
+              <span className={styles.riskLabel}>ILLUSTRATIVE SCENARIO</span>
+              <strong>$1,000</strong>
+              <span>What delayed replies could put at risk</span>
+              <p>5 delayed quotes × 20% assumed close rate × $1,000 per job. An example, not a measured result.</p>
+            </aside>
           </div>
         </Section>
 
-        <Section kicker="3 · Product choices" title="Three pieces carry the demo.">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {PRODUCTS.map((p) => (
-              <article key={p.name} className="card p-5">
-                <CircleCheck className="size-5" aria-hidden />
-                <h3 className="mt-3 font-semibold">{p.name}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{p.why}</p>
+        <Section id="architecture" index="02" label="System boundary" title="Replace the hosting. Keep the CRM.">
+          <div className={styles.boundary}>
+            <div><h3>Before <span>MANUAL</span></h3><Flow steps={["≈ 20 individual sites", "Shared email inbox", "Manual follow-up", "Copy into CRM"]} /></div>
+            <div className={styles.targetFlow}><h3>After <span>ON VERCEL</span></h3><Flow steps={["One multi-tenant app", "Branded quote form", "Durable follow-up", "External CRM mock"]} /></div>
+          </div>
+          <p className={styles.explain}>The CRM keeps its role as system of record. Domain registrars, DNS, Google Business Profile and ad accounts remain outside the app.</p>
+          <div className={styles.products}>
+            {PRODUCTS.map(({ icon: Icon, name, output, body }) => (
+              <article key={name}>
+                <span className={styles.productIcon}><Icon size={20} aria-hidden /></span>
+                <p className={styles.output}>{output}</p>
+                <h3>{name}</h3>
+                <p>{body}</p>
               </article>
             ))}
           </div>
-          <p className="mt-4 text-sm text-muted">Supporting pieces: Routing Middleware, Global Config with a database fallback, Postgres, BotID and Firewall. Storage and custom domains are outside the live walkthrough.</p>
+          <p className={styles.note}>Supporting controls: routing middleware, Global Config with a database fallback, Postgres, and BotID. Custom domain onboarding and the Firewall rule are not proof points in the live walkthrough.</p>
         </Section>
 
-        <Section kicker="4 · Live demo" title="Four steps, from first draft to a call back.">
-          <div className="mb-4 rounded-lg bg-panel p-4 text-sm text-muted">
-            <strong>Real:</strong> deployed app, draft generation and publishing, and the workflow’s connection to an independently hosted mock.
-            {" "}<strong>Seeded:</strong> two fictional businesses, sample contact details and a shortened follow-up window. No real customer records or callbacks.
-          </div>
-          <ol className="grid gap-3 sm:grid-cols-2">
-            {DEMO_STEPS.map((step, i) => (
-              <li key={step.t} className="card p-5">
-                <span className="font-mono text-xs text-muted">0{i + 1}</span>
-                <h3 className="mt-1 font-semibold">{step.t}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{step.d}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link href={appUrl("/sign-in")} className="btn-primary">Open the dashboard <ArrowRight className="size-4" aria-hidden /></Link>
-            <Link href="/s/brazos-valley" className="btn-ghost">Brazos Valley Landscaping <ArrowUpRight className="size-4" aria-hidden /></Link>
-            <Link href="/s/cedar-creek" className="btn-ghost">Cedar Creek Plumbing <ArrowUpRight className="size-4" aria-hidden /></Link>
+        <Section id="walkthrough" index="03" label="Reviewer runbook" title="Four steps, no account required.">
+          <div className={styles.demo}>
+            <ol>
+              {DEMO.map((step, i) => (
+                <li key={step.title}><span>0{i + 1}</span><div><h3>{step.title}</h3><p>{step.text}</p></div></li>
+              ))}
+            </ol>
+            <aside className={styles.proof}>
+              <p className={styles.darkEyebrow}><span /> LIVE vs. FICTIONAL</p>
+              <h3>Real systems. Safe sample data.</h3>
+              <p><Check size={17} aria-hidden /> <span>Hosted app, model generation, publishing and a network handoff to an independently hosted mock.</span></p>
+              <p><ShieldCheck size={17} aria-hidden /> <span>Fictional businesses, illustrative photography and sample contact details. No customer emails or callbacks.</span></p>
+              <Link href={sandboxUrl} className={styles.primary}>Start a sandbox <ArrowUpRight size={17} aria-hidden /></Link>
+            </aside>
           </div>
         </Section>
 
-        <Section id="rollout" kicker="5 · Rollout, measures and limits" title="Prove it with one client before changing the rest.">
-          <ol className="grid gap-3 md:grid-cols-5">
-            {ROLLOUT.map((r, i) => (
-              <li key={r.t} className="card p-4">
-                <span className="font-mono text-xs text-muted">{i + 1}</span>
-                <h3 className="mt-1 font-semibold">{r.t}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{r.d}</p>
-              </li>
+        <Section id="rollout" index="04" label="Pilot & measurement" title="Prove it with one client first.">
+          <ol className={styles.rollout}>
+            {ROLLOUT.map(([title, text], i) => (
+              <li key={title}><span>0{i + 1}</span><h3>{title}</h3><p>{text}</p></li>
             ))}
           </ol>
-          <div className="mt-6">
-            <Suspense fallback={<div className="card h-32 animate-pulse" />}>
-              <LiveNumbers />
-            </Suspense>
+          <div className={styles.targets}>
+            <Metric value="< 1 hour" name="Site launch" description="Brief to public publish" />
+            <Metric value="100%" name="Follow-up within 24h" description="Receipt and contact timestamps" />
+            <Metric value="0" name="Lost leads" description="Reconcile quotes to CRM receipts" />
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <Target icon={Rocket} label="New client site" value="Under 1 hour" note="Time from brief to publish" />
-            <Target icon={Zap} label="Leads followed up within 24h" value="100%" note="From receipt and contact timestamps" />
-            <Target icon={Inbox} label="Lost leads" value="Zero" note="Reconcile the quote log with CRM receipts" />
-          </div>
-          <p className="mt-4 text-sm text-muted">Demo counters are not pilot results. Start with three pilot customers over 30 days. Production identity, tenant-owned domains, CRM replay and business analytics are follow-on work. AI validation: check the schema, verify the model/template label, and review claims before publishing.</p>
+          <p className={styles.note}>Targets, not results: start with three pilot customers over 30 days. Production identity, custom domains, CRM replay, and reporting need further work.</p>
+          <Suspense fallback={<p className={styles.note}>Loading live sandbox counters…</p>}><LiveCounters /></Suspense>
         </Section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted">
-          <span>LocalSiteKit · a Vercel take-home demo</span>
-          <span className="inline-flex items-center gap-3"><a href="https://github.com/sergiogordon/site-builder" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-ink">Source on GitHub</a><span className="inline-flex items-center gap-1"><Globe className="size-3.5" aria-hidden /> Built with Next.js 16 on Vercel</span></span>
+      <footer className={styles.footer}>
+        <div className={styles.shell}>
+          <span><GitBranch size={16} aria-hidden /> LocalSiteKit · A Vercel take-home case study</span>
+          <a href="https://github.com/sergiogordon/site-builder" target="_blank" rel="noreferrer"><Braces size={16} aria-hidden /> Source on GitHub <ArrowUpRight size={16} aria-hidden /></a>
         </div>
       </footer>
     </div>
   );
 }
 
-function Section({ id, kicker, title, children }: { id?: string; kicker: string; title: string; children: React.ReactNode }) {
+function Section({ id, index, label, title, children }: { id: string; index: string; label: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-16 border-b border-line">
-      <div className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
-        <p className="font-mono text-xs uppercase tracking-wider text-muted">{kicker}</p>
-        <h2 className="mt-2 max-w-3xl text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{title}</h2>
-        <div className="mt-8">{children}</div>
+    <section id={id} className={styles.section} aria-labelledby={`${id}-heading`}>
+      <div className={styles.shell}>
+        <p className={styles.sectionLabel}><span>{index}</span> {label}</p>
+        <h2 id={`${id}-heading`}>{title}</h2>
+        <div className={styles.sectionContent}>{children}</div>
       </div>
     </section>
   );
 }
 
-function Flow({ nodes, tone }: { nodes: string[]; tone: "muted" | "ink" }) {
+function Flow({ steps }: { steps: string[] }) {
   return (
-    <ol className="mt-4 space-y-2">
-      {nodes.map((n, i) => (
-        <li key={n} className="flex items-center gap-3">
-          <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium ${tone === "ink" ? "bg-ink text-white" : "bg-panel text-muted ring-1 ring-line"}`}>{i + 1}</span>
-          <span className={`text-[15px] ${tone === "muted" ? "text-muted" : ""}`}>{n}</span>
-        </li>
+    <ol className={styles.flow}>
+      {steps.map((step, i) => (
+        <li key={step}><span>{step}</span>{i < steps.length - 1 && <ArrowRight size={15} aria-hidden />}</li>
       ))}
     </ol>
   );
 }
 
-function Boundary({ label, items }: { label: string; items: string[] }) {
-  return (
-    <div className="rounded-lg border border-dashed border-line p-4">
-      <h3 className="text-sm font-semibold">{label}</h3>
-      <ul className="mt-2 space-y-1 text-sm text-muted">{items.map((i) => <li key={i}>{i}</li>)}</ul>
-    </div>
-  );
+function Metric({ name, value, description }: { name: string; value: string; description: string }) {
+  return <div><strong>{value}</strong><span>{name}</span><p>{description}</p></div>;
 }
 
-function Target({ icon: I, label, value, note }: { icon: typeof Rocket; label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-xl border border-dashed border-line p-5">
-      <div className="flex items-center gap-1.5 text-xs text-muted"><I className="size-4" aria-hidden /> Pilot target · {label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight">{value}</div>
-      <div className="text-xs text-muted">{note}</div>
-    </div>
-  );
-}
-
-async function LiveNumbers() {
+async function LiveCounters() {
   await connection();
-  const rows = await query<{ sites: number; leads: number; followed: number; median_min: number | null; bots: number; ai: number; ai_ok: number; ai_ms: number | null }>(
+  const [data] = await query<{ sites: number; leads: number; followed: number }>(
     `select
        (select count(*)::int from tenants) as sites,
        (select count(*)::int from quote_requests) as leads,
-       (select count(*)::int from quote_requests where status = 'contacted') as followed,
-       (select round((percentile_cont(0.5) within group (order by extract(epoch from (contacted_at - created_at))/60))::numeric, 1)::float from quote_requests where contacted_at is not null) as median_min,
-       (select count(*)::int from bot_blocks) as bots,
-       (select count(*)::int from ai_generations) as ai,
-       (select count(*)::int from ai_generations where ok) as ai_ok,
-       (select round(avg(ms))::int from ai_generations where ok) as ai_ms`,
+       (select count(*)::int from quote_requests where status = 'contacted') as followed`,
   ).catch(() => []);
-  const r = rows[0];
-  const cells = [
-    { icon: Sparkles, label: "Sites on the platform", value: r ? String(r.sites) : "n/a" },
-    { icon: Inbox, label: "Leads followed up", value: r ? `${r.followed} of ${r.leads}` : "n/a" },
-    { icon: Clock, label: "Median time to callback", value: r?.median_min != null ? `${r.median_min} min` : "n/a" },
-    { icon: Bot, label: "Spam requests blocked", value: r ? String(r.bots) : "n/a" },
-    { icon: Zap, label: "AI drafts (model / template)", value: r ? `${r.ai_ok} / ${r.ai - r.ai_ok}` : "n/a" },
-    { icon: Rocket, label: "Avg AI draft time", value: r?.ai_ms != null ? `${(r.ai_ms / 1000).toFixed(1)} s` : "n/a" },
-  ];
-  return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-      {cells.map((c) => (
-        <div key={c.label} className="card p-4">
-          <div className="flex items-center gap-1.5 text-xs text-muted"><c.icon className="size-4" aria-hidden /> Demo · {c.label}</div>
-          <div className="mt-1 text-xl font-semibold tracking-tight">{c.value}</div>
-        </div>
-      ))}
-    </div>
-  );
+  if (!data) return null;
+  return <p className={styles.liveLine}><CircleDot size={14} aria-hidden /> <strong>Live demo counters</strong> <span>{data.sites} sites · {data.followed} of {data.leads} sample leads marked contacted</span></p>;
 }
