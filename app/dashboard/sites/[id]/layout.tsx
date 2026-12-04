@@ -30,7 +30,7 @@ async function SiteLayoutContent({ children, params }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{t.business_name}</h1>
-          <p className="truncate text-sm text-muted">{t.trade} · {t.service_area}</p>
+          <p className="truncate text-sm text-muted-foreground">{t.trade} · {t.service_area}</p>
         </div>
         {live ? (
           <a href={url} target="_blank" rel="noreferrer" className="btn-ghost max-w-full py-2">

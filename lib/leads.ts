@@ -43,26 +43,4 @@ export async function quoteWithTenant(quoteId: string) {
   );
 }
 
-export const EVENT_LABELS: Record<string, string> = {
-  received: "Quote request received",
-  workflow_started: "Durable workflow started",
-  workflow_start_failed: "Workflow could not start",
-  owner_notified: "Owner notified",
-  estimate_reading: "Reading the photos",
-  estimate_scoped: "Job scoped from the photos",
-  render_done: "Concept rendering drawn",
-  render_skipped: "Rendering skipped",
-  estimate_priced: "Priced from the cost sheet",
-  estimate_sent: "Estimate sent to the customer",
-  estimate_viewed: "Customer opened the estimate",
-  estimate_accepted: "Customer asked for a site visit",
-  crm_synced: "Sent to CRM",
-  crm_retry: "CRM unavailable, retrying",
-  crm_failed: "CRM sync failed",
-  crm_skipped: "CRM not configured",
-  waiting: "Waiting for the owner to call back",
-  contacted: "Marked contacted",
-  overdue: "Follow-up window passed",
-  overdue_nudge: "Reminder sent to owner",
-  stale: "Closed as stale",
-};
+export { EVENT_LABELS } from "./lead-labels";

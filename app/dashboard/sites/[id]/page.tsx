@@ -45,7 +45,7 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted-foreground">
           {draft ? "Editing an unpublished draft." : pub ? "No changes since the last publish." : ""}
           {pub && <> Last published {new Date(pub.published_at).toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short" })} CT.</>}
         </p>
@@ -54,7 +54,7 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
           <Link href={`/preview/${t.id}`} target="_blank" className="btn-ghost py-2"><ExternalLink className="size-4" aria-hidden /> Preview</Link>
         </div>
       </div>
-      {content ? <ContentEditor tenantId={t.id} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted">No content yet.</p>}
+      {content ? <ContentEditor tenantId={t.id} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted-foreground">No content yet.</p>}
     </div>
   );
 }

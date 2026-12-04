@@ -15,7 +15,7 @@ import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
 import { attachDomain, detachDomain, normalizeHost } from "./domains";
-import { crmRequest } from "./crm";
+import { crmConfigured, setDrill } from "./crm";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -283,15 +283,70 @@ export async function removeDomain(tenantId: string, hostname: string) {
 
 // ---------- CRM (external system on Cloudflare) ----------
 
-/** Demo control: make the agency CRM return 503s so the workflow's retries are visible. */
-export async function setCrmOutage(on: boolean) {
+/**
+ * Outage drill, safe to run in front of an audience: it only affects the
+ * signed-in workspace's own leads, and it switches itself off after 45 seconds.
+ * See lib/crm.ts for how the failure is produced by the external CRM itself.
+ */
+export async function startCrmDrill(on: boolean): Promise<FormState> {
   const session = await requireSession();
-  // Never let reviewer accounts interrupt the shared mock. Only isolated rehearsals opt in.
-  if (process.env.DEMO_ENABLE_SHARED_OUTAGE !== "true" || session.kind !== "demo") {
-    return { error: "CRM fault injection is only available in an isolated rehearsal." };
+  if (!crmConfigured()) return { error: "No CRM is configured in this environment." };
+  await setDrill(session.orgId, on);
+  return { ok: on ? "Drill started." : "Drill ended." };
+}
+
+// ---------- cost sheet ----------
+
+const CostRow = z.object({
+  sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{1,23}$/, "SKUs use letters, digits and dashes"),
+  name: z.string().trim().min(2).max(80),
+  category: z.string().trim().min(2).max(30),
+  unit: z.string().trim().min(1).max(16),
+  unitCost: z.coerce.number().min(0).max(50000),
+  laborMin: z.coerce.number().min(0).max(2000),
+});
+
+export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const rates = z.object({
+    laborRate: z.coerce.number().min(15).max(400),
+    markupPct: z.coerce.number().min(0).max(200),
+    supplier: z.string().trim().min(2).max(80),
+  }).safeParse({ laborRate: fd.get("laborRate"), markupPct: fd.get("markupPct"), supplier: fd.get("supplier") });
+  if (!rates.success) return { error: `Rates: ${rates.error.issues[0]?.message}` };
+
+  const rows: z.infer<typeof CostRow>[] = [];
+  const n = Math.min(80, Number(fd.get("rows") || 0));
+  for (let i = 0; i < n; i++) {
+    if (fd.get(`r.${i}.remove`) === "1" || !String(fd.get(`r.${i}.sku`) || "").trim()) continue;
+    const p = CostRow.safeParse({
+      sku: fd.get(`r.${i}.sku`), name: fd.get(`r.${i}.name`), category: fd.get(`r.${i}.category`), unit: fd.get(`r.${i}.unit`),
+      unitCost: fd.get(`r.${i}.unitCost`), laborMin: fd.get(`r.${i}.laborMin`),
+    });
+    if (!p.success) return { error: `Row ${i + 1}: ${p.error.issues[0]?.message}` };
+    rows.push(p.data);
   }
-  const res = await crmRequest("/admin/outage", { method: "POST", body: JSON.stringify({ on }) });
-  if (!res?.ok) return { error: "The CRM didn't answer. Try again." };
-  refresh();
-  return { ok: on ? "CRM outage on for up to 10 minutes." : "CRM back online." };
+  if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
+  if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
+
+  await query("update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4 where id = $1", [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier]);
+  await query("delete from cost_items where tenant_id = $1", [t.id]);
+  for (const [i, r] of rows.entries()) {
+    await query(
+      "insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [newId("ci"), t.id, r.sku, r.name, r.category, r.unit, r.unitCost, r.laborMin, i],
+    );
+  }
+  redirect(`/dashboard/sites/${t.id}/costs?saved=1`);
+}
+
+export async function resetCostSheet(tenantId: string) {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return;
+  await query("delete from cost_items where tenant_id = $1", [t.id]);
+  await query("update tenants set labor_rate = 0, markup_pct = 0, supplier_name = null where id = $1", [t.id]);
+  redirect(`/dashboard/sites/${t.id}/costs?saved=reset`);
 }

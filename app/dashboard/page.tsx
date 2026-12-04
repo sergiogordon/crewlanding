@@ -55,7 +55,7 @@ async function DashboardHomeContent() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Sites</h1>
-          <p className="text-sm text-muted">{s.orgName}</p>
+          <p className="text-sm text-muted-foreground">{s.orgName}</p>
         </div>
       </div>
 
@@ -68,9 +68,9 @@ async function DashboardHomeContent() {
 
       {sites.length === 0 ? (
         <div className="card flex flex-col items-center px-6 py-14 text-center">
-          <Sparkles className="size-8 text-muted" aria-hidden />
+          <Sparkles className="size-8 text-muted-foreground" aria-hidden />
           <h2 className="mt-3 text-lg font-semibold">No sites yet</h2>
-          <p className="mt-1 max-w-sm text-sm text-muted">Answer five questions about a business and AI drafts its site. You review it before anything goes live.</p>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">Answer five questions about a business and AI drafts its site. You review it before anything goes live.</p>
           <Link href="/dashboard/new" className="btn-primary mt-5">Create a site</Link>
         </div>
       ) : (
@@ -84,16 +84,16 @@ async function DashboardHomeContent() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <Link href={`/dashboard/sites/${t.id}`} className="block truncate font-semibold hover:underline">{t.business_name}</Link>
-                      <p className="truncate text-sm text-muted">{t.trade} · {t.service_area}</p>
+                      <p className="truncate text-sm text-muted-foreground">{t.trade} · {t.service_area}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${t.published ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-600"}`}>
                       {t.published ? "Live" : "Draft"}
                     </span>
                   </div>
                   <dl className="mt-4 grid grid-cols-3 gap-2 text-sm">
-                    <div><dt className="text-xs text-muted">Leads 7d</dt><dd className="font-medium">{t.leads_7d}</dd></div>
-                    <div><dt className="text-xs text-muted">Open</dt><dd className="font-medium">{t.open_leads}</dd></div>
-                    <div><dt className="text-xs text-muted">Follow-up</dt><dd className="font-medium">{windowLabel(t.follow_up_minutes)}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Leads 7d</dt><dd className="font-medium">{t.leads_7d}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Open</dt><dd className="font-medium">{t.open_leads}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Follow-up</dt><dd className="font-medium">{windowLabel(t.follow_up_minutes)}</dd></div>
                   </dl>
                   <div className="mt-auto flex items-center gap-2 pt-5">
                     <Link href={`/dashboard/sites/${t.id}`} className="btn-ghost flex-1 py-2">Edit</Link>
@@ -114,15 +114,15 @@ async function DashboardHomeContent() {
       <section>
         <h2 className="mb-3 font-semibold">Latest quote requests</h2>
         {leads.length === 0 ? (
-          <p className="card px-5 py-8 text-center text-sm text-muted">No quote requests yet. Open a live site and send one to watch the follow-up workflow run.</p>
+          <p className="card px-5 py-8 text-center text-sm text-muted-foreground">No quote requests yet. Open a live site and send one to watch the follow-up workflow run.</p>
         ) : (
           <ul className="card divide-y divide-line">
             {leads.map((l) => (
               <li key={l.id}>
                 <Link href={`/dashboard/sites/${l.tenant_id}/leads#${l.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-panel">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{l.name} <span className="font-normal text-muted">· {l.service || "General"}</span></p>
-                    <p className="truncate text-xs text-muted">{l.business_name} · {ago(l.created_at)}</p>
+                    <p className="truncate text-sm font-medium">{l.name} <span className="font-normal text-muted-foreground">· {l.service || "General"}</span></p>
+                    <p className="truncate text-xs text-muted-foreground">{l.business_name} · {ago(l.created_at)}</p>
                   </div>
                   <CrmBadge status={l.crm_status} />
                   <LeadBadge status={l.status} />
@@ -139,7 +139,7 @@ async function DashboardHomeContent() {
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="card p-4">
-      <div className="flex items-center gap-1.5 text-xs text-muted">{icon} {label}</div>
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon} {label}</div>
       <div className="mt-1 text-xl font-semibold tracking-tight">{value}</div>
     </div>
   );
