@@ -28,8 +28,8 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
   const t = parse(q.t)!;
   const [est, media, events] = await Promise.all([
     one<EstimateRow>("select draft, pricing, source, model, render_model from estimates where quote_id = $1", [q.id]),
-    query<{ id: string; kind: "photo" | "render"; url: string; label: string | null }>(
-      "select id, kind, url, label from media where quote_id = $1 order by kind, sort, created_at", [q.id]),
+    query<{ id: string; kind: "photo" | "render"; url: string; label: string | null; sort: number }>(
+      "select id, kind, url, label, sort from media where quote_id = $1 order by kind, sort, created_at", [q.id]),
     query<{ type: string; at: string; detail: string | null }>("select type, at, detail from lead_events where quote_id = $1 order by at, id", [q.id]),
   ]);
   const treatment = treatmentFor(t);
@@ -37,7 +37,9 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
   const types = new Set(events.map((e) => e.type));
   const stage = stageOf(q, types, profile.visual);
   const sent = stage === "sent";
-  const item = (m: (typeof media)[number]): MediaItem => ({ id: m.id, kind: m.kind, url: m.url, label: m.label });
+  // drawConcept stores rendering i with sort = i, for the i-th photo in this same order.
+  const photos = media.filter((m) => m.kind === "photo").map((m, i): MediaItem => ({ id: m.id, kind: "photo", url: m.url, label: m.label, index: i }));
+  const renders = media.filter((m) => m.kind === "render").map((m): MediaItem => ({ id: m.id, kind: "render", url: m.url, label: m.label, index: Number(m.sort) }));
   return {
     quoteId: q.id,
     token: q.token,
@@ -51,9 +53,9 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
       name: t.business_name.replace(/\s*\(demo\)\s*/i, ""), phone: t.phone, area: t.service_area, trade: t.trade,
       treatment, visual: profile.visual,
     },
-    photos: media.filter((m) => m.kind === "photo").map(item),
+    photos,
     // Nothing the models produced is shown to the customer until the estimate is sent as a whole.
-    renders: sent ? media.filter((m) => m.kind === "render").map(item) : [],
+    renders: sent ? renders : [],
     draft: sent ? parse(est?.draft ?? null) : null,
     pricing: sent ? parse(est?.pricing ?? null) : null,
     source: est?.source ?? null,

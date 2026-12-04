@@ -91,7 +91,7 @@ export function defaultSheet(treatment: Treatment): CostItem[] {
   return SHEETS[treatment].map(([sku, name, category, unit, unitCost, laborMin]) => ({ sku, name, category, unit, unitCost, laborMin }));
 }
 
-type TenantPricing = { id: string; trade: string; business_name: string; labor_rate: number | string; markup_pct: number | string; supplier_name: string | null };
+type TenantPricing = { id: string; trade: string; business_name: string; labor_rate: number | string; markup_pct: number | string; supplier_name: string | null; pricing_saved_at?: string | null };
 
 export type TenantCostSheet = { items: CostItem[]; laborRate: number; markupPct: number; supplier: string; treatment: Treatment };
 
@@ -121,8 +121,10 @@ export async function costSheetFor(t: TenantPricing): Promise<TenantCostSheet> {
   }
   return {
     items: rows.map((r) => ({ sku: r.sku, name: r.name, category: r.category, unit: r.unit, unitCost: Number(r.unit_cost), laborMin: Number(r.labor_min) })),
-    laborRate: Number(t.labor_rate) > 0 ? Number(t.labor_rate) : profile.laborRate,
-    markupPct: Number(t.markup_pct) > 0 ? Number(t.markup_pct) : profile.markupPct,
+    // Once the owner has saved rates, use them exactly as saved, including a 0% markup.
+    // Before that, the trade's starter rates apply.
+    laborRate: t.pricing_saved_at ? Number(t.labor_rate) : profile.laborRate,
+    markupPct: t.pricing_saved_at ? Number(t.markup_pct) : profile.markupPct,
     supplier: t.supplier_name || profile.supplier,
     treatment,
   };

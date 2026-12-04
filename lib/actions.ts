@@ -345,7 +345,7 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
   if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
 
-  await query("update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4 where id = $1", [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier]);
+  await query("update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4, pricing_saved_at = now() where id = $1", [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier]);
   await query("delete from cost_items where tenant_id = $1", [t.id]);
   for (const [i, r] of rows.entries()) {
     await query(
@@ -361,6 +361,6 @@ export async function resetCostSheet(tenantId: string) {
   const t = await tenantForSession(tenantId, session);
   if (!t) return;
   await query("delete from cost_items where tenant_id = $1", [t.id]);
-  await query("update tenants set labor_rate = 0, markup_pct = 0, supplier_name = null where id = $1", [t.id]);
+  await query("update tenants set labor_rate = 0, markup_pct = 0, supplier_name = null, pricing_saved_at = null where id = $1", [t.id]);
   redirect(`/dashboard/sites/${t.id}/costs?saved=reset`);
 }

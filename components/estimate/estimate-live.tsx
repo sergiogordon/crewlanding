@@ -122,7 +122,8 @@ function Ready({ view, setView, first, demo }: { view: EstimateView; setView: (v
   const [booking, setBooking] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   if (!draft || !pricing) return null;
-  const pairs = view.renders.map((r, i) => ({ render: r, photo: view.photos[i] ?? view.photos[0] })).filter((p) => p.photo);
+  // Pair by source index, not position: if one photo's rendering failed, the others still line up with their own photo.
+  const pairs = view.renders.map((r) => ({ render: r, photo: view.photos.find((p) => p.index === r.index) })).filter((p) => p.photo !== undefined) as { render: (typeof view.renders)[number]; photo: (typeof view.photos)[number] }[];
   const tel = `tel:${view.business.phone.replace(/[^0-9+]/g, "")}`;
 
   async function book() {

@@ -53,7 +53,8 @@ export function tidyDraft(d: EstimateDraft): EstimateDraft | null {
 
 export type EstimateStage = "received" | "reading" | "drawing" | "pricing" | "sent" | "failed";
 
-export type MediaItem = { id: string; kind: "photo" | "render"; url: string; label: string | null };
+/** `index` is the position among this lead's photos; a rendering carries the index of the photo it was drawn from. */
+export type MediaItem = { id: string; kind: "photo" | "render"; url: string; label: string | null; index: number };
 
 /** Everything the customer estimate page and the dashboard need, in one shape. */
 export type EstimateView = {
