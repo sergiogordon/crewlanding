@@ -146,10 +146,13 @@ async function scopeFromPhotos(quoteId: string) {
     business: q.t.business_name.replace(/\s*\(demo\)\s*/i, ""),
     profile, sheet: sheet.items, ctx: { orgId: q.t.org_id, tenantId: q.t.id },
   });
+  // Snapshot the sheet the scope was built from. Pricing reads this snapshot,
+  // so an owner editing the cost sheet mid-run can't drop scoped lines.
+  const snapshot = { items: sheet.items, laborRate: sheet.laborRate, markupPct: sheet.markupPct, supplier: sheet.supplier };
   await query(
-    `insert into estimates (quote_id, tenant_id, draft, source, model, ms) values ($1,$2,$3,$4,$5,$6)
-     on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, updated_at = now()`,
-    [quoteId, q.t.id, JSON.stringify(r.draft), r.source, r.model, r.ms],
+    `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,$4,$5,$6,$7)
+     on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
+    [quoteId, q.t.id, JSON.stringify(r.draft), r.source, r.model, r.ms, JSON.stringify(snapshot)],
   );
   await logEventOnce(
     quoteId, "estimate_scoped",
@@ -221,12 +224,17 @@ async function priceFromCostSheet(quoteId: string) {
 
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const est = await one<{ draft: { scope: { sku: string; qty: number; why?: string }[] } | string | null }>("select draft from estimates where quote_id = $1", [quoteId]);
+  type Snapshot = Awaited<ReturnType<typeof costSheetFor>>;
+  const est = await one<{ draft: { scope: { sku: string; qty: number; why?: string }[] } | string | null; sheet: Snapshot | string | null }>(
+    "select draft, sheet from estimates where quote_id = $1", [quoteId]);
   const draft = typeof est?.draft === "string" ? JSON.parse(est.draft) : est?.draft;
   if (!draft) throw new FatalError(`No scope for ${quoteId}`);
-  const sheet = await costSheetFor(q.t);
+  // Price from the snapshot the scope was built from (fall back to the live sheet for older rows).
+  const sheet: Snapshot = (typeof est?.sheet === "string" ? JSON.parse(est.sheet) : est?.sheet) ?? (await costSheetFor(q.t));
   // Every dollar comes from the owner's sheet. The model only chose SKUs and quantities.
   const pricing = priceScope(draft.scope, sheet.items, sheet);
+  // Never send a $0 estimate: with nothing priceable, fail the estimate and let the owner call.
+  if (pricing.lines.length === 0) throw new FatalError(`No priceable lines for ${quoteId}`);
   await query("update estimates set pricing = $2, updated_at = now() where quote_id = $1", [quoteId, JSON.stringify(pricing)]);
   await logEventOnce(quoteId, "estimate_priced", `${pricing.lines.length} lines · ${sheet.supplier} · $${Math.round(pricing.low).toLocaleString("en-US")} to $${Math.round(pricing.high).toLocaleString("en-US")}`);
 }
