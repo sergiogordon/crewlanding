@@ -14,8 +14,13 @@ import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
  *
  * Neither call can put a price on the page. See pricing.ts.
  */
-export const VISION_MODEL = () => process.env.AI_VISION_MODEL || process.env.AI_PRIMARY_MODEL || "openai/gpt-5-mini";
-export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "google/gemini-2.5-flash,anthropic/claude-haiku-5.5").split(",").map((s) => s.trim()).filter(Boolean);
+// Decision: a fast multimodal model reads the photos. A reasoning model scoped
+// the same photos in 21 s on one run and past 60 s on the next, which breaks
+// the five-minute promise; Gemini Flash is consistently quick, reads images
+// well, and is served under the team's zero-data-retention policy. Separate
+// from AI_PRIMARY_MODEL (site drafting) on purpose.
+export const VISION_MODEL = () => process.env.AI_VISION_MODEL || "google/gemini-2.5-flash";
+export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "openai/gpt-5-mini").split(",").map((s) => s.trim()).filter(Boolean);
 // Gemini image models edit a supplied photo in place and are served in the US
 // region this team's Gateway is pinned to (image-only models are not).
 export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-3.1-flash-image";
@@ -97,6 +102,8 @@ export async function readAndScope(input: {
       maxRetries: 1,
       providerOptions: {
         gateway: { models: VISION_FALLBACKS(), user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-scope"] },
+        // If a reasoning model ends up serving the call, keep its thinking short.
+        openai: { reasoningEffort: "low" },
       },
     });
     const draft = tidyDraft(schema.parse(res.output));
