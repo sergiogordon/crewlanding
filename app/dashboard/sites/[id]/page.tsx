@@ -8,7 +8,7 @@ import type { SiteContent } from "@/lib/content";
 import { ContentEditor } from "./content-editor";
 import { RegenerateButton } from "./regenerate-button";
 
-export default function ContentPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ drafted?: string }> }) {
+export default function ContentPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ drafted?: string; saved?: string; routing?: string }> }) {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <ContentPageContent {...props} />
@@ -16,7 +16,7 @@ export default function ContentPage(props: { params: Promise<{ id: string }>; se
   );
 }
 
-async function ContentPageContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ drafted?: string }> }) {
+async function ContentPageContent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ drafted?: string; saved?: string; routing?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const s = await requireSession();
   const t = (await tenantForSession(id, s))!;
@@ -29,6 +29,11 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
 
   return (
     <div className="space-y-4">
+      {sp.saved === "published" && (
+        <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          Published. Only this business&apos;s site was refreshed{sp.routing === "synced" ? "; routing updated in Global Config" : ""}.
+        </p>
+      )}
       {sp.drafted === "ai" && draft && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           AI drafted this from your answers{draft.source.startsWith("ai:") && draft.source.length > 3 ? ` (${draft.source.slice(3)} via AI Gateway)` : ""}. Read it through, fix anything that isn't right, then publish.

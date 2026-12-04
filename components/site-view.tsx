@@ -54,7 +54,7 @@ export function SiteView({ site, preview = false }: { site: PublishedSite; previ
               <span className="chip w-fit border-transparent bg-white/70" style={{ color: "var(--accent-ink)" }}>
                 <MapPin className="size-3.5" aria-hidden /> {t.service_area}
               </span>
-              <h1 className="mt-4 text-4xl font-semibold leading-[1.08] tracking-tight text-balance sm:text-5xl" style={{ color: "var(--accent-ink)" }}>
+              <h1 className="mt-4 text-4xl font-semibold leading-[1.08] tracking-tight text-balance break-words sm:text-5xl" style={{ color: "var(--accent-ink)" }}>
                 {c.headline}
               </h1>
               <p className="mt-4 max-w-xl text-lg leading-relaxed text-black/70 text-pretty">{c.subhead}</p>
@@ -149,7 +149,7 @@ export function SiteView({ site, preview = false }: { site: PublishedSite; previ
             <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden /> {t.hours || "Call for hours"}</span>
             <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden /> {t.service_area}</span>
           </div>
-          <div className="font-mono text-xs" title="When this page was last rendered into the cache. It only changes when this business publishes.">
+          <div className="break-words font-mono text-xs" title="When this page was last rendered into the cache. It only changes when this business publishes.">
             {preview ? "Draft preview" : <>Published {fmt(site.publishedAt)} · rendered {fmt(site.renderedAt)}</>}
           </div>
         </div>

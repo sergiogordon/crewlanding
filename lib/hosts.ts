@@ -46,10 +46,18 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
   return { kind: "custom", host };
 }
 
+/**
+ * Slugs that have their own <slug>.<root> DNS records. There is no wildcard
+ * certificate (DNS is on Cloudflare), so every other site is shown and linked by
+ * path (/s/<slug> on the root domain), which resolves through the database.
+ */
+const SUBDOMAIN_SLUGS = new Set(["brazos-valley", "cedar-creek"]);
+
 export function siteUrl(slug: string, customHost?: string | null) {
   if (customHost) return `https://${customHost}`;
   const root = rootDomain();
-  if (root) return `https://${slug}.${root}`;
+  if (root && SUBDOMAIN_SLUGS.has(slug)) return `https://${slug}.${root}`;
+  if (root) return `https://${root}/s/${slug}`;
   return `/s/${slug}`;
 }
 

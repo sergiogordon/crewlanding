@@ -35,15 +35,15 @@ function TopBar({ orgName, kind }: { orgName?: string; kind?: string }) {
           <span className="hidden sm:inline">LocalSiteKit</span>
         </Link>
         <nav className="flex items-center gap-1 text-sm">
-          <Link href="/dashboard" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-muted hover:bg-panel hover:text-ink"><LayoutGrid className="size-4" aria-hidden /> <span className="hidden sm:inline">Sites</span></Link>
-          <Link href="/dashboard/inbox" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-muted hover:bg-panel hover:text-ink"><Inbox className="size-4" aria-hidden /> <span className="hidden sm:inline">Owner inbox</span></Link>
+          <Link href="/dashboard" aria-label="Sites" className="flex min-h-11 min-w-11 items-center justify-center sm:justify-start gap-1.5 rounded-md px-3 py-1.5 text-muted hover:bg-panel hover:text-ink"><LayoutGrid className="size-4" aria-hidden /> <span className="hidden sm:inline">Sites</span></Link>
+          <Link href="/dashboard/inbox" aria-label="Owner inbox" className="flex min-h-11 min-w-11 items-center justify-center sm:justify-start gap-1.5 rounded-md px-3 py-1.5 text-muted hover:bg-panel hover:text-ink"><Inbox className="size-4" aria-hidden /> <span className="hidden sm:inline">Owner inbox</span></Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {orgName && <span className="hidden max-w-[16rem] truncate text-sm text-muted md:inline">{orgName}{kind === "sandbox" ? " · sandbox" : ""}</span>}
-          <Link href="/dashboard/new" className="btn-primary px-3 py-1.5"><Plus className="size-4" aria-hidden /> <span className="hidden sm:inline">New site</span></Link>
+          <Link href="/dashboard/new" aria-label="New site" className="btn-primary min-w-11 justify-center px-3 py-1.5"><Plus className="size-4" aria-hidden /> <span className="hidden sm:inline">New site</span></Link>
           {orgName && (
             <form action={signOut}>
-              <button className="rounded-md p-2 text-muted hover:bg-panel hover:text-ink" aria-label="Sign out" title="Sign out"><LogOut className="size-4" aria-hidden /></button>
+              <button className="grid size-11 place-items-center rounded-md text-muted hover:bg-panel hover:text-ink" aria-label="Sign out" title="Sign out"><LogOut className="size-4" aria-hidden /></button>
             </form>
           )}
         </div>

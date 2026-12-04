@@ -234,7 +234,7 @@ export default function Presentation() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted">
           <span>LocalSiteKit · a Vercel take-home demo</span>
-          <span className="inline-flex items-center gap-1"><Globe className="size-3.5" aria-hidden /> Built with Next.js 16 on Vercel</span>
+          <span className="inline-flex items-center gap-3"><a href="https://github.com/sergiogordon/site-builder" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-ink">Source on GitHub</a><span className="inline-flex items-center gap-1"><Globe className="size-3.5" aria-hidden /> Built with Next.js 16 on Vercel</span></span>
         </div>
       </footer>
     </div>

@@ -99,7 +99,7 @@ async function DashboardHomeContent() {
                     <Link href={`/dashboard/sites/${t.id}`} className="btn-ghost flex-1 py-2">Edit</Link>
                     <Link href={`/dashboard/sites/${t.id}/leads`} className="btn-ghost flex-1 py-2">Leads</Link>
                     {t.published && (
-                      <a href={siteUrl(t.slug)} target="_blank" rel="noreferrer" className="btn-ghost px-2.5 py-2" aria-label="Open live site" title="Open live site">
+                      <a href={siteUrl(t.slug)} target="_blank" rel="noreferrer" className="btn-ghost min-w-11 px-2.5 py-2" aria-label="Open live site" title="Open live site">
                         <ArrowUpRight className="size-4" aria-hidden />
                       </a>
                     )}
