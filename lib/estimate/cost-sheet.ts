@@ -108,15 +108,20 @@ export async function costSheetFor(t: TenantPricing): Promise<TenantCostSheet> {
     [t.id],
   );
   if (rows.length === 0) {
-    const items = defaultSheet(treatment);
-    let i = 0;
-    for (const it of items) {
-      await query(
-        `insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (tenant_id, sku) do nothing`,
-        [newId("ci"), t.id, it.sku, it.name, it.category, it.unit, it.unitCost, it.laborMin, i++],
-      );
-    }
+    // The whole starter list goes in as one statement, so a concurrent reader
+    // sees either no rows (and seeds too, harmlessly: on conflict do nothing)
+    // or all of them, never a half-written sheet.
+    const items = defaultSheet(treatment).map((it, i) => ({
+      id: newId("ci"), sku: it.sku, name: it.name, category: it.category, unit: it.unit, unit_cost: it.unitCost, labor_min: it.laborMin, sort: i,
+    }));
+    await query(
+      `insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort)
+       select id, $1, sku, name, category, unit, unit_cost, labor_min, sort
+         from jsonb_to_recordset($2::jsonb)
+           as x(id text, sku text, name text, category text, unit text, unit_cost numeric, labor_min numeric, sort integer)
+       on conflict (tenant_id, sku) do nothing`,
+      [t.id, JSON.stringify(items)],
+    );
     rows = await query("select sku, name, category, unit, unit_cost, labor_min from cost_items where tenant_id = $1 order by sort, sku", [t.id]);
   }
   return {

@@ -161,6 +161,8 @@ create table if not exists estimates (
   updated_at timestamptz not null default now()
 );
 
+alter table outbox add column if not exists delivered_at timestamptz;
+
 create table if not exists org_flags (
   org_id text primary key,
   crm_drill_until timestamptz
