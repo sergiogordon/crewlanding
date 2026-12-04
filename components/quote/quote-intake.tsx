@@ -54,6 +54,11 @@ export function QuoteIntake(p: IntakeProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
+  // Kept in state, not in the inputs, so going Back to add a photo and
+  // returning to Details doesn't wipe what the customer already typed.
+  const [details, setDetails] = useState({ message: "", ...p.contact });
+  const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setDetails((d) => ({ ...d, [k]: e.target.value }));
   const fileInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef(false);
@@ -176,11 +181,11 @@ export function QuoteIntake(p: IntakeProps) {
         body: JSON.stringify({
           tenantId: p.tenantId,
           service: service ?? "",
-          message: String(fd.get("message") ?? ""),
-          name: String(fd.get("name") ?? ""),
-          phone: String(fd.get("phone") ?? ""),
-          email: String(fd.get("email") ?? ""),
-          address: String(fd.get("address") ?? ""),
+          message: details.message,
+          name: details.name,
+          phone: details.phone,
+          email: details.email,
+          address: details.address,
           mediaIds: ready.map((s) => s.id),
           company: String(fd.get("company") ?? ""),
         }),
@@ -306,7 +311,7 @@ export function QuoteIntake(p: IntakeProps) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
-                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={800} placeholder={p.detailPlaceholder} />
+                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={800} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
               </div>
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -318,7 +323,7 @@ export function QuoteIntake(p: IntakeProps) {
                     <div key={field} className="space-y-1.5">
                       <Label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</Label>
                       <Input id={`${id}-${field}`} name={field} autoComplete={p.realContact ? auto : "off"} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                        defaultValue={p.contact[field]} readOnly={!p.realContact} required={p.realContact && field !== "address"} className={cn(!p.realContact && "bg-muted text-muted-foreground")} />
+                        value={p.realContact ? details[field] : p.contact[field]} onChange={setDetail(field)} readOnly={!p.realContact} required={p.realContact && field !== "address"} className={cn(!p.realContact && "bg-muted text-muted-foreground")} />
                     </div>
                   ))}
                 </div>
