@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { resetCostSheet, saveCostSheet } from "@/lib/actions";
-import { priceScope, type CostItem } from "@/lib/estimate/pricing";
+import { COST_SHEET_MAX, priceScope, type CostItem } from "@/lib/estimate/pricing";
 import { money } from "@/lib/utils";
 
 type Row = CostItem & { key: string };
@@ -46,10 +46,10 @@ export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier 
       <Card className="gap-0 overflow-hidden py-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
           <div>
-            <p className="font-semibold tracking-tight">Price list <span className="font-normal text-muted-foreground">· {rows.length} items</span></p>
+            <p className="font-semibold tracking-tight">Price list <span className="font-normal text-muted-foreground">· {rows.length} of {COST_SHEET_MAX} items</span></p>
             <p className="text-sm text-muted-foreground">Cost is what you pay the supplier. Labor is your crew&apos;s minutes per unit.</p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setRows((p) => [...p, { key: crypto.randomUUID(), sku: "", name: "", category: "Materials", unit: "each", unitCost: 0, laborMin: 0 }])}><Plus aria-hidden /> Add item</Button>
+          <Button type="button" variant="outline" size="sm" disabled={rows.length >= COST_SHEET_MAX} title={rows.length >= COST_SHEET_MAX ? `Up to ${COST_SHEET_MAX} items` : undefined} onClick={() => setRows((p) => [...p, { key: crypto.randomUUID(), sku: "", name: "", category: "Materials", unit: "each", unitCost: 0, laborMin: 0 }])}><Plus aria-hidden /> Add item</Button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[46rem] text-sm">

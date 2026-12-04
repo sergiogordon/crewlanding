@@ -16,6 +16,7 @@ import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
 import { attachDomain, detachDomain, normalizeHost } from "./domains";
 import { crmConfigured, setDrill } from "./crm";
+import { COST_SHEET_MAX } from "./estimate/pricing";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -332,7 +333,10 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   if (!rates.success) return { error: `Rates: ${rates.error.issues[0]?.message}` };
 
   const rows: z.infer<typeof CostRow>[] = [];
-  const n = Math.min(80, Number(fd.get("rows") || 0));
+  // Refuse rather than truncate: the save deletes SKUs that aren't submitted,
+  // so silently dropping rows would delete saved prices too.
+  const n = Number(fd.get("rows") || 0);
+  if (!Number.isInteger(n) || n < 0 || n > COST_SHEET_MAX) return { error: `A cost sheet can hold up to ${COST_SHEET_MAX} items. Remove some before saving.` };
   for (let i = 0; i < n; i++) {
     if (fd.get(`r.${i}.remove`) === "1" || !String(fd.get(`r.${i}.sku`) || "").trim()) continue;
     const p = CostRow.safeParse({

@@ -188,7 +188,9 @@ const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] =
   [/re-?pip/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Walk the existing lines" }, { sku: "PEX-10", qty: 12, why: "About 120 ft for a partial repipe" }, { sku: "VALVE-SHUT", qty: 4, why: "New stops at each fixture" }]],
   [/leak|pipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
   [/drain|clog|sewer/i, [{ sku: "DRAIN-CLEAR", qty: 1, why: "Clear one line" }, { sku: "CAM-INSPECT", qty: 1, why: "Confirm the cause" }]],
-  [/fixture|faucet|toilet|disposal/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
+  [/toilet/i, [{ sku: "TOILET", qty: 1, why: "One toilet, set and sealed" }, { sku: "VALVE-SHUT", qty: 1, why: "New stop valve" }]],
+  [/disposal/i, [{ sku: "DISPOSAL", qty: 1, why: "One 1/2 HP disposal" }]],
+  [/fixture|faucet|sink/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
   // Repairs are checked first. A whole new roof needs explicit wording; "a few
   // missing shingles" must never fall through to a full replacement.
   [/^(roof )?inspections?\b|inspection only/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope with photos" }]],

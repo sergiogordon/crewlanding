@@ -11,6 +11,9 @@
  * Unknown SKUs are dropped and quantities are clamped, so a bad model answer
  * can make an estimate thinner, never invent a charge.
  */
+/** Most lines a cost sheet can hold. Enforced in the editor and on save. */
+export const COST_SHEET_MAX = 80;
+
 export type CostItem = {
   sku: string;
   name: string;
