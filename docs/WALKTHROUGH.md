@@ -186,3 +186,10 @@ The presentation page shows the demo's own numbers from the database and labels 
 4. With the default sandbox timer (two minutes), wait for Overdue, then select Mark contacted. The in-app timeline is the source of truth for what happened in that run.
 
 **Failure rehearsal:** The shared CRM outage switch is off by default. Use it only with a dedicated mock set up for a private rehearsal. The Workers KV mock uses a stable quote key for sequential retries, but its read-before-write is not a transactional guarantee for simultaneous deliveries. A production CRM should enforce uniqueness atomically. No claim of zero data loss: a saved quote can still need a replay if the Workflow fails to start or exhausts its CRM retries.
+
+
+### Presentation versus business data
+
+The showcase illustrates two intentionally different storefronts, not a different deploy per tenant. The existing editable site content stays in Postgres, while a small, deterministic trade selector chooses the storefront layout and helper copy. Roofing and electrical have visual treatments for the canned AI onboarding examples; the generic pattern covers other trades. Photos are illustrative static WebP assets, not model-generated at request time. Reviewers can inspect the real generated-draft status and the clearly labeled template fallback.
+
+Service links jump to the quote area and preselect only a listed service. Review is a browser step; the original BotID check, published-tenant lookup, synthetic contact fixture, Workflow handoff and CRM receipt still run on the server. The request reference on the website is not a CRM receipt; find the latter in the Leads timeline and CRM mock.

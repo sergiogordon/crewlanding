@@ -47,7 +47,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip Next internals, Workflow's internal endpoints, API routes and static files.
-    "/((?!_next/|api/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
+    // Skip Next internals, Workflow endpoints, API routes and shared showcase artwork.
+    "/((?!_next/|api/|showcase/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
   ],
 };
