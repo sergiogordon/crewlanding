@@ -152,7 +152,11 @@ async function logGeneration(ctx: { orgId: string; tenantId: string }, model: st
 // If every model is down, the lead still gets a real, priced first estimate:
 // a standard scope for the requested service, clearly labeled as a template.
 
+// First match wins, so order matters: routine work is matched before the
+// bigger installation packages ("lawn mowing" must never become new sod).
 const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] = [
+  [/mow|lawn (care|maintenance|service)|weekly lawn|yard maintenance/i, [{ sku: "MOW-VISIT", qty: 4, why: "First month of weekly visits" }]],
+  [/clean ?-?ups?|leaf|leaves|seasonal/i, [{ sku: "TRIM-HR", qty: 3, why: "Half-day cleanup for a typical lot" }, { sku: "HAUL", qty: 1, why: "Debris haul-off" }]],
   [/mulch|bed|flower|plant|garden|native|landscap|curb|refresh|design/i, [
     { sku: "BED-PREP", qty: 2, why: "Typical front bed, about 200 sq ft" },
     { sku: "SOIL-BED", qty: 1, why: "Top up tired bed soil" },
@@ -161,12 +165,11 @@ const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] =
     { sku: "MULCH-HW", qty: 2, why: "200 sq ft at 3 in deep" },
     { sku: "EDGE-STEEL", qty: 4, why: "About 40 ft of bed edge" },
   ]],
-  [/sod|lawn|turf|grass/i, [
+  [/sod|turf|lawn|grass/i, [
     { sku: "SOD-STAUG", qty: 2, why: "About 900 sq ft of thin lawn" },
     { sku: "COMPOST", qty: 2, why: "Top-dress before laying sod" },
     { sku: "HAUL", qty: 1, why: "Old turf removal" },
   ]],
-  [/mow/i, [{ sku: "MOW-VISIT", qty: 4, why: "First month of weekly visits" }]],
   [/irrigat|sprinkler|drip/i, [
     { sku: "IRR-HEAD", qty: 4, why: "Typical repair visit" },
     { sku: "DRIP-ZONE", qty: 1, why: "Convert front beds to drip" },
@@ -182,11 +185,13 @@ const TEMPLATE_SCOPES: [RegExp, { sku: string; qty: number; why: string }[]][] =
     { sku: "WH-KIT", qty: 1, why: "New lines, valve and pan" },
     { sku: "WH-HAUL", qty: 1, why: "Remove the old tank" },
   ]],
-  [/leak|pipe|repipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
+  [/re-?pip/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Walk the existing lines" }, { sku: "PEX-10", qty: 12, why: "About 120 ft for a partial repipe" }, { sku: "VALVE-SHUT", qty: 4, why: "New stops at each fixture" }]],
+  [/leak|pipe/i, [{ sku: "SERVICE-CALL", qty: 1, why: "Find the source" }, { sku: "LEAK-REPAIR", qty: 1, why: "One accessible repair" }]],
   [/drain|clog|sewer/i, [{ sku: "DRAIN-CLEAR", qty: 1, why: "Clear one line" }, { sku: "CAM-INSPECT", qty: 1, why: "Confirm the cause" }]],
   [/fixture|faucet|toilet|disposal/i, [{ sku: "FAUCET", qty: 1, why: "One fixture" }, { sku: "VALVE-SHUT", qty: 2, why: "Replace old stops while we're there" }]],
   // Repairs are checked first. A whole new roof needs explicit wording; "a few
   // missing shingles" must never fall through to a full replacement.
+  [/^(roof )?inspections?\b|inspection only/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope with photos" }]],
   [/storm|hail|missing|damage|repair|patch|inspect/i, [{ sku: "INSPECT", qty: 1, why: "Document every slope" }, { sku: "SHINGLE-REPAIR", qty: 1, why: "Replace damaged shingles" }]],
   [/replace(ment)?\b.*roof|roof\b.*replace|new roof|re-?roof|full roof|whole roof/i, [
     { sku: "TEAROFF", qty: 24, why: "Typical 2,400 sq ft roof" }, { sku: "UNDERLAY", qty: 24, why: "Full deck" },

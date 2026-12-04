@@ -369,7 +369,7 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
        unit_cost = excluded.unit_cost, labor_min = excluded.labor_min, sort = excluded.sort, updated_at = now()`,
     [t.id, rates.data.laborRate, rates.data.markupPct, rates.data.supplier, JSON.stringify(items)],
   );
-  redirect(`/dashboard/sites/${t.id}/costs?saved=1`);
+  redirect(`/dashboard/sites/${t.id}/costs?saved=1&rev=${Date.now()}`);
 }
 
 export async function resetCostSheet(tenantId: string) {
@@ -378,5 +378,5 @@ export async function resetCostSheet(tenantId: string) {
   if (!t) return;
   await query("delete from cost_items where tenant_id = $1", [t.id]);
   await query("update tenants set labor_rate = 0, markup_pct = 0, supplier_name = null, pricing_saved_at = null where id = $1", [t.id]);
-  redirect(`/dashboard/sites/${t.id}/costs?saved=reset`);
+  redirect(`/dashboard/sites/${t.id}/costs?saved=reset&rev=${Date.now()}`);
 }

@@ -6,7 +6,7 @@ import { CostSheetForm } from "@/components/dashboard/cost-sheet-form";
 import { requireSession, tenantForSession } from "@/lib/auth";
 import { costSheetFor } from "@/lib/estimate/cost-sheet";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; rev?: string }> };
 
 export default function CostsPage(props: Props) {
   return (
@@ -30,8 +30,8 @@ async function Costs({ params, searchParams }: Props) {
           <AlertDescription>The next estimate is priced from these numbers. Estimates already sent keep the prices they were sent with.</AlertDescription>
         </Alert>
       )}
-      {/* key: remount with fresh rows after a save or reset */}
-      <CostSheetForm key={sp.saved ?? "0"} tenantId={t.id} items={sheet.items} laborRate={sheet.laborRate} markupPct={sheet.markupPct} supplier={sheet.supplier} />
+      {/* key: every save or reset carries a new rev, so the form remounts from the database rows */}
+      <CostSheetForm key={`${sp.saved ?? "0"}:${sp.rev ?? ""}`} tenantId={t.id} items={sheet.items} laborRate={sheet.laborRate} markupPct={sheet.markupPct} supplier={sheet.supplier} />
     </div>
   );
 }
