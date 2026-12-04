@@ -176,3 +176,13 @@ The presentation page shows the demo's own numbers from the database and labels 
 - The prompt forbids invented facts and contact details; contact details come only from the owner's records.
 - Fixed onboarding inputs (the two "Fill with an example business" buttons) were run through the wizard and read by hand.
 - `AI_FORCE_FALLBACK=1` exercises the template path.
+
+
+## Reviewer runbook
+
+1. Start a **sandbox**, click **Fill with an example business**, then draft. Read the model/template label before clicking Publish.
+2. Open the new site at `/s/<slug>`. Change the headline in the editor and publish again. Check that another seeded site's content is unchanged.
+3. On the new site, send **one sample quote**. The server supplies the fictional contact, and the demo never sends outbound email. Look for the lead in **Leads**, then match the CRM receipt ID when sync finishes.
+4. With the default sandbox timer (two minutes), wait for Overdue, then select Mark contacted. The in-app timeline is the source of truth for what happened in that run.
+
+**Failure rehearsal:** The shared CRM outage switch is off by default. Use it only with a dedicated mock set up for a private rehearsal. The Workers KV mock uses a stable quote key for sequential retries, but its read-before-write is not a transactional guarantee for simultaneous deliveries. A production CRM should enforce uniqueness atomically. No claim of zero data loss: a saved quote can still need a replay if the Workflow fails to start or exhausts its CRM retries.

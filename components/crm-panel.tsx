@@ -25,7 +25,7 @@ export async function CrmPanel() {
         <span className="font-medium">Agency CRM</span> <span className="text-muted">(Cloudflare Worker) · {label}</span>
       </span>
       <div className="ml-auto flex items-center gap-2">
-        {session?.kind === "demo" && status && <CrmOutageToggle on={status.outage} />}
+        {process.env.DEMO_ENABLE_SHARED_OUTAGE === "true" && session?.kind === "demo" && status && <CrmOutageToggle on={status.outage} />}
         <a href={url} target="_blank" rel="noreferrer" className="btn-ghost px-2.5 py-1.5 text-xs">
           Open CRM <ArrowUpRight className="size-3.5" aria-hidden />
         </a>

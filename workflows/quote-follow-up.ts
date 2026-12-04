@@ -61,7 +61,8 @@ async function notifyOwnerStep(quoteId: string) {
     tenantId: q.tenant_id,
     quoteId,
     kind: "new_quote",
-    to: q.t.email,
+    // Public reviewer demo: never send an email, even when Resend is configured.
+    to: null,
     subject: `New quote request from ${q.name}`,
     body: [
       `${q.name} asked for a quote${q.service ? ` (${q.service})` : ""}.`,
@@ -86,12 +87,14 @@ async function syncToCrmStep(quoteId: string) {
   const meta = getStepMetadata();
   const r = await pushLeadToCrm({
     quoteId,
-    business: q.t.business_name,
-    tenantSlug: q.t.slug,
+    // The external mock has a public receipt page. Never render user-entered
+    // business names, slugs or service copy there.
+    business: q.t.id === "t_demo_brazos" ? "Brazos Valley (demo)" : q.t.id === "t_demo_cedar" ? "Cedar Creek (demo)" : "Sandbox business (demo)",
+    tenantSlug: q.t.id === "t_demo_brazos" ? "brazos-valley" : q.t.id === "t_demo_cedar" ? "cedar-creek" : "sandbox",
     name: q.name,
     phone: q.phone,
     email: q.email,
-    service: q.service,
+    service: q.service ? "Sample service" : null,
     message: q.message,
     createdAt: new Date(q.created_at).toISOString(),
   });
@@ -150,7 +153,8 @@ async function markOverdueAndNudge(quoteId: string) {
     tenantId: q.tenant_id,
     quoteId,
     kind: "overdue_nudge",
-    to: q.t.email,
+    // Public reviewer demo: never send an email, even when Resend is configured.
+    to: null,
     subject: `Reminder: ${q.name} is still waiting for a call`,
     body: `${q.name} (${q.phone}) asked for a quote and hasn't been contacted yet. Call them back, then mark it contacted in the dashboard.`,
   });
