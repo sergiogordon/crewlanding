@@ -50,15 +50,26 @@ export async function attachDomain(host: string): Promise<{ attached: boolean; f
     return { attached: true, fresh: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/already|in use|exists/i.test(msg)) return { attached: true, note: "Already attached to this project." };
+    // The message alone is ambiguous (the conflict may be another project): confirm membership.
+    if (/already|in use|exists/i.test(msg)) {
+      return (await projectHasDomain(host)) === true
+        ? { attached: true, note: "Already attached to this project." }
+        : { attached: false, note: msg.slice(0, 200) };
+    }
     return { attached: false, note: msg.slice(0, 200) };
   }
 }
 
-export async function detachDomain(host: string) {
+/** True when the host is gone from the project (removed or never there); false when it may still be attached. */
+export async function detachDomain(host: string): Promise<boolean> {
   const c = client();
-  if (!c) return;
-  await c.sdk.projects.removeProjectDomain({ idOrName: c.projectId, teamId: c.teamId, domain: host }).catch(() => undefined);
+  if (!c) return true;
+  try {
+    await c.sdk.projects.removeProjectDomain({ idOrName: c.projectId, teamId: c.teamId, domain: host });
+    return true;
+  } catch (err) {
+    return /not.?found|404/i.test(err instanceof Error ? err.message : String(err));
+  }
 }
 
 /** Ownership challenge: the claimant publishes a TXT record holding their claim's secret token. */

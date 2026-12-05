@@ -14,6 +14,8 @@ const attached = new Set<string>();
 const gates: Record<string, Promise<void> | undefined> = {};
 const log: string[] = [];
 let failAttach = false;
+let failDetach = false;
+let attachAmbiguous = false;
 const tick = () => new Promise((r) => setTimeout(r, 20));
 function gate() {
   let open!: () => void;
@@ -33,6 +35,7 @@ before(async () => {
     attachDomain: async (h: string) => {
       log.push("attach:start");
       await gates.attach;
+      if (attachAmbiguous) return { attached: false, note: "already in use elsewhere" };
       if (failAttach) return { attached: false };
       attached.add(h);
       log.push("attach:done");
@@ -42,7 +45,9 @@ before(async () => {
       log.push("detach");
       await gates.detach;
       await tick();
+      if (failDetach) return false;
       attached.delete(h);
+      return true;
     },
   } as never);
   for (const id of ["t1", "t2"]) {
@@ -54,6 +59,9 @@ beforeEach(async () => {
   attached.clear();
   log.length = 0;
   failAttach = false;
+  failDetach = false;
+  attachAmbiguous = false;
+  await q.query("delete from domain_cleanups");
   for (const k of Object.keys(gates)) delete gates[k];
   await q.query("delete from domains");
   await q.query("delete from domain_locks");
@@ -192,4 +200,62 @@ test("removing the claim while a restore is in flight doesn't leave an orphan at
   await removal;
   assert.equal(attached.has("orph2.com"), false, "the restored attachment has no owner and must be removed");
   assert.deepEqual(await verifiedHosts(), []);
+});
+
+test("an ambiguous attach response (not confirmed on this project) steps the claim back", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','amb.com','custom',true,'old',true)");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','amb.com','custom','new')");
+  attached.add("amb.com");
+  const g = gate();
+  gates.detach = g.p;
+  const removal = claims.removeClaim(T2, "amb.com", false);
+  while (!log.includes("detach")) await tick();
+  await expireLease("amb.com");
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "amb.com", verify_token: "new" }, false, true), true);
+  attachAmbiguous = true;
+  g.open();
+  await removal;
+  assert.deepEqual(await verifiedHosts(), [], "an unconfirmed restore must not leave a routed claim");
+  await invariant();
+});
+
+test("a failed cleanup detach is queued and retried until the orphan is gone", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','cl.com','custom',true,'old',true)");
+  attached.add("cl.com");
+  failDetach = true;
+  assert.equal(await claims.removeClaim(T2, "cl.com", false), true);
+  assert.equal(attached.has("cl.com"), true);
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'cl.com'")).length, 1, "failed detach must be queued");
+  await claims.retryCleanups(); // still failing: stays queued
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'cl.com'")).length, 1);
+  failDetach = false;
+  await claims.retryCleanups();
+  assert.equal(attached.has("cl.com"), false);
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'cl.com'")).length, 0);
+});
+
+test("a failed second detach after a removed restore is queued, not dropped", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','orph3.com','custom',true,'old',true)");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','orph3.com','custom','new')");
+  attached.add("orph3.com");
+  const d = gate();
+  gates.detach = d.p;
+  const removal = claims.removeClaim(T2, "orph3.com", false);
+  while (!log.includes("detach")) await tick();
+  await expireLease("orph3.com");
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "orph3.com", verify_token: "new" }, false, true), true);
+  const a = gate();
+  gates.attach = a.p;
+  d.open();
+  while (!log.includes("attach:start")) await tick();
+  assert.equal(await claims.removeClaim(T1, "orph3.com", false), true);
+  failDetach = true; // the cleanup detach will fail
+  attached.delete("orph3.com");
+  a.open();
+  await removal;
+  assert.equal(attached.has("orph3.com"), true);
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'orph3.com'")).length, 1);
+  failDetach = false;
+  await claims.retryCleanups();
+  assert.equal(attached.has("orph3.com"), false);
 });
