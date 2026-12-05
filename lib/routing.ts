@@ -31,7 +31,7 @@ async function fromDatabase(info: HostInfo): Promise<string | null> {
     return rows[0]?.id ?? null;
   }
   if (info.kind === "custom") {
-    const rows = await query<{ tenant_id: string }>("select tenant_id from domains where hostname = $1", [info.host]);
+    const rows = await query<{ tenant_id: string }>("select tenant_id from domains where hostname = $1 and verified", [info.host]);
     return rows[0]?.tenant_id ?? null;
   }
   return null;
