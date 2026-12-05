@@ -295,7 +295,7 @@ function HeroCompare({ featured }: { featured: Featured | null }) {
       <p className="mt-2.5 text-xs text-muted-foreground">
         {featured
           ? "Drag the handle. A real request sent to the demo site, redrawn by the pipeline in under a minute."
-          : "Drag the handle. A real house, redrawn by the same pipeline in about 20 seconds. Send your own photo and it does the same."}
+          : "Drag the handle. A real house, scoped, redrawn and priced by the same pipeline in under 30 seconds. Send your own photo and it does the same."}
       </p>
     </>
   );
