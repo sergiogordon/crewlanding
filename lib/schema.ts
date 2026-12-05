@@ -112,6 +112,7 @@ alter table domains drop constraint if exists domains_hostname_key;
 update domains set verified = false where kind = 'custom' and verified and verify_token is null;
 create unique index if not exists domains_tenant_host_idx on domains(tenant_id, hostname);
 create unique index if not exists domains_verified_host_idx on domains(hostname) where verified;
+create table if not exists domain_locks (hostname text primary key, holder text not null, expires_at timestamptz not null);
 
 alter table tenants add column if not exists labor_rate numeric not null default 0;
 alter table tenants add column if not exists markup_pct numeric not null default 0;

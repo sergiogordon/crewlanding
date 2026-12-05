@@ -14,6 +14,13 @@ before(async () => {
   q = await import("../lib/db");
   versions = await import("../lib/versions");
   claims = await import("../lib/domain-claims");
+  // Vercel and DNS are not reachable here: pretend every host is proven and already attached.
+  claims._setVercelOps({
+    ownershipProven: async () => true,
+    projectHasDomain: async () => true,
+    attachDomain: async () => ({ attached: true }),
+    detachDomain: async () => undefined,
+  } as never);
   for (const id of ["t1", "t2"]) {
     await q.query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id) values ($1,$1,'B','landscaping','Waco','555-0100','org_x')", [id]);
   }

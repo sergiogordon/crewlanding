@@ -16,7 +16,7 @@ import { replaceDraft, publishContent } from "./versions";
 import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
-import { detachRemovedClaim } from "./domain-claims";
+import { removeClaim } from "./domain-claims";
 import { normalizeHost, projectHasDomain } from "./domains";
 import { newClaimToken } from "./domain-claims";
 import { crmConfigured, setDrill } from "./crm";
@@ -321,12 +321,8 @@ export async function removeDomain(tenantId: string, hostname: string) {
   const t = await tenantForSession(tenantId, session);
   if (!t) return;
   // Only this tenant's own custom claims can be removed, never platform-managed rows.
-  const rows = await query<{ verified: boolean; attached_by_app: boolean }>("delete from domains where tenant_id = $1 and hostname = $2 and kind = 'custom' returning verified, attached_by_app", [t.id, hostname]);
-  if (rows.length) {
-    if (rows[0].verified) await syncRouting(t.id, t.slug, [], [hostname]);
-    // Detach only an attachment this app created for this claim, and only if no other verified claim relies on it.
-    await detachRemovedClaim(hostname, rows[0].attached_by_app, isPlatformHost(hostname));
-  }
+  // Removal, verification and attachment of one hostname are serialized by a per-host lease.
+  await removeClaim(t, hostname, isPlatformHost(hostname));
   refresh();
 }
 
