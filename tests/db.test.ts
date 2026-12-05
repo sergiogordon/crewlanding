@@ -19,7 +19,7 @@ before(async () => {
     ownershipProven: async () => true,
     projectHasDomain: async () => true,
     attachDomain: async () => ({ attached: true }),
-    detachDomain: async () => undefined,
+    detachDomain: async () => true,
   } as never);
   for (const id of ["t1", "t2"]) {
     await q.query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id) values ($1,$1,'B','landscaping','Waco','555-0100','org_x')", [id]);

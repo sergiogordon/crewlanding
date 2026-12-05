@@ -60,8 +60,15 @@ const claimStillExists = async (tenantId: string, c: Claim) =>
  * order, a verified claim is never left routed without an attachment, even when
  * this runs after its lease expired and another holder took over.
  */
+/** Detaches; if Vercel refuses, the host is queued in domain_cleanups so a later pass retries. */
+async function detachOrQueue(hostname: string) {
+  if (await ops.detachDomain(hostname).catch(() => false)) return true;
+  await query("insert into domain_cleanups (hostname) values ($1) on conflict do nothing", [hostname]);
+  return false;
+}
+
 async function detachAndHeal(hostname: string) {
-  await ops.detachDomain(hostname);
+  if (!(await detachOrQueue(hostname))) return; // still attached and queued; a verified claim keeps working
   for (let attempt = 0; attempt < 5; attempt++) {
     const live = await query<{ id: string; tenant_id: string; verify_token: string | null; slug: string }>(
       "select d.id, d.tenant_id, d.verify_token, t.slug from domains d join tenants t on t.id = d.tenant_id where d.hostname = $1 and d.verified", [hostname]);
@@ -69,14 +76,14 @@ async function detachAndHeal(hostname: string) {
     const c = live[0];
     const res = await ops.attachDomain(hostname);
     if (!res.attached) return stepBack(hostname);
-    if (!res.fresh) return; // already attached (by whoever), nothing of ours to record
+    if (!res.fresh) return; // attachDomain confirmed the host is on this project; nothing of ours to record
     const owned = await query(
       "update domains set attached_by_app = true where id = $1 and hostname = $2 and verify_token is not distinct from $3 and verified returning id",
       [c.id, hostname, c.verify_token]);
     if (owned.length) return;
     // The claim we restored for was removed or changed while we attached: our attachment is
     // unowned. Detach it again and re-check for another verified claim.
-    await ops.detachDomain(hostname);
+    if (!(await detachOrQueue(hostname))) return;
   }
   await stepBack(hostname);
 }
@@ -111,9 +118,26 @@ async function ensureAttached(tenantId: string, claim: Claim): Promise<boolean> 
   return true;
 }
 
+/** Under the host lease: retries a queued detach unless a verified claim now relies on the host. */
+async function runCleanup(hostname: string) {
+  if (!(await query("select 1 from domain_cleanups where hostname = $1", [hostname])).length) return;
+  if ((await query("select 1 from domains where hostname = $1 and verified", [hostname])).length) {
+    await query("delete from domain_cleanups where hostname = $1", [hostname]);
+    return;
+  }
+  if (await ops.detachDomain(hostname).catch(() => false)) await query("delete from domain_cleanups where hostname = $1", [hostname]);
+}
+
+/** Retries detaches that failed earlier (oldest first). Safe to call on any request. */
+export async function retryCleanups(limit = 10) {
+  const rows = await query<{ hostname: string }>("select hostname from domain_cleanups order by created_at limit $1", [limit]);
+  for (const r of rows) await withHostLock(r.hostname, () => runCleanup(r.hostname), 1000);
+}
+
 /** Attaches a proven claim's host to the Vercel project; skipped if another step holds the host. */
 export async function attachIfProven(tenantId: string, claim: Claim) {
   await withHostLock(claim.hostname, async () => {
+    await runCleanup(claim.hostname);
     if (await claimStillExists(tenantId, claim)) await ensureAttached(tenantId, claim);
   }, 2000);
 }
