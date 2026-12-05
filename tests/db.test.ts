@@ -37,8 +37,7 @@ test("publishing for a missing tenant leaves the live version alone", async () =
 
 test("concurrent publishes never leave the site without a live version, newest wins", async () => {
   await Promise.all([1, 2, 3].map((i) => versions.publishContent("t2", JSON.stringify({ i }))));
-  const s = await status("t2");
-  assert.ok((s.published ?? 0) >= 1);
+  assert.deepEqual(await status("t2"), { published: 1, archived: 2 });
 });
 
 test("unverified claims do not block others, and only one claim can verify", async () => {
@@ -54,4 +53,15 @@ test("routing only resolves verified claims", async () => {
   await q.query("insert into domains (id, tenant_id, hostname, kind) values ('d3','t2','pending.com','custom')");
   assert.equal(await resolveTenant({ kind: "custom", host: "pending.com" }), null);
   assert.equal((await resolveTenant({ kind: "custom", host: "joe.com" }))?.id, "t1");
+});
+
+test("a verified claim without a challenge token does not route", async () => {
+  const { resolveTenant } = await import("../lib/routing");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified) values ('d4','t2','legacy.com','custom',true)");
+  assert.equal(await resolveTenant({ kind: "custom", host: "legacy.com" }), null);
+});
+
+test("publishing for a missing tenant inserts nothing", async () => {
+  assert.equal(await versions.publishContent("ghost", "{}"), false);
+  assert.equal((await q.query("select 1 from site_versions where tenant_id='ghost'")).length, 0);
 });

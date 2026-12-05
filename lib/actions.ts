@@ -16,7 +16,7 @@ import { replaceDraft, publishContent } from "./versions";
 import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
-import { attachDomain, detachDomain, normalizeHost, projectHasDomain } from "./domains";
+import { detachDomain, normalizeHost, projectHasDomain } from "./domains";
 import { newClaimToken } from "./domain-claims";
 import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
@@ -171,8 +171,7 @@ export async function saveContent(tenantId: string, _: FormState, fd: FormData):
   }
 
   if (!(await publishContent(t.id, JSON.stringify(parsed.data)))) return { error: "Site not found." };
-  const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1 and verified", [t.id])).map((r) => r.hostname);
-  const routing = await syncRouting(t.id, t.slug, hosts);
+  const routing = await syncRouting(t.id, t.slug);
   await invalidateTenant(t);
   // Post/redirect/get: a plain 303 returns immediately, even for no-JS form posts,
   // instead of holding the response open for an in-response re-render after updateTag.
@@ -311,10 +310,9 @@ export async function addDomain(tenantId: string, _: FormState, fd: FormData): P
     "insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ($1,$2,$3,'custom',false,$4) on conflict (tenant_id, hostname) do nothing",
     [newId("d"), t.id, host, newClaimToken()],
   );
-  const res = await attachDomain(host);
   updateTag(siteKeyTag(t.id));
   const proof = `Publish the TXT record shown below to prove you own it; it goes live only after that check passes.`;
-  return res.attached ? { ok: `${host} added. Add the DNS records below, then check again. ${proof}` } : { ok: `${host} saved. ${res.note ?? ""} ${proof}` };
+  return { ok: `${host} saved. Add the DNS records below, then check again. ${proof}` };
 }
 
 export async function removeDomain(tenantId: string, hostname: string) {
@@ -322,12 +320,12 @@ export async function removeDomain(tenantId: string, hostname: string) {
   const t = await tenantForSession(tenantId, session);
   if (!t) return;
   // Only this tenant's own custom claims can be removed, never platform-managed rows.
-  const rows = await query<{ verified: boolean }>("delete from domains where tenant_id = $1 and hostname = $2 and kind = 'custom' returning verified", [t.id, hostname]);
+  const rows = await query<{ verified: boolean; attached_by_app: boolean }>("delete from domains where tenant_id = $1 and hostname = $2 and kind = 'custom' returning verified, attached_by_app", [t.id, hostname]);
   if (rows.length) {
     if (rows[0].verified) await syncRouting(t.id, t.slug, [], [hostname]);
-    // Detach from the Vercel project only when nobody else still claims it and it isn't platform-owned.
-    const left = await one("select 1 from domains where hostname = $1", [hostname]);
-    if (!left && !isPlatformHost(hostname)) await detachDomain(hostname);
+    // Detach only an attachment this app created for this claim, and only if no other verified claim relies on it.
+    const inUse = await one("select 1 from domains where hostname = $1 and verified", [hostname]);
+    if (rows[0].attached_by_app && !inUse && !isPlatformHost(hostname)) await detachDomain(hostname);
   }
   refresh();
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { query } from "./db";
 import { syncRouting } from "./routing";
+import { attachDomain, ownershipProven, projectHasDomain } from "./domains";
 
 /**
  * A custom-domain claim is inert until proven: it does not route traffic, is
@@ -26,10 +27,22 @@ export async function reconcileClaim(t: { id: string; slug: string }, hostname: 
       [t.id, hostname],
     ).catch(() => []);
     if (!rows.length) return false;
-    await syncRouting(t.id, t.slug, [hostname]);
     return true;
   }
   const rows = await query("update domains set verified = false where tenant_id = $1 and hostname = $2 and verified returning id", [t.id, hostname]);
-  if (rows.length) await syncRouting(t.id, t.slug, [], [hostname]);
+  if (rows.length) await syncRouting(t.id, t.slug, [], [hostname]); // clears any legacy key
   return false;
+}
+
+/**
+ * Attaches a claim's hostname to the Vercel project, but only once the TXT proof
+ * passes, and only if the host isn't already on the project (then it is
+ * project-level or someone else's). Records attached_by_app only for an
+ * attachment this call created, so removal never detaches anything else.
+ */
+export async function attachIfProven(tenantId: string, hostname: string, token: string | null | undefined) {
+  if (!(await ownershipProven(hostname, token))) return;
+  if ((await projectHasDomain(hostname)) !== false) return; // already attached, or can't tell: leave it alone
+  const res = await attachDomain(hostname);
+  if (res.fresh) await query("update domains set attached_by_app = true where tenant_id = $1 and hostname = $2", [tenantId, hostname]);
 }

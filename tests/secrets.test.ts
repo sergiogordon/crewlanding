@@ -39,3 +39,10 @@ test("admin and passcode placeholders are rejected in non-dev, accepted locally"
   assert.equal(readSecret("ADMIN_SECRET", { env: { ...dev, ADMIN_SECRET: "dev-admin" } }), "dev-admin");
   assert.ok(isPlaceholderSecret("changeme") && isLocalDev(dev) && !isLocalDev(prod));
 });
+
+test("only explicit development is exempt", () => {
+  for (const NODE_ENV of ["test", undefined]) {
+    const env = { NODE_ENV, AUTH_SECRET: "replace-me-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } as NodeJS.ProcessEnv;
+    assert.throws(() => authSecret(env));
+  }
+});
