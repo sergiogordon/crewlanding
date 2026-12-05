@@ -24,14 +24,14 @@ const design = [
 ];
 export default function Presentation() {
   const sandbox = appUrl("/sign-in");
-  const yard = siteUrl("brazos-valley"), plumbing = siteUrl("cedar-creek");
+  const yard = siteUrl("brazos-valley");
   return (
     <div className="proposal">
       <a className="skip-link" href="#proposal">Skip to proposal</a>
       <header className="paper-mast"><div className="folio-shell flex min-h-16 items-center justify-between gap-4">
         <a className="wordmark" href="#proposal"><span aria-hidden className="maker-mark">C</span> CrewLanding</a>
         <nav aria-label="Proposal" className="flex items-center gap-4 text-sm sm:gap-7">
-          <a href="#pilot" className="hidden sm:inline">The pilot</a><a href="#examples" className="hidden sm:inline">Demo sites</a>
+          <a href="#pilot" className="hidden sm:inline">The pilot</a><a href="#examples" className="hidden sm:inline">Landscaping demo</a>
           <a href={sandbox} className="text-link">Workspace <ArrowUpRight size={15} aria-hidden /></a>
         </nav>
       </div></header>
@@ -41,7 +41,7 @@ export default function Presentation() {
             <p className="folio-kicker">Field proposal / Godley, Texas</p>
             <h1 className="folio-title mt-5">From a yard photo to a first estimate.</h1>
             <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">When a homeowner asks about a yard, the crew is usually out working. Give them a picture of the proposed job and an itemized price range before the first site visit.</p>
-            <div className="mt-7 flex flex-wrap gap-3"><Button asChild size="lg"><a href={yard + "#quote"}>Try a sample estimate <ArrowRight aria-hidden /></a></Button><Button asChild size="lg" variant="outline"><a href="#examples">View demo sites</a></Button></div>
+            <div className="mt-7 flex flex-wrap gap-3"><Button asChild size="lg"><a href={yard + "#quote"}>Try a sample estimate <ArrowRight aria-hidden /></a></Button><Button asChild size="lg" variant="outline"><a href="#examples">Explore the landscaping demo</a></Button></div>
             <PhoneQr url={yard + "#quote"} />
           </div>
           <figure className="proof-frame folio-enter"><figcaption className="folio-caption"><span>Landscape study</span><span>Fig. 01</span></figcaption>
@@ -52,11 +52,11 @@ export default function Presentation() {
           <div><p className="folio-kicker">01 / The job</p><h2 className="folio-head">Keep the crew in the field.</h2></div>
           <div className="space-y-4 leading-relaxed text-muted-foreground"><p>I run lead generation for a landscaping business in Godley. A homeowner can fill out the form after dinner, but pricing the request often waits until someone gets back from a job.</p><p>Here the homeowner sends a photo or note. The estimate uses the business’s material costs, markup and crew rate. The owner gets a callback reminder; the existing CRM keeps the lead. The crew still measures the site and confirms the final price.</p></div>
         </div></section>
-        <section id="examples" className="folio-shell py-14 sm:py-20"><p className="folio-kicker">02 / Working sites</p><h2 className="folio-head">Two trades. Two different requests.</h2>
+        <section id="examples" className="folio-shell py-14 sm:py-20"><p className="folio-kicker">02 / Working demo</p><h2 className="folio-head">One yard. Two ways to get started.</h2>
           <div className="mt-8 grid gap-7 md:grid-cols-2">
             {[
-              { name:"Brazos Valley Landscaping", description:"Plan a yard with an original photo, an illustrative rendering and a materials list.", href:yard, img:"/showcase/brazos-detail.webp", label:"Landscape design" },
-              { name:"Cedar Creek Plumbing", description:"Describe a leak or fixture and get a first-pass repair estimate, without a design rendering.", href:plumbing, img:"/showcase/cedar-detail.webp", label:"Service & repair" },
+              { name:"Brazos Valley Landscaping", description:"Plan a yard with an original photo, an illustrative rendering and a materials list.", href:yard, img:"/showcase/brazos-detail.webp", label:"See the storefront" },
+              { name:"Explore design ideas", description:"Compare two landscape concepts, then share your favorite with the designer as part of a brief.", href:yard + "#design-studio", img:"/showcase/brazos-hero.webp", label:"Design studio" },
             ].map(x => <a key={x.name} className="site-specimen group" href={x.href}><div className="relative aspect-[2.25/1] overflow-hidden"><Image fill src={x.img} alt="" sizes="(min-width: 768px) 46vw, 94vw" className="specimen-image object-cover" /></div><div className="p-5 sm:p-6"><p className="folio-kicker">{x.label}</p><h3 className="mt-2 flex items-center justify-between gap-4 text-xl font-semibold tracking-tight">{x.name}<ArrowUpRight aria-hidden size={18}/></h3><p className="mt-2 leading-relaxed text-muted-foreground">{x.description}</p></div></a>)}
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y py-5"><div><h3 className="font-semibold">Try the owner’s side</h3><p className="mt-1 text-sm text-muted-foreground">Publish a fictional business, change its prices or pause CRM delivery in an isolated workspace.</p></div><Button asChild variant="outline"><a href={sandbox}>Start a sandbox <ArrowUpRight aria-hidden /></a></Button></div>
