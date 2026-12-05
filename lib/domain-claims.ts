@@ -62,10 +62,30 @@ const claimStillExists = async (tenantId: string, c: Claim) =>
  */
 async function detachAndHeal(hostname: string) {
   await ops.detachDomain(hostname);
-  const live = await query<{ id: string }>("select id from domains where hostname = $1 and verified", [hostname]);
-  if (!live.length) return;
-  const res = await ops.attachDomain(hostname);
-  if (res.fresh) await query("update domains set attached_by_app = true where id = $1", [live[0].id]);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const live = await query<{ id: string; tenant_id: string; verify_token: string | null; slug: string }>(
+      "select d.id, d.tenant_id, d.verify_token, t.slug from domains d join tenants t on t.id = d.tenant_id where d.hostname = $1 and d.verified", [hostname]);
+    if (!live.length) return;
+    const c = live[0];
+    const res = await ops.attachDomain(hostname);
+    if (!res.attached) return stepBack(hostname);
+    if (!res.fresh) return; // already attached (by whoever), nothing of ours to record
+    const owned = await query(
+      "update domains set attached_by_app = true where id = $1 and hostname = $2 and verify_token is not distinct from $3 and verified returning id",
+      [c.id, hostname, c.verify_token]);
+    if (owned.length) return;
+    // The claim we restored for was removed or changed while we attached: our attachment is
+    // unowned. Detach it again and re-check for another verified claim.
+    await ops.detachDomain(hostname);
+  }
+  await stepBack(hostname);
+}
+
+/** The host can't be (kept) attached: verified claims for it go back to pending and stop routing. */
+async function stepBack(hostname: string) {
+  const rows = await query<{ tenant_id: string; slug: string }>(
+    "update domains d set verified = false from tenants t where d.hostname = $1 and d.verified and t.id = d.tenant_id returning d.tenant_id, t.slug", [hostname]);
+  for (const r of rows) await syncRouting(r.tenant_id, r.slug, [], [hostname]);
 }
 
 /**
