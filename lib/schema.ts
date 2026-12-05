@@ -111,6 +111,7 @@ alter table tenants add column if not exists markup_pct numeric not null default
 alter table tenants add column if not exists supplier_name text;
 alter table tenants add column if not exists instant_estimates boolean not null default true;
 alter table tenants add column if not exists pricing_saved_at timestamptz;
+alter table tenants add column if not exists featured jsonb;
 
 alter table quote_requests add column if not exists token text;
 alter table quote_requests add column if not exists address text;

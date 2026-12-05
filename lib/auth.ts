@@ -86,6 +86,7 @@ export type TenantRow = {
   supplier_name: string | null;
   instant_estimates: boolean;
   pricing_saved_at: string | null;
+  featured: unknown;
 };
 
 /** The only way dashboard code loads a tenant: by id AND the signed-in org. */

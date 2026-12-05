@@ -80,7 +80,7 @@ One component tree renders every storefront (`components/site/storefront.tsx`). 
 
 ## 3. Data model (`lib/schema.ts`)
 
-- `tenants`: business facts, org, follow-up window, crew rate, markup, supplier name
+- `tenants`: business facts, org, follow-up window, crew rate, markup, supplier name, and `featured` (the lead whose photo and rendering fill the hero slider, set with **Feature on site** in the dashboard)
 - `site_versions`: content JSON, status (draft, published, archived), source (ai, template, manual, seed)
 - `cost_items`: per tenant: sku, name, category, unit, unit cost, labor minutes
 - `quote_requests`: contact, service, message, status, CRM status, estimate status, public token, workflow run id
