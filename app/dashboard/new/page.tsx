@@ -1,6 +1,6 @@
 import { NewSiteForm } from "./new-site-form";
 
-export const metadata = { title: "New site · LocalSiteKit" };
+export const metadata = { title: "New site · CrewLanding" };
 
 export default function NewSitePage() {
   return (

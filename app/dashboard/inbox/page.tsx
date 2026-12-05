@@ -6,7 +6,7 @@ import { query } from "@/lib/db";
 import { ago } from "@/components/badges";
 import { AutoRefresh } from "@/components/auto-refresh";
 
-export const metadata = { title: "Owner inbox · LocalSiteKit" };
+export const metadata = { title: "Owner inbox · CrewLanding" };
 
 export default function InboxPage() {
   return (

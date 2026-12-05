@@ -5,7 +5,7 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "LocalSiteKit · Sites and estimates for local businesses", template: "%s" },
+  title: { default: "CrewLanding · Sites and estimates for local businesses", template: "%s" },
   description:
     "Business websites, photo estimates and a shared workspace for customer follow-up.",
 };
