@@ -13,6 +13,7 @@ let claims: typeof import("../lib/domain-claims");
 const attached = new Set<string>();
 const gates: Record<string, Promise<void> | undefined> = {};
 const log: string[] = [];
+let failAttach = false;
 const tick = () => new Promise((r) => setTimeout(r, 20));
 function gate() {
   let open!: () => void;
@@ -32,6 +33,7 @@ before(async () => {
     attachDomain: async (h: string) => {
       log.push("attach:start");
       await gates.attach;
+      if (failAttach) return { attached: false };
       attached.add(h);
       log.push("attach:done");
       return { attached: true, fresh: true };
@@ -51,6 +53,7 @@ before(async () => {
 beforeEach(async () => {
   attached.clear();
   log.length = 0;
+  failAttach = false;
   for (const k of Object.keys(gates)) delete gates[k];
   await q.query("delete from domains");
   await q.query("delete from domain_locks");
@@ -151,4 +154,42 @@ test("an attach that outlives its removed claim's lease is rolled back even when
   g.open();
   await attach;
   assert.equal(attached.has("orph.com"), false, "an unowned attachment must not be left behind");
+});
+
+test("a failed restore after a takeover steps the verified claim back to pending", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','fail.com','custom',true,'old',true)");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','fail.com','custom','new')");
+  attached.add("fail.com");
+  const g = gate();
+  gates.detach = g.p;
+  const removal = claims.removeClaim(T2, "fail.com", false);
+  while (!log.includes("detach")) await tick();
+  await expireLease("fail.com");
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "fail.com", verify_token: "new" }, false, true), true);
+  failAttach = true; // Vercel refuses the restore
+  g.open();
+  await removal;
+  assert.deepEqual(await verifiedHosts(), [], "a claim that can't be restored must not stay routed");
+  await invariant();
+});
+
+test("removing the claim while a restore is in flight doesn't leave an orphan attachment", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','orph2.com','custom',true,'old',true)");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','orph2.com','custom','new')");
+  attached.add("orph2.com");
+  const d = gate();
+  gates.detach = d.p;
+  const removal = claims.removeClaim(T2, "orph2.com", false);
+  while (!log.includes("detach")) await tick();
+  await expireLease("orph2.com");
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "orph2.com", verify_token: "new" }, false, true), true);
+  const a = gate();
+  gates.attach = a.p;
+  d.open();
+  while (!log.includes("attach:start")) await tick(); // the restore is now in flight
+  assert.equal(await claims.removeClaim(T1, "orph2.com", false), true); // new claim removed under a new lease
+  a.open();
+  await removal;
+  assert.equal(attached.has("orph2.com"), false, "the restored attachment has no owner and must be removed");
+  assert.deepEqual(await verifiedHosts(), []);
 });
