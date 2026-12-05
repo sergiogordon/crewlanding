@@ -106,6 +106,11 @@ create table if not exists bot_blocks (
   at timestamptz not null default now()
 );
 
+alter table domains add column if not exists verify_token text;
+alter table domains drop constraint if exists domains_hostname_key;
+create unique index if not exists domains_tenant_host_idx on domains(tenant_id, hostname);
+create unique index if not exists domains_verified_host_idx on domains(hostname) where verified;
+
 alter table tenants add column if not exists labor_rate numeric not null default 0;
 alter table tenants add column if not exists markup_pct numeric not null default 0;
 alter table tenants add column if not exists supplier_name text;

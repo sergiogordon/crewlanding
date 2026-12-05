@@ -9,12 +9,15 @@ import { createSession, destroySession, getSession, newSandboxSession, requireSe
 import { query, one, newId } from "./db";
 import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, templateContent, type SiteContent } from "./content";
 import { aiBudgetLeft, draftSite, saveDraft } from "./ai";
-import { slugify, RESERVED_SLUGS } from "./hosts";
+import { readSecret, isLocalDev } from "./secrets";
+import { slugify, RESERVED_SLUGS, isPlatformHost } from "./hosts";
 import { syncRouting } from "./routing";
+import { replaceDraft, publishContent } from "./versions";
 import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
-import { attachDomain, detachDomain, normalizeHost } from "./domains";
+import { attachDomain, detachDomain, normalizeHost, projectHasDomain } from "./domains";
+import { newClaimToken } from "./domain-claims";
 import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
 import { defaultSheet } from "./estimate/cost-sheet";
@@ -32,7 +35,7 @@ function same(a: string, b: string) {
 
 export async function signInDemo(_: FormState, fd: FormData): Promise<FormState> {
   const passcode = String(fd.get("passcode") || "").trim();
-  const expected = process.env.DEMO_PASSCODE || (process.env.NODE_ENV !== "production" ? "demo" : "");
+  const expected = readSecret("DEMO_PASSCODE", { minLength: 8 }) ?? (isLocalDev() && !process.env.DEMO_PASSCODE?.trim() ? "demo" : "");
   if (!expected || !same(passcode, expected)) return { error: "That passcode isn't right." };
   await createSession({ orgId: DEMO_ORG_ID, orgName: DEMO_ORG_NAME, kind: "demo" });
   redirect("/dashboard");
@@ -162,17 +165,13 @@ export async function saveContent(tenantId: string, _: FormState, fd: FormData):
   const parsed = SiteContentSchema.safeParse(contentFromForm(fd));
   if (!parsed.success) return { error: friendlyZod(parsed.error) };
 
-  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [t.id]);
-  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft','manual')", [
-    newId("v"), t.id, JSON.stringify(parsed.data),
-  ]);
+  if (fd.get("intent") !== "publish") {
+    await replaceDraft(t.id, JSON.stringify(parsed.data), "manual");
+    return { ok: "Draft saved. Publish when you're ready." };
+  }
 
-  if (fd.get("intent") !== "publish") return { ok: "Draft saved. Publish when you're ready." };
-
-  await query("update site_versions set status = 'archived' where tenant_id = $1 and status = 'published'", [t.id]);
-  await query("update site_versions set status = 'published', published_at = now() where tenant_id = $1 and status = 'draft'", [t.id]);
-  await query("update tenants set launched_at = coalesce(launched_at, now()) where id = $1", [t.id]);
-  const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1", [t.id])).map((r) => r.hostname);
+  if (!(await publishContent(t.id, JSON.stringify(parsed.data)))) return { error: "Site not found." };
+  const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1 and verified", [t.id])).map((r) => r.hostname);
   const routing = await syncRouting(t.id, t.slug, hosts);
   await invalidateTenant(t);
   // Post/redirect/get: a plain 303 returns immediately, even for no-JS form posts,
@@ -195,10 +194,7 @@ export async function regenerateDraft(tenantId: string): Promise<FormState> {
     { businessName: t.business_name, trade: t.trade, serviceArea: t.service_area, services, difference, phone: t.phone, hours: t.hours ?? "", email: t.email ?? "" },
     { orgId: session.orgId, tenantId: t.id },
   );
-  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [t.id]);
-  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)", [
-    newId("v"), t.id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template",
-  ]);
+  await replaceDraft(t.id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template");
   redirect(`/dashboard/sites/${t.id}?drafted=${draft.source}`);
 }
 
@@ -275,25 +271,34 @@ export async function addDomain(tenantId: string, _: FormState, fd: FormData): P
   if (!t) return { error: "Site not found." };
   const host = normalizeHost(String(fd.get("hostname") || ""));
   if (!host) return { error: "Enter a domain like joeslandscaping.com or www.joeslandscaping.com" };
-  const taken = await one<{ tenant_id: string }>("select tenant_id from domains where hostname = $1", [host]);
-  if (taken && taken.tenant_id !== t.id) return { error: "That domain is already connected to another site." };
-  if (!taken) {
-    await query("insert into domains (id, tenant_id, hostname, kind) values ($1,$2,$3,'custom')", [newId("d"), t.id, host]);
-  }
+  // The platform's own namespace (root domain, its subdomains, deployment URLs) is never claimable.
+  if (isPlatformHost(host)) return { error: "That address belongs to the platform and can't be used as a custom domain." };
+  const claims = await query<{ tenant_id: string; verified: boolean }>("select tenant_id, verified from domains where hostname = $1", [host]);
+  if (claims.some((c) => c.verified && c.tenant_id !== t.id)) return { error: "That domain is already connected to another site." };
+  // A hostname already on the Vercel project with no tenant claim is project-level or platform-managed.
+  if (!claims.length && (await projectHasDomain(host)) === true) return { error: "That domain is managed by the platform and can't be claimed." };
+  // Claiming only records intent: no routing key, and unverified claims never block other claimants.
+  await query(
+    "insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ($1,$2,$3,'custom',false,$4) on conflict (tenant_id, hostname) do nothing",
+    [newId("d"), t.id, host, newClaimToken()],
+  );
   const res = await attachDomain(host);
-  await syncRouting(t.id, t.slug, [host]);
   updateTag(siteKeyTag(t.id));
-  return res.attached ? { ok: `${host} added. Add the DNS record below, then check again.` } : { ok: `${host} saved. ${res.note ?? ""}` };
+  const proof = `Publish the TXT record shown below to prove you own it; it goes live only after that check passes.`;
+  return res.attached ? { ok: `${host} added. Add the DNS records below, then check again. ${proof}` } : { ok: `${host} saved. ${res.note ?? ""} ${proof}` };
 }
 
 export async function removeDomain(tenantId: string, hostname: string) {
   const session = await requireSession();
   const t = await tenantForSession(tenantId, session);
   if (!t) return;
-  const rows = await query("delete from domains where tenant_id = $1 and hostname = $2 returning hostname", [t.id, hostname]);
+  // Only this tenant's own custom claims can be removed, never platform-managed rows.
+  const rows = await query<{ verified: boolean }>("delete from domains where tenant_id = $1 and hostname = $2 and kind = 'custom' returning verified", [t.id, hostname]);
   if (rows.length) {
-    await detachDomain(hostname);
-    await syncRouting(t.id, t.slug, [], [hostname]);
+    if (rows[0].verified) await syncRouting(t.id, t.slug, [], [hostname]);
+    // Detach from the Vercel project only when nobody else still claims it and it isn't platform-owned.
+    const left = await one("select 1 from domains where hostname = $1", [hostname]);
+    if (!left && !isPlatformHost(hostname)) await detachDomain(hostname);
   }
   refresh();
 }
