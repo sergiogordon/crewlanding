@@ -3,7 +3,8 @@ import type { HostInfo } from "./hosts";
 
 /**
  * Hostname -> tenant lookups for proxy.ts.
- * Fast path: Global Config (Edge Config) keys `subdomain_<slug>` / `domain_<host>`.
+ * Fast path (platform subdomains only): Global Config keys `subdomain_<slug>`.
+ * Custom domains resolve from Postgres and only when the claim is verified.
  * Fallback: Postgres (the source of truth), memoized per instance for 15s.
  */
 export function gcKey(prefix: "subdomain" | "domain", value: string) {
@@ -43,7 +44,10 @@ export async function resolveTenant(info: HostInfo): Promise<Hit | null> {
   const cached = memo.get(key);
   if (cached && Date.now() - cached.at < 15_000) return cached.hit;
 
-  const gc = await fromGlobalConfig(key);
+  // Custom domains are authoritative in the database only: a Global Config key can
+  // outlive a claim (written before verification existed, or left after removal),
+  // so it must never route a custom host by itself. Subdomains keep the fast path.
+  const gc = info.kind === "tenant" ? await fromGlobalConfig(key) : null;
   let hit: Hit | null = gc ? { id: gc, source: "global-config" } : null;
   if (!hit) {
     const db = await fromDatabase(info).catch(() => null);

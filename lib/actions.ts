@@ -1,14 +1,16 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { updateTag, refresh } from "next/cache";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { resumeHook } from "workflow/api";
 import { z } from "zod";
 import { createSession, destroySession, getSession, newSandboxSession, requireSession, tenantForSession, DEMO_ORG_ID, DEMO_ORG_NAME } from "./auth";
 import { query, one, newId } from "./db";
 import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, templateContent, type SiteContent } from "./content";
 import { aiBudgetLeft, draftSite, saveDraft } from "./ai";
+import { reserveSandboxSignup } from "./quota";
 import { readSecret, isLocalDev } from "./secrets";
 import { slugify, RESERVED_SLUGS, isPlatformHost } from "./hosts";
 import { syncRouting } from "./routing";
@@ -21,9 +23,18 @@ import { newClaimToken } from "./domain-claims";
 import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
 import { defaultSheet } from "./estimate/cost-sheet";
+import { replaceCostSheet } from "./estimate/cost-write";
 import { treatmentFor } from "./trades";
 
 export type FormState = { error?: string; ok?: string } | undefined;
+/** Draft saves also hand back the new revision, so the open editor can keep saving. */
+export type SaveState = { error?: string; ok?: string; rev?: number } | undefined;
+
+const STALE = "This page changed since you opened it (another tab, a regenerate, or a teammate saved). Reload to see the latest version, then re-apply your edits.";
+const revOf = (fd: FormData) => {
+  const n = Number(fd.get("rev"));
+  return Number.isInteger(n) && n >= 0 ? n : null;
+};
 
 function same(a: string, b: string) {
   const x = Buffer.from(a);
@@ -41,9 +52,16 @@ export async function signInDemo(_: FormState, fd: FormData): Promise<FormState>
   redirect("/dashboard");
 }
 
-export async function signInSandbox() {
+export async function signInSandbox(_?: FormState, __?: FormData): Promise<FormState> {
   const existing = await getSession();
-  if (!existing) await createSession(newSandboxSession());
+  if (!existing) {
+    // Anonymous workspaces come with AI allowances, so creating them is capped per caller and per day.
+    const h = await headers();
+    const ip = (h.get("x-forwarded-for") || h.get("x-real-ip") || "unknown").split(",")[0].trim();
+    const caller = createHash("sha256").update(ip).digest("hex").slice(0, 24);
+    if (!(await reserveSandboxSignup(caller))) return { error: "Too many sandboxes were started from here today. Try again tomorrow, or use the demo agency." };
+    await createSession(newSandboxSession());
+  }
   redirect("/dashboard/new");
 }
 
@@ -158,19 +176,22 @@ async function invalidateTenant(t: { id: string; slug: string }) {
   updateTag(siteKeyTag(t.slug));
 }
 
-export async function saveContent(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+export async function saveContent(tenantId: string, _: SaveState, fd: FormData): Promise<SaveState> {
   const session = await requireSession();
   const t = await tenantForSession(tenantId, session);
   if (!t) return { error: "Site not found." };
   const parsed = SiteContentSchema.safeParse(contentFromForm(fd));
   if (!parsed.success) return { error: friendlyZod(parsed.error) };
+  // The revision the editor was opened on. A save or publish based on an older one is refused, never merged blindly.
+  const rev = revOf(fd);
+  if (rev === null) return { error: STALE };
 
   if (fd.get("intent") !== "publish") {
-    await replaceDraft(t.id, JSON.stringify(parsed.data), "manual");
-    return { ok: "Draft saved. Publish when you're ready." };
+    if (!(await replaceDraft(t.id, JSON.stringify(parsed.data), "manual", rev))) return { error: STALE };
+    return { ok: "Draft saved. Publish when you're ready.", rev: rev + 1 };
   }
 
-  if (!(await publishContent(t.id, JSON.stringify(parsed.data)))) return { error: "Site not found." };
+  if (!(await publishContent(t.id, JSON.stringify(parsed.data), rev))) return { error: STALE };
   const hosts = (await query<{ hostname: string }>("select hostname from domains where tenant_id = $1 and verified", [t.id])).map((r) => r.hostname);
   const routing = await syncRouting(t.id, t.slug, hosts);
   await invalidateTenant(t);
@@ -332,6 +353,8 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   const session = await requireSession();
   const t = await tenantForSession(tenantId, session);
   if (!t) return { error: "Site not found." };
+  const rev = revOf(fd);
+  if (rev === null) return { error: STALE };
   const rates = z.object({
     laborRate: z.coerce.number().min(15).max(400),
     markupPct: z.coerce.number().min(0).max(200),
@@ -356,44 +379,8 @@ export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData
   if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
   if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
 
-  await replaceCostSheet(t.id, rows, { laborRate: rates.data.laborRate, markupPct: rates.data.markupPct, supplier: rates.data.supplier });
+  if (!(await replaceCostSheet(t.id, rows, { laborRate: rates.data.laborRate, markupPct: rates.data.markupPct, supplier: rates.data.supplier }, rev))) return { error: STALE };
   redirect(`/dashboard/sites/${t.id}/costs?saved=1&rev=${Date.now()}`);
-}
-
-/**
- * Replaces a tenant's price list and rates in ONE statement, so it commits
- * atomically: an estimate being priced at the same moment sees the whole old
- * sheet or the whole new one, never a partial or empty one (which would drop
- * lines, or re-seed the starter list next to custom rates). Kept SKUs are
- * upserted and removed ones deleted, so no key is deleted and re-inserted
- * within the statement. `rates: null` restores the trade's starter rates.
- */
-async function replaceCostSheet(
-  tenantId: string,
-  rows: { sku: string; name: string; category: string; unit: string; unitCost: number; laborMin: number }[],
-  rates: { laborRate: number; markupPct: number; supplier: string } | null,
-) {
-  const items = rows.map((r, i) => ({ id: newId("ci"), sku: r.sku, name: r.name, category: r.category, unit: r.unit, unit_cost: r.unitCost, labor_min: r.laborMin, sort: i }));
-  await query(
-    `with incoming as (
-       select * from jsonb_to_recordset($5::jsonb)
-         as x(id text, sku text, name text, category text, unit text, unit_cost numeric, labor_min numeric, sort integer)
-     ),
-     rates as (
-       update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4,
-              pricing_saved_at = case when $6 then now() else null end
-        where id = $1
-     ),
-     removed as (
-       delete from cost_items where tenant_id = $1 and sku not in (select sku from incoming)
-     )
-     insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort, updated_at)
-     select id, $1, sku, name, category, unit, unit_cost, labor_min, sort, now() from incoming
-     on conflict (tenant_id, sku) do update set
-       name = excluded.name, category = excluded.category, unit = excluded.unit,
-       unit_cost = excluded.unit_cost, labor_min = excluded.labor_min, sort = excluded.sort, updated_at = now()`,
-    [tenantId, rates?.laborRate ?? 0, rates?.markupPct ?? 0, rates?.supplier ?? null, JSON.stringify(items), rates !== null],
-  );
 }
 
 export async function resetCostSheet(tenantId: string) {

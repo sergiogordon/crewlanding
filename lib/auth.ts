@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import { one, newId } from "./db";
+import { DEMO_ORG_ID } from "./demo-org";
 import { authSecret } from "./secrets";
 
 /**
@@ -16,7 +17,7 @@ import { authSecret } from "./secrets";
  */
 export type Session = { orgId: string; orgName: string; kind: "demo" | "sandbox" };
 
-export const DEMO_ORG_ID = "org_demo_agency";
+export { DEMO_ORG_ID };
 export const DEMO_ORG_NAME = "Lone Star Local Marketing (demo agency)";
 const COOKIE = "sb_session";
 
@@ -85,6 +86,8 @@ export type TenantRow = {
   supplier_name: string | null;
   instant_estimates: boolean;
   pricing_saved_at: string | null;
+  content_rev: number;
+  cost_rev: number;
 };
 
 /** The only way dashboard code loads a tenant: by id AND the signed-in org. */
