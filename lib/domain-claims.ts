@@ -53,6 +53,22 @@ const claimStillExists = async (tenantId: string, c: Claim) =>
   (await query("select 1 from domains where id = $1 and tenant_id = $2 and hostname = $3 and verify_token = $4", [c.id, tenantId, c.hostname, c.verify_token])).length > 0;
 
 /**
+ * Detaches a host, then checks whether a verified claim now relies on it. This
+ * is one half of a handshake with going live: a verifier that wrote verified=true
+ * before this check gets its attachment restored here (and owns it); one that
+ * writes later re-checks attachment after its write and sees the detach. Either
+ * order, a verified claim is never left routed without an attachment, even when
+ * this runs after its lease expired and another holder took over.
+ */
+async function detachAndHeal(hostname: string) {
+  await ops.detachDomain(hostname);
+  const live = await query<{ id: string }>("select id from domains where hostname = $1 and verified", [hostname]);
+  if (!live.length) return;
+  const res = await ops.attachDomain(hostname);
+  if (res.fresh) await query("update domains set attached_by_app = true where id = $1", [live[0].id]);
+}
+
+/**
  * Must run under the host lease. Once the TXT proof passes, makes sure the host
  * is attached to the Vercel project (only attaching when it is definitely absent)
  * and records attached_by_app for an attachment this call created. Returns
@@ -67,8 +83,9 @@ async function ensureAttached(tenantId: string, claim: Claim): Promise<boolean> 
         "update domains set attached_by_app = true where id = $1 and tenant_id = $2 and hostname = $3 and verify_token = $4 returning id",
         [claim.id, tenantId, claim.hostname, claim.verify_token],
       );
-      // The claim vanished while we attached (lease expiry): don't leave an orphan attachment.
-      if (!rows.length && !(await query("select 1 from domains where hostname = $1", [claim.hostname])).length) await ops.detachDomain(claim.hostname);
+      // The claim vanished while we attached (lease expiry). Pending claims don't need the
+      // attachment (they attach after their own proof), so don't leave an unowned one behind.
+      if (!rows.length) await detachAndHeal(claim.hostname);
     }
   }
   return true;
@@ -101,7 +118,15 @@ export async function reconcileClaim(t: { id: string; slug: string }, claim: Cla
         "update domains set verified = true where id = $1 and tenant_id = $2 and hostname = $3 and verify_token = $4 and verified = false and not exists (select 1 from domains d where d.hostname = $3 and d.verified) returning id",
         [claim.id, t.id, hostname, claim.verify_token],
       ).catch(() => []);
-      return rows.length > 0;
+      if (!rows.length) return false;
+      // A previous lease holder's detach may complete after our attach check: confirm
+      // after the write, and step back to pending if the host is not attached.
+      if ((await ops.projectHasDomain(hostname)) !== true) {
+        await query("update domains set verified = false where id = $1 and verify_token = $2 and verified", [claim.id, claim.verify_token]);
+        await syncRouting(t.id, t.slug, [], [hostname]);
+        return false;
+      }
+      return true;
     }, 5000);
     return res.ok && res.value;
   }
@@ -123,7 +148,7 @@ export async function removeClaim(t: { id: string; slug: string }, hostname: str
     if (!rows.length) return false;
     if (rows[0].verified) await syncRouting(t.id, t.slug, [], [hostname]);
     if (rows[0].attached_by_app && !platformOwned && !(await query("select 1 from domains where hostname = $1 and verified", [hostname])).length) {
-      await ops.detachDomain(hostname);
+      await detachAndHeal(hostname);
     }
     return true;
   }, 10000);

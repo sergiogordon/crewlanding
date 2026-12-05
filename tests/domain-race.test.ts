@@ -38,6 +38,7 @@ before(async () => {
     },
     detachDomain: async (h: string) => {
       log.push("detach");
+      await gates.detach;
       await tick();
       attached.delete(h);
     },
@@ -118,4 +119,36 @@ test("a lease held by a crashed request expires instead of wedging the host", as
   await q.query("insert into domain_locks (hostname, holder, expires_at) values ('stuck.com','x', now() - interval '1 second')");
   await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('s','t1','stuck.com','custom','tok')");
   assert.equal(await claims.removeClaim(T1, "stuck.com", false), true);
+});
+
+const expireLease = (h: string) => q.query("update domain_locks set expires_at = now() - interval '1 second' where hostname = $1", [h]);
+
+test("removal's detach finishing after its lease expired and another claim verified leaves that claim attached", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token, attached_by_app) values ('o','t2','slow.com','custom',true,'old',true)");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','slow.com','custom','new')");
+  attached.add("slow.com");
+  const g = gate();
+  gates.detach = g.p;
+  const removal = claims.removeClaim(T2, "slow.com", false);
+  while (!log.includes("detach")) await tick();
+  await expireLease("slow.com"); // the lease runs out while Vercel is still detaching
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "slow.com", verify_token: "new" }, false, true), true);
+  g.open(); // the former holder's detach completes after the takeover
+  await removal;
+  await invariant();
+  assert.deepEqual(await verifiedHosts(), ["slow.com"]);
+});
+
+test("an attach that outlives its removed claim's lease is rolled back even when a pending claim exists", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('a','t1','orph.com','custom','tok')");
+  const g = gate();
+  gates.attach = g.p;
+  const attach = claims.attachIfProven("t1", { id: "a", hostname: "orph.com", verify_token: "tok" });
+  while (!log.includes("attach:start")) await tick();
+  await expireLease("orph.com");
+  assert.equal(await claims.removeClaim(T1, "orph.com", false), true); // takes over; attached_by_app still false
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('b','t2','orph.com','custom','other')");
+  g.open();
+  await attach;
+  assert.equal(attached.has("orph.com"), false, "an unowned attachment must not be left behind");
 });
