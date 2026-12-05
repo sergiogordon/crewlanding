@@ -4,7 +4,8 @@
  *
  * Every API call must carry the site-builder project's Vercel OIDC token.
  *   POST /leads            Idempotency-Key required. 201 new, 200 duplicate.
- *                          503 + Retry-After while an outage is switched on.
+ *                          503 + Retry-After while an outage is switched on, or for any
+ *                          single request that carries X-Simulate-Outage: 1 (the drill).
  *   GET  /leads            Latest leads as JSON.
  *   GET  /status           { outage: boolean }
  *   POST /admin/outage     body { on: boolean }. Auto-clears after 10 minutes.
@@ -71,6 +72,10 @@ export default {
       const key = (req.headers.get("idempotency-key") || "").slice(0, 80);
       if (!/^[A-Za-z0-9_-]{3,80}$/.test(key)) return json({ error: "Idempotency-Key header required" }, 400);
       if (await env.LEADS.get("flag:outage")) return json({ error: "CRM temporarily unavailable" }, 503, { "retry-after": "20" });
+      // Outage drill: the caller marks one workspace's requests so a reviewer can
+      // watch retries without interrupting anyone else's leads. Checked after
+      // auth, so only the verified Vercel project can ask for it.
+      if (req.headers.get("x-simulate-outage") === "1") return json({ error: "CRM temporarily unavailable (drill)" }, 503, { "retry-after": "10" });
       const existing = await env.LEADS.get(`lead:${key}`, "json");
       if (existing) return json({ id: existing.id, duplicate: true }, 200);
       let body;
@@ -99,7 +104,7 @@ export default {
 
     if (url.pathname === "/status" && req.method === "GET") {
       if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
-      return json({ outage: Boolean(await env.LEADS.get("flag:outage")) });
+      return json({ outage: Boolean(await env.LEADS.get("flag:outage")), drill: true });
     }
 
     if (url.pathname === "/admin/outage" && req.method === "POST") {

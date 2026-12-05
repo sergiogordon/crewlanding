@@ -20,7 +20,7 @@ export function SettingsForm({ tenant: t }: { tenant: TenantRow }) {
     <form action={action} className="card space-y-5 p-5 sm:p-6">
       <div>
         <h2 className="font-semibold">Business details</h2>
-        <p className="text-sm text-muted">Facts the AI never writes. Saving updates this business&apos;s live site right away and no other.</p>
+        <p className="text-sm text-muted-foreground">Facts the AI never writes. Saving updates this business&apos;s live site right away and no other.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -48,7 +48,7 @@ export function SettingsForm({ tenant: t }: { tenant: TenantRow }) {
           <select id="followUpMinutes" name="followUpMinutes" defaultValue={t.follow_up_minutes} className="input">
             {windows.map((w) => <option key={w.v} value={w.v}>{w.l}</option>)}
           </select>
-          <p className="mt-1 text-xs text-muted">How long a lead can wait before the owner gets a reminder. Applies to new requests.</p>
+          <p className="mt-1 text-xs text-muted-foreground">How long a lead can wait before the owner gets a reminder. Applies to new requests.</p>
         </div>
       </div>
       <fieldset>

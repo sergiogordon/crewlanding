@@ -12,14 +12,14 @@ function Field({ label, name, value, max, rows, hint }: { label: string; name: s
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={name}>{label}</label>
-        <span className={`text-xs tabular-nums ${v.length > max ? "text-red-600" : "text-muted"}`}>{v.length}/{max}</span>
+        <span className={`text-xs tabular-nums ${v.length > max ? "text-red-600" : "text-muted-foreground"}`}>{v.length}/{max}</span>
       </div>
       {rows ? (
         <textarea id={name} name={name} rows={rows} value={v} onChange={(e) => setV(e.target.value)} className="input" />
       ) : (
         <input id={name} name={name} value={v} onChange={(e) => setV(e.target.value)} className="input" />
       )}
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -27,7 +27,7 @@ function Field({ label, name, value, max, rows, hint }: { label: string; name: s
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-4 p-5 sm:p-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -66,7 +66,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
               </div>
               <div className="flex items-start justify-end">
                 <button type="button" disabled={services.length <= 3} onClick={() => setServices(services.filter((x) => x.key !== s.key))}
-                  className="rounded-md p-2 text-muted hover:bg-panel hover:text-red-600 disabled:opacity-30" aria-label={`Remove ${s.name}`}>
+                  className="rounded-md p-2 text-muted-foreground hover:bg-panel hover:text-red-600 disabled:opacity-30" aria-label={`Remove ${s.name}`}>
                   <Trash2 className="size-4" aria-hidden />
                 </button>
               </div>
@@ -91,7 +91,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
             <div className="flex items-start gap-2">
               <div className="flex-1"><Field label={`Question ${i + 1}`} name={`faq.${i}.q`} value={f.q} max={120} /></div>
               <button type="button" disabled={faq.length <= 3} onClick={() => setFaq(faq.filter((x) => x.key !== f.key))}
-                className="mt-6 rounded-md p-2 text-muted hover:bg-panel hover:text-red-600 disabled:opacity-30" aria-label="Remove question">
+                className="mt-6 rounded-md p-2 text-muted-foreground hover:bg-panel hover:text-red-600 disabled:opacity-30" aria-label="Remove question">
                 <Trash2 className="size-4" aria-hidden />
               </button>
             </div>
@@ -120,7 +120,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
-          <div className="min-w-0 flex-1"><FormMessage state={state} />{!state && <p className="text-sm text-muted">{hasDraft ? "Unpublished changes" : "Edit anything, then publish."}</p>}</div>
+          <div className="min-w-0 flex-1"><FormMessage state={state} />{!state && <p className="text-sm text-muted-foreground">{hasDraft ? "Unpublished changes" : "Edit anything, then publish."}</p>}</div>
           <div className="flex gap-2">
             <SubmitButton className="btn-ghost flex-1 sm:flex-none" name="intent" value="draft" pending="Saving…">Save draft</SubmitButton>
             <SubmitButton className="btn-primary flex-1 sm:flex-none" name="intent" value="publish" pending="Publishing…">Publish</SubmitButton>

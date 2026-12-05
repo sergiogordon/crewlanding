@@ -10,6 +10,7 @@ export function SiteTabs({ id }: { id: string }) {
   const tabs = [
     { href: base, label: "Content" },
     { href: `${base}/leads`, label: "Leads" },
+    { href: `${base}/costs`, label: "Cost sheet" },
     { href: `${base}/settings`, label: "Business details" },
   ];
   return (
@@ -18,7 +19,7 @@ export function SiteTabs({ id }: { id: string }) {
         const active = t.href === base ? path === base : path.startsWith(t.href);
         return (
           <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-            className={clsx("whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition", active ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}>
+            className={clsx("whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition", active ? "border-ink text-ink" : "border-transparent text-muted-foreground hover:text-ink")}>
             {t.label}
           </Link>
         );

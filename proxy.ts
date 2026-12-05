@@ -32,6 +32,8 @@ export async function proxy(request: NextRequest) {
   if (url.pathname.startsWith("/dashboard") || url.pathname.startsWith("/sign-in") || url.pathname.startsWith("/preview") || url.pathname.startsWith("/api/admin")) {
     return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });
   }
+  // The customer's estimate page lives at /e/<token> on every host.
+  if (url.pathname.startsWith("/e/")) return NextResponse.next({ request: { headers } });
   const hit = await resolveTenant(info);
   if (!hit) {
     return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });
@@ -48,6 +50,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Skip Next internals, Workflow endpoints, API routes and shared showcase artwork.
-    "/((?!_next/|api/|showcase/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
+    "/((?!_next/|api/|showcase/|samples/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
   ],
 };

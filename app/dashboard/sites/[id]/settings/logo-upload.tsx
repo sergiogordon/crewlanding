@@ -35,11 +35,11 @@ export function LogoUpload({ tenantId, current, blobReady }: { tenantId: string;
     <div className="card h-fit space-y-4 p-5">
       <div>
         <h2 className="font-semibold">Logo</h2>
-        <p className="text-sm text-muted">Square images look best. PNG, JPG, WebP or SVG up to 2 MB.</p>
+        <p className="text-sm text-muted-foreground">Square images look best. PNG, JPG, WebP or SVG up to 2 MB.</p>
       </div>
       <div className="grid aspect-square w-28 place-items-center overflow-hidden rounded-xl border border-line bg-panel">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {url ? <img src={url} alt="Current logo" className="size-full object-cover" /> : <ImageUp className="size-6 text-muted" aria-hidden />}
+        {url ? <img src={url} alt="Current logo" className="size-full object-cover" /> : <ImageUp className="size-6 text-muted-foreground" aria-hidden />}
       </div>
       {blobReady ? (
         <label className="btn-ghost w-full cursor-pointer">
@@ -48,7 +48,7 @@ export function LogoUpload({ tenantId, current, blobReady }: { tenantId: string;
             onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
         </label>
       ) : (
-        <p className="text-sm text-muted">Uploads turn on when a Blob store is connected to this deployment.</p>
+        <p className="text-sm text-muted-foreground">Uploads turn on when a Blob store is connected to this deployment.</p>
       )}
       {msg && <p className="text-sm" role="status">{msg}</p>}
     </div>

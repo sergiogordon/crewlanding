@@ -7,15 +7,18 @@ import { resumeHook } from "workflow/api";
 import { z } from "zod";
 import { createSession, destroySession, getSession, newSandboxSession, requireSession, tenantForSession, DEMO_ORG_ID, DEMO_ORG_NAME } from "./auth";
 import { query, one, newId } from "./db";
-import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, type SiteContent } from "./content";
-import { aiBudgetLeft, draftSite } from "./ai";
+import { ACCENTS, OnboardingSchema, SiteContentSchema, ICONS, templateContent, type SiteContent } from "./content";
+import { aiBudgetLeft, draftSite, saveDraft } from "./ai";
 import { slugify, RESERVED_SLUGS } from "./hosts";
 import { syncRouting } from "./routing";
 import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
 import { attachDomain, detachDomain, normalizeHost } from "./domains";
-import { crmRequest } from "./crm";
+import { crmConfigured, setDrill } from "./crm";
+import { COST_SHEET_MAX } from "./estimate/pricing";
+import { defaultSheet } from "./estimate/cost-sheet";
+import { treatmentFor } from "./trades";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -59,9 +62,13 @@ async function uniqueSlug(base: string) {
   return `${slug}-${Date.now().toString(36)}`;
 }
 
-export async function createSite(_: FormState, fd: FormData): Promise<FormState> {
+/**
+ * Step 1 of onboarding: validate the owner's answers and create the business.
+ * The copy is then streamed by /api/draft so the owner watches it being written.
+ */
+export async function beginSite(input: Record<string, string>): Promise<{ error: string } | { tenantId: string }> {
   const session = await requireSession();
-  const parsed = OnboardingSchema.safeParse(Object.fromEntries(fd.entries()));
+  const parsed = OnboardingSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
   const a = parsed.data;
 
@@ -70,22 +77,32 @@ export async function createSite(_: FormState, fd: FormData): Promise<FormState>
   if ((await aiBudgetLeft(session.orgId)) <= 0) return { error: "Daily AI limit reached for this account. Try again tomorrow." };
 
   const id = newId("t");
-  const wantSlug = slugify(String(fd.get("slug") || "") || a.businessName);
-  const slug = await uniqueSlug(wantSlug);
-  const accent = (String(fd.get("accent") || "forest") as keyof typeof ACCENTS) in ACCENTS ? String(fd.get("accent")) : "forest";
+  const slug = await uniqueSlug(slugify(a.businessName));
+  const accent = String(input.accent || "forest") in ACCENTS ? String(input.accent) : "forest";
   const followUp = session.kind === "sandbox" ? 2 : 1440;
-
   await query(
     `insert into tenants (id, slug, business_name, trade, service_area, phone, email, hours, accent, org_id, follow_up_minutes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [id, slug, a.businessName, a.trade, a.serviceArea, a.phone, a.email || null, a.hours || null, accent, session.orgId, followUp],
   );
-  const draft = await draftSite(a, { orgId: session.orgId, tenantId: id });
-  await query(
-    "insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)",
-    [newId("v"), id, JSON.stringify(draft.content), draft.source === "ai" ? `ai:${draft.model ?? ""}` : "template"],
-  );
-  redirect(`/dashboard/sites/${id}?drafted=${draft.source}`);
+  return { tenantId: id };
+}
+
+/**
+ * Step 3: make sure a draft exists. If the stream was cut off or the model's
+ * JSON didn't pass the schema, the owner still lands on an editable draft
+ * (the labeled template), never on an empty page.
+ */
+export async function finishSite(tenantId: string, answers: Record<string, string>): Promise<{ source: "ai" | "template" } | { error: string }> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const existing = await one<{ source: string }>("select source from site_versions where tenant_id = $1 and status = 'draft' order by created_at desc limit 1", [t.id]);
+  if (existing) return { source: existing.source.startsWith("ai") ? "ai" : "template" };
+  const parsed = OnboardingSchema.safeParse(answers);
+  if (!parsed.success) return { error: "Please check the form." };
+  await saveDraft({ orgId: session.orgId, tenantId: t.id }, { content: templateContent(parsed.data), source: "template", ms: 0, reason: "stream did not complete" });
+  return { source: "template" };
 }
 
 // ---------- editing & publishing ----------
@@ -283,15 +300,103 @@ export async function removeDomain(tenantId: string, hostname: string) {
 
 // ---------- CRM (external system on Cloudflare) ----------
 
-/** Demo control: make the agency CRM return 503s so the workflow's retries are visible. */
-export async function setCrmOutage(on: boolean) {
+/**
+ * Outage drill, safe to run in front of an audience: it only affects the
+ * signed-in workspace's own leads, and it switches itself off after 45 seconds.
+ * See lib/crm.ts for how the failure is produced by the external CRM itself.
+ */
+export async function startCrmDrill(on: boolean): Promise<FormState> {
   const session = await requireSession();
-  // Never let reviewer accounts interrupt the shared mock. Only isolated rehearsals opt in.
-  if (process.env.DEMO_ENABLE_SHARED_OUTAGE !== "true" || session.kind !== "demo") {
-    return { error: "CRM fault injection is only available in an isolated rehearsal." };
+  if (!crmConfigured()) return { error: "No CRM is configured in this environment." };
+  await setDrill(session.orgId, on);
+  return { ok: on ? "Drill started." : "Drill ended." };
+}
+
+// ---------- cost sheet ----------
+
+const CostRow = z.object({
+  sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{1,23}$/, "SKUs use letters, digits and dashes"),
+  name: z.string().trim().min(2).max(80),
+  category: z.string().trim().min(2).max(30),
+  unit: z.string().trim().min(1).max(16),
+  unitCost: z.coerce.number().min(0).max(50000),
+  laborMin: z.coerce.number().min(0).max(2000),
+});
+
+export async function saveCostSheet(tenantId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return { error: "Site not found." };
+  const rates = z.object({
+    laborRate: z.coerce.number().min(15).max(400),
+    markupPct: z.coerce.number().min(0).max(200),
+    supplier: z.string().trim().min(2).max(80),
+  }).safeParse({ laborRate: fd.get("laborRate"), markupPct: fd.get("markupPct"), supplier: fd.get("supplier") });
+  if (!rates.success) return { error: `Rates: ${rates.error.issues[0]?.message}` };
+
+  const rows: z.infer<typeof CostRow>[] = [];
+  // Refuse rather than truncate: the save deletes SKUs that aren't submitted,
+  // so silently dropping rows would delete saved prices too.
+  const n = Number(fd.get("rows") || 0);
+  if (!Number.isInteger(n) || n < 0 || n > COST_SHEET_MAX) return { error: `A cost sheet can hold up to ${COST_SHEET_MAX} items. Remove some before saving.` };
+  for (let i = 0; i < n; i++) {
+    if (fd.get(`r.${i}.remove`) === "1" || !String(fd.get(`r.${i}.sku`) || "").trim()) continue;
+    const p = CostRow.safeParse({
+      sku: fd.get(`r.${i}.sku`), name: fd.get(`r.${i}.name`), category: fd.get(`r.${i}.category`), unit: fd.get(`r.${i}.unit`),
+      unitCost: fd.get(`r.${i}.unitCost`), laborMin: fd.get(`r.${i}.laborMin`),
+    });
+    if (!p.success) return { error: `Row ${i + 1}: ${p.error.issues[0]?.message}` };
+    rows.push(p.data);
   }
-  const res = await crmRequest("/admin/outage", { method: "POST", body: JSON.stringify({ on }) });
-  if (!res?.ok) return { error: "The CRM didn't answer. Try again." };
-  refresh();
-  return { ok: on ? "CRM outage on for up to 10 minutes." : "CRM back online." };
+  if (rows.length === 0) return { error: "Keep at least one line on the cost sheet." };
+  if (new Set(rows.map((r) => r.sku)).size !== rows.length) return { error: "Each SKU can appear once." };
+
+  await replaceCostSheet(t.id, rows, { laborRate: rates.data.laborRate, markupPct: rates.data.markupPct, supplier: rates.data.supplier });
+  redirect(`/dashboard/sites/${t.id}/costs?saved=1&rev=${Date.now()}`);
+}
+
+/**
+ * Replaces a tenant's price list and rates in ONE statement, so it commits
+ * atomically: an estimate being priced at the same moment sees the whole old
+ * sheet or the whole new one, never a partial or empty one (which would drop
+ * lines, or re-seed the starter list next to custom rates). Kept SKUs are
+ * upserted and removed ones deleted, so no key is deleted and re-inserted
+ * within the statement. `rates: null` restores the trade's starter rates.
+ */
+async function replaceCostSheet(
+  tenantId: string,
+  rows: { sku: string; name: string; category: string; unit: string; unitCost: number; laborMin: number }[],
+  rates: { laborRate: number; markupPct: number; supplier: string } | null,
+) {
+  const items = rows.map((r, i) => ({ id: newId("ci"), sku: r.sku, name: r.name, category: r.category, unit: r.unit, unit_cost: r.unitCost, labor_min: r.laborMin, sort: i }));
+  await query(
+    `with incoming as (
+       select * from jsonb_to_recordset($5::jsonb)
+         as x(id text, sku text, name text, category text, unit text, unit_cost numeric, labor_min numeric, sort integer)
+     ),
+     rates as (
+       update tenants set labor_rate = $2, markup_pct = $3, supplier_name = $4,
+              pricing_saved_at = case when $6 then now() else null end
+        where id = $1
+     ),
+     removed as (
+       delete from cost_items where tenant_id = $1 and sku not in (select sku from incoming)
+     )
+     insert into cost_items (id, tenant_id, sku, name, category, unit, unit_cost, labor_min, sort, updated_at)
+     select id, $1, sku, name, category, unit, unit_cost, labor_min, sort, now() from incoming
+     on conflict (tenant_id, sku) do update set
+       name = excluded.name, category = excluded.category, unit = excluded.unit,
+       unit_cost = excluded.unit_cost, labor_min = excluded.labor_min, sort = excluded.sort, updated_at = now()`,
+    [tenantId, rates?.laborRate ?? 0, rates?.markupPct ?? 0, rates?.supplier ?? null, JSON.stringify(items), rates !== null],
+  );
+}
+
+export async function resetCostSheet(tenantId: string) {
+  const session = await requireSession();
+  const t = await tenantForSession(tenantId, session);
+  if (!t) return;
+  // Same single statement as a save: the starter list and the starter rates go
+  // in together, so a concurrent estimate never sees an empty or half-reset sheet.
+  await replaceCostSheet(t.id, defaultSheet(treatmentFor(t)), null);
+  redirect(`/dashboard/sites/${t.id}/costs?saved=reset&rev=${Date.now()}`);
 }

@@ -34,15 +34,15 @@ async function DomainPageContent({ params }: { params: Promise<{ id: string }> }
     <div className="space-y-6">
       <section className="card p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold"><Globe className="size-4" aria-hidden /> Platform address</h2>
-        <p className="mt-1 text-sm text-muted">Every business gets one the moment it publishes. No DNS needed.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Every business gets one the moment it publishes. No DNS needed.</p>
         <p className="mt-3 break-all font-mono text-sm">{siteUrl(t.slug).replace(/^https:\/\//, "")}</p>
-        {!root && <p className="mt-2 text-xs text-muted">This deployment has no platform domain set, so sites are served by path.</p>}
+        {!root && <p className="mt-2 text-xs text-muted-foreground">This deployment has no platform domain set, so sites are served by path.</p>}
       </section>
 
       <section className="card space-y-5 p-5 sm:p-6">
         <div>
           <h2 className="font-semibold">Custom domain</h2>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1 text-sm text-muted-foreground">
             Point the business&apos;s own domain here. We show the exact record to add at their registrar and only call it live once Vercel reports it verified and not misconfigured.
           </p>
         </div>

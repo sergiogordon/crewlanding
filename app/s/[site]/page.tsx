@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { SiteView } from "@/components/site-view";
+import { Storefront } from "@/components/site/storefront";
 import { getPublishedSite } from "@/lib/site-data";
 
 type Props = { params: Promise<{ site: string }> };
@@ -25,5 +25,5 @@ async function TenantSite({ params }: Props) {
   const { site } = await params;
   const data = await getPublishedSite(decodeURIComponent(site));
   if (!data) notFound();
-  return <SiteView site={data} />;
+  return <Storefront site={data} />;
 }

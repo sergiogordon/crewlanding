@@ -4,19 +4,27 @@ import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one, newId } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
-import { SAMPLE_QUOTE } from "@/lib/sample-quote";
+import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
+import { newEstimateToken } from "@/lib/tokens";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40),
   service: z.string().trim().max(80).optional(),
+  message: z.string().trim().max(800).optional(),
+  name: z.string().trim().max(80).optional(),
+  phone: z.string().trim().max(24).optional(),
+  email: z.string().trim().max(120).optional(),
+  address: z.string().trim().max(160).optional(),
+  mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
   company: z.string().optional(), // honeypot
 });
 
 /**
  * Public quote endpoint for every tenant site.
  * Defense in layers: Firewall rate limit (per IP, on this path) -> BotID -> honeypot -> schema.
- * Then: save the lead first, then start the durable follow-up workflow.
+ * Then: save the lead first, attach its photos, and only then start the durable
+ * workflow. If the workflow can't start, the lead is still in the dashboard.
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -44,25 +52,49 @@ export async function POST(req: Request) {
   );
   if (!tenant) return NextResponse.json({ error: "This business isn't accepting requests yet." }, { status: 404 });
 
-  // Only keep a known published service label. Contact data comes from the fixture.
+  // Only keep a known published service label.
   const live = await one<{ content_json: { services?: { name: string }[] } }>(
     "select content_json from site_versions where tenant_id = $1 and status = 'published' order by published_at desc limit 1",
     [tenant.id],
   );
   const service = live?.content_json?.services?.find((item) => item.name === q.service)?.name ?? null;
+
+  // Public demo: the server substitutes a sample persona, so no real person's
+  // details are stored or pushed to the CRM. See lib/demo.ts.
+  const real = realContactAllowed();
+  const contact = {
+    name: (real && q.name) || SAMPLE_CONTACT.name,
+    phone: (real && q.phone && /^[0-9()+.\-\s]{7,20}$/.test(q.phone) ? q.phone : null) || SAMPLE_CONTACT.phone,
+    email: (real && q.email && z.string().email().safeParse(q.email).success ? q.email : null) || SAMPLE_CONTACT.email,
+    address: (real && q.address) || SAMPLE_CONTACT.address,
+  };
+
   const id = newId("q");
+  const token = newEstimateToken();
   await query(
-    `insert into quote_requests (id, tenant_id, name, phone, email, service, message) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [id, tenant.id, SAMPLE_QUOTE.name, SAMPLE_QUOTE.phone, null, service, SAMPLE_QUOTE.message],
+    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [id, tenant.id, contact.name, contact.phone, contact.email, service, q.message || null, token, contact.address],
   );
-  await logEvent(id, "received");
+  let photos = 0;
+  if (q.mediaIds?.length) {
+    const attached = await query(
+      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo' returning id",
+      [id, q.mediaIds, tenant.id],
+    );
+    photos = attached.length;
+    // Keep the order the customer chose; the first photo is the one that gets redrawn.
+    await Promise.all(q.mediaIds.map((mid, i) => query("update media set sort = $2 where id = $1 and quote_id = $3", [mid, i, id])));
+  }
+  await logEvent(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
 
   try {
     const run = await start(quoteFollowUp, [id]);
     await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
   } catch (err) {
     // The lead is already saved; the dashboard shows it and the owner can still act.
+    // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
+    await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
     await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
   }
-  return NextResponse.json({ ok: true, id });
+  return NextResponse.json({ ok: true, id, token });
 }

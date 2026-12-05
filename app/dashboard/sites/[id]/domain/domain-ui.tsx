@@ -40,7 +40,7 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
           <button className="btn-ghost px-2.5 py-1.5 text-xs" disabled={pending} onClick={() => start(() => router.refresh())}>
             {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RefreshCcw className="size-3.5" aria-hidden />} Check again
           </button>
-          <button className="rounded-md p-1.5 text-muted hover:bg-white hover:text-red-600" aria-label={`Remove ${hostname}`}
+          <button className="rounded-md p-1.5 text-muted-foreground hover:bg-white hover:text-red-600" aria-label={`Remove ${hostname}`}
             onClick={() => { if (confirm(`Remove ${hostname}?`)) start(() => removeDomain(tenantId, hostname)); }}>
             <X className="size-4" aria-hidden />
           </button>
@@ -51,7 +51,7 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
           <p className="mb-2 text-sm">Add this at the domain&apos;s DNS provider:</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[28rem] text-left text-sm">
-              <thead className="text-xs text-muted"><tr><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Name</th><th className="py-1 font-medium">Value</th></tr></thead>
+              <thead className="text-xs text-muted-foreground"><tr><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Name</th><th className="py-1 font-medium">Value</th></tr></thead>
               <tbody className="font-mono">
                 {check.records.map((r) => (
                   <tr key={r.type + r.name + r.value} className="border-t border-line">
@@ -59,7 +59,7 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
                     <td className="py-2 pr-4">{r.name}</td>
                     <td className="py-2">
                       <span className="inline-flex items-center gap-2">{r.value}
-                        <button type="button" className="text-muted hover:text-ink" aria-label="Copy value" onClick={() => navigator.clipboard?.writeText(r.value)}><Copy className="size-3.5" aria-hidden /></button>
+                        <button type="button" className="text-muted-foreground hover:text-ink" aria-label="Copy value" onClick={() => navigator.clipboard?.writeText(r.value)}><Copy className="size-3.5" aria-hidden /></button>
                       </span>
                     </td>
                   </tr>
@@ -67,7 +67,7 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
               </tbody>
             </table>
           </div>
-          {check.note && <p className="mt-2 text-xs text-muted">{check.note}</p>}
+          {check.note && <p className="mt-2 text-xs text-muted-foreground">{check.note}</p>}
         </div>
       )}
     </div>

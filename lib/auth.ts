@@ -81,6 +81,11 @@ export type TenantRow = {
   follow_up_minutes: number;
   created_at: string;
   launched_at: string | null;
+  labor_rate: number | string;
+  markup_pct: number | string;
+  supplier_name: string | null;
+  instant_estimates: boolean;
+  pricing_saved_at: string | null;
 };
 
 /** The only way dashboard code loads a tenant: by id AND the signed-in org. */

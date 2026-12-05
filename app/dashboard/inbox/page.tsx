@@ -28,22 +28,22 @@ async function InboxPageContent() {
       <AutoRefresh ms={5000} />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Owner inbox</h1>
-        <p className="text-sm text-muted">What business owners receive from the follow-up workflow. With an email provider key set, the same messages also go out by email.</p>
+        <p className="text-sm text-muted-foreground">What business owners receive from the follow-up workflow. With an email provider key set, the same messages also go out by email.</p>
       </div>
       {msgs.length === 0 ? (
-        <p className="card px-6 py-12 text-center text-sm text-muted">Nothing yet. Notifications appear here when a quote request comes in.</p>
+        <p className="card px-6 py-12 text-center text-sm text-muted-foreground">Nothing yet. Notifications appear here when a quote request comes in.</p>
       ) : (
         <ul className="card divide-y divide-line">
           {msgs.map((m) => (
             <li key={m.id} className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">{m.subject}</p>
-                <span className="text-xs text-muted">{ago(m.created_at)}</span>
+                <span className="text-xs text-muted-foreground">{ago(m.created_at)}</span>
               </div>
-              <p className="mt-0.5 text-xs text-muted">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 To {m.business_name} · {m.kind === "overdue_nudge" ? "Reminder" : "New lead"} · {m.delivered_via === "email" ? "email + inbox" : "in-app inbox"}
               </p>
-              <pre className="mt-3 whitespace-pre-wrap font-sans text-sm text-black/75">{m.body}</pre>
+              <pre className="mt-3 whitespace-pre-wrap font-sans text-sm text-foreground/80">{m.body}</pre>
             </li>
           ))}
         </ul>
