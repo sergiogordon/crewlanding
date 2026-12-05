@@ -61,8 +61,8 @@ function lanes(l: LeadCard, feed: LeadFeed, left: (at: string, s: number) => num
   const customer: Node[] = [
     { key: "in", icon: Camera, label: l.photos.length ? `${l.photos.length} photo${l.photos.length === 1 ? "" : "s"} in` : "Request in", state: "done", note: time(l.createdAt) },
     { key: "read", icon: ScanSearch, label: "Scoped", state: has("estimate_scoped") ? "done" : estimating ? "active" : "todo", note: l.source === "template" ? "standard scope" : last("estimate_scoped")?.detail?.split(" · ")[0] },
-    { key: "draw", icon: PencilRuler, label: "Rendering", state: rendered ? "done" : has("render_skipped") ? "skip" : has("estimate_scoped") && !sent ? "active" : sent ? "skip" : "todo", note: rendered ? `${ev("render_done").length} view${ev("render_done").length === 1 ? "" : "s"}` : last("render_skipped")?.detail ?? undefined },
     { key: "price", icon: Receipt, label: "Priced", state: has("estimate_priced") ? "done" : "todo", note: l.range ? `${money(l.range.low)} to ${money(l.range.high)}` : undefined },
+    { key: "draw", icon: PencilRuler, label: "Rendering", state: rendered ? "done" : has("render_skipped") ? "skip" : has("estimate_priced") && !sent ? "active" : sent ? "skip" : "todo", note: rendered ? `${ev("render_done").length} view${ev("render_done").length === 1 ? "" : "s"}` : last("render_skipped")?.detail ?? undefined },
     { key: "sent", icon: Send, label: "Estimate sent", state: sent ? "done" : "todo", note: sent && l.sentAt ? `in ${duration(new Date(l.sentAt).getTime() - new Date(l.createdAt).getTime())}` : undefined },
   ];
   if (l.estimateStatus === "none" && !l.token) customer.splice(1, 4);
