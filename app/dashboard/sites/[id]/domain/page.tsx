@@ -22,17 +22,17 @@ async function DomainPageContent({ params }: { params: Promise<{ id: string }> }
   const { id } = await params;
   const s = await requireSession();
   const t = (await tenantForSession(id, s))!;
-  let domains = await query<{ hostname: string; verified: boolean; verify_token: string | null }>("select hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
+  let domains = await query<{ id: string; hostname: string; verified: boolean; verify_token: string | null }>("select id, hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
   // Claims made before ownership tokens existed get one now.
   await Promise.all(domains.filter((d) => !d.verify_token).map((d) => {
     d.verify_token = newClaimToken();
     return query("update domains set verify_token = $3 where tenant_id = $1 and hostname = $2 and verify_token is null", [t.id, d.hostname, d.verify_token]);
   }));
-  domains = await query("select hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
-  await Promise.all(domains.map((d) => attachIfProven(t.id, d.hostname, d.verify_token)));
+  domains = await query("select id, hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
+  await Promise.all(domains.map((d) => attachIfProven(t.id, d)));
   const checks = await Promise.all(domains.map((d) => checkDomain(d.hostname, d.verify_token)));
   // Keep the stored flag (and routing) in line with what Vercel, DNS and the ownership TXT report right now.
-  const live = await Promise.all(domains.map((d, i) => reconcileClaim(t, d.hostname, d.verified, checks[i].verified && !checks[i].misconfigured)));
+  const live = await Promise.all(domains.map((d, i) => reconcileClaim(t, d, d.verified, checks[i].verified && !checks[i].misconfigured)));
   checks.forEach((c, i) => { if (!live[i]) c.verified = false; });
   const root = rootDomain();
 
