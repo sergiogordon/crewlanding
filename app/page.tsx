@@ -308,6 +308,9 @@ async function qrSvg(url: string) {
 
 /** For a live demo: scan with a phone, photograph any yard, and watch the estimate arrive. Desktop only. */
 async function PhoneQr({ url }: { url: string }) {
+  // A phone scanning the code has no origin to resolve a relative path against
+  // (path-mode setups without ROOT_DOMAIN), so only show it for a full URL.
+  if (!/^https?:\/\//.test(url)) return null;
   const svg = await qrSvg(url);
   return (
     <div className="mt-8 hidden max-w-md items-center gap-4 rounded-xl border border-white/10 bg-white/[0.04] p-3 lg:flex">
