@@ -42,12 +42,12 @@ export function normalizeHost(input: string) {
   return h;
 }
 
-export async function attachDomain(host: string): Promise<{ attached: boolean; note?: string }> {
+export async function attachDomain(host: string): Promise<{ attached: boolean; fresh?: boolean; note?: string }> {
   const c = client();
   if (!c) return { attached: false, note: "This deployment has no Vercel API token, so the domain was saved but not attached automatically." };
   try {
     await c.sdk.projects.addProjectDomain({ idOrName: c.projectId, teamId: c.teamId, requestBody: { name: host } });
-    return { attached: true };
+    return { attached: true, fresh: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/already|in use|exists/i.test(msg)) return { attached: true, note: "Already attached to this project." };
@@ -150,10 +150,11 @@ async function checkRouting(host: string): Promise<DomainCheck> {
   }
   return {
     attached: false,
-    verified: ok,
+    // Public DNS alone never verifies: going live also needs Vercel's own verification.
+    verified: false,
     misconfigured: !ok,
     records,
     mode: "public-dns",
-    note: "Checked over public DNS. Attaching to Vercel needs a Vercel API token on this deployment.",
+    note: "Checked over public DNS. Going live needs Vercel verification, which needs a Vercel API token on this deployment.",
   };
 }

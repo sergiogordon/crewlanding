@@ -6,7 +6,7 @@ import { requireSession, tenantForSession } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { rootDomain, siteUrl } from "@/lib/hosts";
 import { checkDomain } from "@/lib/domains";
-import { newClaimToken, reconcileClaim } from "@/lib/domain-claims";
+import { attachIfProven, newClaimToken, reconcileClaim } from "@/lib/domain-claims";
 import { DomainForm, DomainRow } from "./domain-ui";
 
 export default function DomainPage(props: { params: Promise<{ id: string }> }) {
@@ -29,6 +29,7 @@ async function DomainPageContent({ params }: { params: Promise<{ id: string }> }
     return query("update domains set verify_token = $3 where tenant_id = $1 and hostname = $2 and verify_token is null", [t.id, d.hostname, d.verify_token]);
   }));
   domains = await query("select hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
+  await Promise.all(domains.map((d) => attachIfProven(t.id, d.hostname, d.verify_token)));
   const checks = await Promise.all(domains.map((d) => checkDomain(d.hostname, d.verify_token)));
   // Keep the stored flag (and routing) in line with what Vercel, DNS and the ownership TXT report right now.
   const live = await Promise.all(domains.map((d, i) => reconcileClaim(t, d.hostname, d.verified, checks[i].verified && !checks[i].misconfigured)));

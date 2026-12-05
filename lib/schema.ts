@@ -107,7 +107,9 @@ create table if not exists bot_blocks (
 );
 
 alter table domains add column if not exists verify_token text;
+alter table domains add column if not exists attached_by_app boolean not null default false;
 alter table domains drop constraint if exists domains_hostname_key;
+update domains set verified = false where kind = 'custom' and verified and verify_token is null;
 create unique index if not exists domains_tenant_host_idx on domains(tenant_id, hostname);
 create unique index if not exists domains_verified_host_idx on domains(hostname) where verified;
 

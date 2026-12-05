@@ -14,9 +14,9 @@ const SAMPLE_VALUES = new Set([
 /** Placeholder shape used by .env.example, plus common "fill me in" values. */
 const PLACEHOLDER = /^(replace[-_ ]?me|change[-_ ]?me|changeme|your[-_ ]|example|placeholder|todo|xxx+|<.*>)/i;
 
-/** Local dev only: not production, and not any Vercel deployment (preview included). */
+/** Local dev only: NODE_ENV is explicitly "development" and this is not any Vercel deployment (preview included). */
 export function isLocalDev(env: NodeJS.ProcessEnv = process.env) {
-  return env.NODE_ENV !== "production" && !env.VERCEL_ENV && !env.VERCEL;
+  return env.NODE_ENV === "development" && !env.VERCEL_ENV && !env.VERCEL;
 }
 
 export function isPlaceholderSecret(value: string) {
