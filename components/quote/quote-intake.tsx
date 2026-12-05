@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -49,6 +50,9 @@ export function QuoteIntake(p: IntakeProps) {
   const options = [...new Set(p.services.filter((s) => s.trim()))];
   const [step, setStep] = useState(0);
   const [service, setService] = useState<string | null>(null);
+  const [designIdeaId, setDesignIdeaId] = useState<string | null>(null);
+  const designIdea = landscapeIdea(designIdeaId);
+  const noteLimit = 800 - (designIdea ? designRequestNote(designIdea.id, "").length + 2 : 0);
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
@@ -75,16 +79,24 @@ export function QuoteIntake(p: IntakeProps) {
   // "Request service" links elsewhere on the page preselect that service.
   useEffect(() => {
     function onClick(event: MouseEvent) {
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service]") : null;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service], a[data-quote-idea]") : null;
       const wanted = link?.dataset.quoteService;
-      if (!link || wanted === undefined || !p.services.includes(wanted)) return;
-      setService(wanted);
+      if (!link) return;
+      const idea = p.treatment === "landscaping" ? landscapeIdea(link.dataset.quoteIdea) : undefined;
+      if (idea) {
+        setDesignIdeaId(idea.id);
+        setService((current) => current ?? "");
+      } else if (wanted !== undefined && p.services.includes(wanted)) {
+        setService(wanted);
+        setDesignIdeaId(null);
+      } else return;
+      focusNext.current = true;
       setStep(1);
       setError("");
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [p.services]);
+  }, [p.services, p.treatment]);
 
   function go(next: number) {
     focusNext.current = true;
@@ -171,6 +183,10 @@ export function QuoteIntake(p: IntakeProps) {
     event.preventDefault();
     if (step < 2) return go(step + 1);
     if (sending) return;
+    if (details.message.length > noteLimit) {
+      setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
+      return;
+    }
     const fd = new FormData(event.currentTarget);
     setSending(true);
     setError("");
@@ -181,7 +197,7 @@ export function QuoteIntake(p: IntakeProps) {
         body: JSON.stringify({
           tenantId: p.tenantId,
           service: service ?? "",
-          message: details.message,
+          message: designRequestNote(designIdeaId, details.message),
           name: details.name,
           phone: details.phone,
           email: details.email,
@@ -228,6 +244,12 @@ export function QuoteIntake(p: IntakeProps) {
 
       <form onSubmit={submit} aria-busy={sending}>
         <CardContent className="px-5 py-5 sm:px-6 sm:py-6">
+          {designIdea && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft/55 px-3 py-2 text-sm">
+              <p><span className="text-muted-foreground">Design brief:</span> <strong>{designIdea.title}</strong></p>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setDesignIdeaId(null); setError(""); }}>Remove design direction</Button>
+            </div>
+          )}
           {step === 0 && (
             <div className="animate-rise">
               <h3 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">{profile.title}</h3>
@@ -311,7 +333,7 @@ export function QuoteIntake(p: IntakeProps) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
-                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={800} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
+                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={noteLimit} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
               </div>
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -356,7 +378,7 @@ export function QuoteIntake(p: IntakeProps) {
             {step > 0 && <Button type="button" variant="outline" size="lg" onClick={() => go(step - 1)} disabled={sending}><ArrowLeft aria-hidden /> Back</Button>}
             <Button type="submit" variant="brand" size="lg" className="flex-1" disabled={!canContinue || sending}>
               {sending ? <><Loader2 className="animate-spin" aria-hidden /> Sending…</>
-                : step === 2 ? <>Get my estimate <ArrowRight aria-hidden /></>
+                : step === 2 ? <>{designIdea ? "Send design brief" : "Get my estimate"} <ArrowRight aria-hidden /></>
                 : step === 1 ? <>{uploading ? "Uploading…" : ready.length ? "Continue" : "Continue without photos"} <ArrowRight aria-hidden /></>
                 : <>Continue <ArrowRight aria-hidden /></>}
             </Button>

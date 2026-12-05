@@ -12,6 +12,7 @@ import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
+import { LandscapeStudio } from "./landscape-studio";
 
 /**
  * Every tenant's public site. One component tree for all businesses; the trade
@@ -41,7 +42,7 @@ function QuoteCta({ children, size = "lg", className }: { children: React.ReactN
   return <Button asChild variant="brand" size={size} className={className}><a href="#quote">{children} <ArrowUpRight aria-hidden /></a></Button>;
 }
 
-function Header({ site, treatment }: P) {
+function Header({ site, treatment, preview }: P) {
   const t = site.tenant;
   const demo = /\(demo\)/i.test(t.business_name) || t.id.startsWith("t_demo_");
   return (
@@ -63,7 +64,7 @@ function Header({ site, treatment }: P) {
           <nav aria-label="Main" className="ml-auto hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
             <a className="transition-colors hover:text-foreground" href="#how">How it works</a>
             <a className="transition-colors hover:text-foreground" href="#services">Services</a>
-            <a className="transition-colors hover:text-foreground" href="#about">About</a>
+            {hasDesignStudio(site, preview) ? <a className="transition-colors hover:text-foreground" href="#design-studio">Design ideas</a> : <a className="transition-colors hover:text-foreground" href="#about">About</a>}
             <a className="transition-colors hover:text-foreground" href="#faq">FAQ</a>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
@@ -353,6 +354,8 @@ function Footer({ site, preview, treatment }: P) {
   );
 }
 
+const hasDesignStudio = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
+
 export function Storefront({ site, preview = false }: { site: PublishedSite; preview?: boolean }) {
   const treatment = treatmentFor(site.tenant);
   const props: P = { site, preview, treatment, profile: tradeProfile(treatment) };
@@ -364,6 +367,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
         <HowItWorks {...props} />
         <Services {...props} />
         <About {...props} />
+        {hasDesignStudio(site, preview) && <LandscapeStudio />}
         <Quote {...props} />
         <Faq {...props} />
       </main>
