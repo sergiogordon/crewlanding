@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Sparkles, Trash2, Video,
+  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Images, Trash2, Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -203,13 +203,13 @@ export function QuoteIntake(p: IntakeProps) {
   const canContinue = step === 0 ? service !== null : step === 1 ? !uploading : true;
 
   return (
-    <Card className="gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
+    <Card className="quote-sheet gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
       <CardHeader className="gap-4 border-b bg-secondary/60 px-5 py-4 sm:px-6">
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             <profile.Icon className="size-4 text-brand" aria-hidden /> {profile.kicker}
           </span>
-          <Badge variant="brand" className="gap-1.5"><Clock3 aria-hidden /> Estimate in about 5 min</Badge>
+          <Badge variant="brand" className="gap-1.5"><Clock3 aria-hidden /> First estimate</Badge>
         </div>
         <ol className="grid grid-cols-3 gap-2" aria-label="Request progress">
           {STEPS.map((label, i) => (
@@ -276,7 +276,7 @@ export function QuoteIntake(p: IntakeProps) {
                         {s.status === "uploading" && <span className="absolute inset-0 grid place-items-center"><Loader2 className="size-5 animate-spin" aria-label="Uploading" /></span>}
                         {s.status === "error" && <span className="absolute inset-0 grid place-items-center bg-red-600/20"><CircleAlert className="size-5 text-red-700" aria-label="Failed" /></span>}
                         {s.status === "ready" && <span className="absolute bottom-1 left-1 grid size-4 place-items-center rounded-full bg-brand text-brand-foreground"><Check className="size-2.5" strokeWidth={3} aria-hidden /></span>}
-                        <button type="button" onClick={() => remove(s.key)} aria-label={`Remove ${s.label}`} className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/65 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100">
+                        <button type="button" onClick={() => remove(s.key)} aria-label={`Remove ${s.label}`} className="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/65 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100">
                           <Trash2 className="size-3" aria-hidden />
                         </button>
                       </li>
@@ -291,7 +291,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </Button>
                     {p.samples.length > 0 && (
                       <Button type="button" variant="secondary" size="sm" onClick={addSamples} disabled={uploading || shots.length >= MAX_PHOTOS}>
-                        <Sparkles aria-hidden /> Use sample photos
+                        <Images aria-hidden /> Use sample photos
                       </Button>
                     )}
                   </div>
@@ -327,7 +327,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </div>
                   ))}
                 </div>
-                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">This public demo never stores a real person&apos;s details or sends email. Your estimate opens on the next screen.</p>}
+                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">Sample contact details are used and email is off. Your estimate opens here. Please don’t include personal details in photos or notes.</p>}
               </div>
               <div className="flex items-center gap-3 rounded-lg bg-brand-soft/60 px-3 py-2.5 text-sm">
                 <span className="flex -space-x-2">
