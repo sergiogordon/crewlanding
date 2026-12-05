@@ -60,15 +60,19 @@ export async function attachDomain(host: string): Promise<{ attached: boolean; f
   }
 }
 
-/** True when the host is gone from the project (removed or never there); false when it may still be attached. */
+/**
+ * True only when the host is confirmed gone from the configured project. Without
+ * credentials, or when the error can't be confirmed by a follow-up membership
+ * check, this is false so callers keep the cleanup queued.
+ */
 export async function detachDomain(host: string): Promise<boolean> {
   const c = client();
-  if (!c) return true;
+  if (!c) return false;
   try {
     await c.sdk.projects.removeProjectDomain({ idOrName: c.projectId, teamId: c.teamId, domain: host });
     return true;
-  } catch (err) {
-    return /not.?found|404/i.test(err instanceof Error ? err.message : String(err));
+  } catch {
+    return (await projectHasDomain(host)) === false;
   }
 }
 
