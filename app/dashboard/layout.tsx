@@ -4,7 +4,7 @@ import { LayoutGrid, LogOut, Plus, Inbox } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { signOut } from "@/lib/actions";
 
-export const metadata = { title: "Dashboard · LocalSiteKit" };
+export const metadata = { title: "Dashboard · CrewLanding" };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -31,9 +31,9 @@ function TopBar({ orgName, kind }: { orgName?: string; kind?: string }) {
   return (
     <header className="work-top sticky top-0 z-20 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:px-6">
-        <Link href="/dashboard" aria-label="LocalSiteKit workspace" className="mr-2 flex items-center gap-2 font-semibold tracking-tight">
-          <span className="maker-mark" aria-hidden>L</span>
-          <span className="hidden sm:inline">LocalSiteKit</span>
+        <Link href="/dashboard" aria-label="CrewLanding workspace" className="mr-2 flex items-center gap-2 font-semibold tracking-tight">
+          <span className="maker-mark" aria-hidden>C</span>
+          <span className="hidden sm:inline">CrewLanding</span>
         </Link>
         <nav aria-label="Workspace" className="flex items-center gap-1 text-sm">
           <Link href="/dashboard" aria-label="Sites" className="flex min-h-11 min-w-11 items-center justify-center sm:justify-start gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground hover:bg-panel hover:text-ink"><LayoutGrid className="size-4" aria-hidden /> <span className="hidden sm:inline">Sites</span></Link>

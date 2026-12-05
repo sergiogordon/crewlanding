@@ -11,7 +11,7 @@ import type { Featured } from "@/lib/featured";
 import { getPublishedSite } from "@/lib/site-data";
 import { appUrl, siteUrl } from "@/lib/hosts";
 
-export const metadata = { title: "LocalSiteKit | From a yard photo to a first estimate", description: "A working proposal for a landscaping business in Godley, Texas: photo estimates, supplier pricing and a callback plan." };
+export const metadata = { title: "CrewLanding | From a yard photo to a first estimate", description: "A working proposal for a landscaping business in Godley, Texas: photo estimates, supplier pricing and a callback plan." };
 const pilot = [
   ["Shadow", "Keep the current form. Send sample estimates to the owner and compare them to completed site visits."],
   ["Pilot", "Start with one service. The crew confirms the scope and price before accepting any work."],
@@ -29,7 +29,7 @@ export default function Presentation() {
     <div className="proposal">
       <a className="skip-link" href="#proposal">Skip to proposal</a>
       <header className="paper-mast"><div className="folio-shell flex min-h-16 items-center justify-between gap-4">
-        <a className="wordmark" href="#proposal"><span aria-hidden className="maker-mark">L</span> LocalSiteKit</a>
+        <a className="wordmark" href="#proposal"><span aria-hidden className="maker-mark">C</span> CrewLanding</a>
         <nav aria-label="Proposal" className="flex items-center gap-4 text-sm sm:gap-7">
           <a href="#pilot" className="hidden sm:inline">The pilot</a><a href="#examples" className="hidden sm:inline">Demo sites</a>
           <a href={sandbox} className="text-link">Workspace <ArrowUpRight size={15} aria-hidden /></a>

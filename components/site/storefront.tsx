@@ -49,7 +49,7 @@ function Header({ site, treatment }: P) {
       <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
       {demo && (
         <div className="bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground/85">
-          <strong className="font-semibold text-primary-foreground">LocalSiteKit demo</strong> · A fictional business. Use sample details for requests.
+          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Use sample details for requests.
         </div>
       )}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
