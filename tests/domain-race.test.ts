@@ -259,3 +259,43 @@ test("a failed second detach after a removed restore is queued, not dropped", as
   await claims.retryCleanups();
   assert.equal(attached.has("orph3.com"), false);
 });
+
+test("a queued retry whose detach outlives the lease heals a claim that verified meanwhile", async () => {
+  await q.query("insert into domain_cleanups (hostname) values ('rt.com')");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('n','t1','rt.com','custom','new')");
+  attached.add("rt.com");
+  const d = gate();
+  gates.detach = d.p;
+  const retry = claims.retryCleanups();
+  while (!log.includes("detach")) await tick();
+  await expireLease("rt.com");
+  delete gates.detach;
+  // The claim verifies against the still-attached host while the retry's detach is paused.
+  assert.equal(await claims.reconcileClaim(T1, { id: "n", hostname: "rt.com", verify_token: "new" }, false, true), true);
+  d.open();
+  await retry;
+  assert.deepEqual(await verifiedHosts(), ["rt.com"]);
+  await invariant();
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'rt.com'")).length, 0);
+});
+
+test("a verified claim inherits ownership of a queued attachment, so its removal detaches it", async () => {
+  await q.query("insert into domain_cleanups (hostname) values ('inh.com')");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ('n','t1','inh.com','custom',true,'new')");
+  attached.add("inh.com");
+  await claims.retryCleanups();
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'inh.com'")).length, 0);
+  assert.equal(await claims.removeClaim(T1, "inh.com", false), true);
+  assert.equal(attached.has("inh.com"), false, "orphan must not be left attached");
+});
+
+test("cleanup stays queued while membership can't be confirmed", async () => {
+  await q.query("insert into domain_cleanups (hostname) values ('unk.com')");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ('n','t1','unk.com','custom',true,'new')");
+  attached.add("unk.com");
+  const orig = attached.has.bind(attached);
+  attached.has = () => { throw new Error("x"); };
+  await claims.retryCleanups().catch(() => undefined);
+  attached.has = orig;
+  assert.equal((await q.query("select 1 from domain_cleanups where hostname = 'unk.com'")).length, 1);
+});

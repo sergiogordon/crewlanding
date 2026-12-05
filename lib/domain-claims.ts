@@ -69,6 +69,11 @@ async function detachOrQueue(hostname: string) {
 
 async function detachAndHeal(hostname: string) {
   if (!(await detachOrQueue(hostname))) return; // still attached and queued; a verified claim keeps working
+  await healAfterDetach(hostname);
+}
+
+/** After a detach completed: restores the attachment for any claim that verified meanwhile. */
+async function healAfterDetach(hostname: string) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const live = await query<{ id: string; tenant_id: string; verify_token: string | null; slug: string }>(
       "select d.id, d.tenant_id, d.verify_token, t.slug from domains d join tenants t on t.id = d.tenant_id where d.hostname = $1 and d.verified", [hostname]);
@@ -118,14 +123,33 @@ async function ensureAttached(tenantId: string, claim: Claim): Promise<boolean> 
   return true;
 }
 
-/** Under the host lease: retries a queued detach unless a verified claim now relies on the host. */
+/**
+ * Under the host lease: retries a queued detach. The queue entry is the only record
+ * that this app created the attachment, so it is never just dropped:
+ * - a verified claim relies on an attached host: that claim inherits ownership
+ *   (attached_by_app) and the entry is cleared, so its later removal detaches;
+ * - a verified claim but the host is absent: the entry is cleared and the host re-attached;
+ * - otherwise detach, clear the entry only once removal is confirmed, then heal any
+ *   claim that verified while the detach was in flight (it may have outlived the lease).
+ */
 async function runCleanup(hostname: string) {
   if (!(await query("select 1 from domain_cleanups where hostname = $1", [hostname])).length) return;
-  if ((await query("select 1 from domains where hostname = $1 and verified", [hostname])).length) {
-    await query("delete from domain_cleanups where hostname = $1", [hostname]);
+  const verified = await query("select 1 from domains where hostname = $1 and verified", [hostname]);
+  if (verified.length) {
+    const has = await ops.projectHasDomain(hostname);
+    if (has === null) return; // can't tell: keep the entry
+    if (has) {
+      await query("update domains set attached_by_app = true where hostname = $1 and verified", [hostname]);
+      await query("delete from domain_cleanups where hostname = $1", [hostname]);
+    } else {
+      await query("delete from domain_cleanups where hostname = $1", [hostname]);
+      await healAfterDetach(hostname);
+    }
     return;
   }
-  if (await ops.detachDomain(hostname).catch(() => false)) await query("delete from domain_cleanups where hostname = $1", [hostname]);
+  if (!(await ops.detachDomain(hostname).catch(() => false))) return;
+  await query("delete from domain_cleanups where hostname = $1", [hostname]);
+  await healAfterDetach(hostname);
 }
 
 /** Retries detaches that failed earlier (oldest first). Safe to call on any request. */
