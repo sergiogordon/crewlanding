@@ -16,7 +16,8 @@ import { replaceDraft, publishContent } from "./versions";
 import { logEvent } from "./leads";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
-import { detachDomain, normalizeHost, projectHasDomain } from "./domains";
+import { detachRemovedClaim } from "./domain-claims";
+import { normalizeHost, projectHasDomain } from "./domains";
 import { newClaimToken } from "./domain-claims";
 import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
@@ -324,8 +325,7 @@ export async function removeDomain(tenantId: string, hostname: string) {
   if (rows.length) {
     if (rows[0].verified) await syncRouting(t.id, t.slug, [], [hostname]);
     // Detach only an attachment this app created for this claim, and only if no other verified claim relies on it.
-    const inUse = await one("select 1 from domains where hostname = $1 and verified", [hostname]);
-    if (rows[0].attached_by_app && !inUse && !isPlatformHost(hostname)) await detachDomain(hostname);
+    await detachRemovedClaim(hostname, rows[0].attached_by_app, isPlatformHost(hostname));
   }
   refresh();
 }

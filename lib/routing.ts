@@ -40,6 +40,12 @@ async function fromDatabase(info: HostInfo): Promise<string | null> {
 export async function resolveTenant(info: HostInfo): Promise<Hit | null> {
   if (info.kind !== "tenant" && info.kind !== "custom") return null;
   const key = info.kind === "tenant" ? gcKey("subdomain", info.slug) : gcKey("domain", info.host);
+  // Custom hosts are never memoized: every request re-checks the exact hostname against a current verified claim,
+  // so removal or revocation takes effect immediately and no two hostnames can share a cache entry.
+  if (info.kind === "custom") {
+    const db = await fromDatabase(info).catch(() => null);
+    return db ? { id: db, source: "database" } : null;
+  }
   const cached = memo.get(key);
   if (cached && Date.now() - cached.at < 15_000) return cached.hit;
 

@@ -42,8 +42,8 @@ test("concurrent publishes never leave the site without a live version, newest w
 
 test("unverified claims do not block others, and only one claim can verify", async () => {
   await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ('d1','t1','joe.com','custom',false,'a'),('d2','t2','joe.com','custom',false,'b')");
-  assert.equal(await claims.reconcileClaim({ id: "t1", slug: "t1" }, "joe.com", false, true), true);
-  assert.equal(await claims.reconcileClaim({ id: "t2", slug: "t2" }, "joe.com", false, true), false);
+  assert.equal(await claims.reconcileClaim({ id: "t1", slug: "t1" }, { id: "d1", hostname: "joe.com", verify_token: "a" }, false, true), true);
+  assert.equal(await claims.reconcileClaim({ id: "t2", slug: "t2" }, { id: "d2", hostname: "joe.com", verify_token: "b" }, false, true), false);
   const rows = await q.query("select tenant_id from domains where hostname='joe.com' and verified");
   assert.equal(rows.length, 1);
 });
@@ -64,4 +64,22 @@ test("a verified claim without a challenge token does not route", async () => {
 test("publishing for a missing tenant inserts nothing", async () => {
   assert.equal(await versions.publishContent("ghost", "{}"), false);
   assert.equal((await q.query("select 1 from site_versions where tenant_id='ghost'")).length, 0);
+});
+
+test("a verification result for a removed and recreated claim is not applied to the replacement", async () => {
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('d5','t2','race.com','custom','old')");
+  // The claim is removed and recreated (new id, new token) while the old check is in flight.
+  await q.query("delete from domains where id='d5'");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verify_token) values ('d6','t2','race.com','custom','new')");
+  assert.equal(await claims.reconcileClaim({ id: "t2", slug: "t2" }, { id: "d5", hostname: "race.com", verify_token: "old" }, false, true), false);
+  assert.equal((await q.query("select 1 from domains where hostname='race.com' and verified")).length, 0);
+});
+
+test("custom-host routing is never cached: removal takes effect at once and hosts don't collide", async () => {
+  const { resolveTenant } = await import("../lib/routing");
+  await q.query("insert into domains (id, tenant_id, hostname, kind, verified, verify_token) values ('d7','t1','a-b.com','custom',true,'x')");
+  assert.equal((await resolveTenant({ kind: "custom", host: "a-b.com" }))?.id, "t1");
+  assert.equal(await resolveTenant({ kind: "custom", host: "a.b.com" }), null);
+  await q.query("delete from domains where id='d7'");
+  assert.equal(await resolveTenant({ kind: "custom", host: "a-b.com" }), null);
 });
