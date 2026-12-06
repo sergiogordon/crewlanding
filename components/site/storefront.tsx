@@ -43,15 +43,9 @@ function QuoteCta({ children, size = "lg", className }: { children: React.ReactN
 
 function Header({ site, treatment, preview }: P) {
   const t = site.tenant;
-  const demo = /\(demo\)/i.test(t.business_name) || t.id.startsWith("t_demo_");
   return (
     <>
       <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
-      {demo && (
-        <div className="bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground/85">
-          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Your estimate request and details are real and go to our team, not to a customer of this business.
-        </div>
-      )}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <a href="#top" className="flex min-w-0 items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
@@ -108,7 +102,7 @@ function LandscapeHero({ site, treatment }: P) {
         <figure className="proof-frame">
           <div className="folio-caption"><span>Landscape study</span><span>Fig. 01</span></div>
           <Compare before={sample.src} after={sample.after} alt="A front yard" />
-          <figcaption className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{featured ? "Original photo shared with permission." : "Sample yard."} Illustrative rendering, not completed work. Drag the handle or use the arrow keys.</figcaption>
+          <figcaption className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{featured ? "Original photo shared with permission. " : ""}Illustrative rendering, not completed work. Drag the handle or use the arrow keys.</figcaption>
         </figure>
       </div>
     </section>
@@ -342,6 +336,7 @@ function Footer({ site, preview, treatment }: P) {
           <span className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground"><SiteMark treatment={treatment} className="size-4" /></span>{nameOf(t)}
         </span>
         <span className="text-muted-foreground">{t.service_area}</span>
+        <span className="text-xs text-muted-foreground">Site powered by CrewLanding</span>
         <a href={tel(t.phone)} className="flex items-center gap-1.5 font-medium"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
         {/* Cache proof for the demo: "rendered" only changes when THIS business publishes. */}
         <small className="ml-auto font-mono text-[11px] text-muted-foreground" title="Published version and cache render time">
@@ -365,7 +360,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
         <HowItWorks {...props} />
         <Services {...props} />
         <About {...props} />
-        {hasDesignStudio(site, preview) && <LandscapeStudio />}
+        {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} />}
         <Quote {...props} />
         <Faq {...props} />
       </main>

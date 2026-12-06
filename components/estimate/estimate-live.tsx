@@ -71,7 +71,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
   const done = view.stage === "sent";
   const steps = [
     { stage: "reading", icon: ScanSearch, label: view.photos.length ? "Photos read and job scoped" : "Job scoped from your note", doing: view.photos.length ? "Looking closely at your photos" : "Reading your note" },
-    { stage: "pricing", icon: Receipt, label: "Every line priced", doing: "Pricing each line from today's cost sheet" },
+    { stage: "pricing", icon: Receipt, label: "Every line priced", doing: "Pricing each line from today's price list" },
     ...(visual ? [{ stage: "drawing", icon: PencilRuler, label: "Concept drawn on your photo", doing: `Drawing the concept on your own ${view.business.treatment === "landscaping" ? "yard" : "photo"}` }] : []),
     { stage: "sent", icon: Send, label: "Estimate ready", doing: "Sending it to you" },
   ] as const;
@@ -171,7 +171,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
               {preview?.range ? (
                 <div className="animate-rise">
                   <p className="mt-1.5 font-display text-3xl font-semibold tracking-tight tabular-nums">{money(preview.range.low)} to {money(preview.range.high)}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{preview.range.lines} items priced from today&apos;s cost sheet.{visual && !done ? " The itemized list opens with your concept." : ""}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{preview.range.lines} items priced from today&apos;s price list.{visual && !done ? " The itemized list opens with your concept." : ""}</p>
                 </div>
               ) : (
                 <div className="mt-2.5 space-y-2" aria-hidden>

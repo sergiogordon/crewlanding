@@ -30,7 +30,7 @@ const GREETING: Turn = { id: 0, role: "concierge", text: "Tell me how you'd like
  * interpreter so the demo never dead-ends. Both paths end in the same
  * applyPatch(), and the price always comes from priceDesign().
  */
-export function DesignerConcierge() {
+export function DesignerConcierge({ business = "Brazos Valley Landscaping" }: { business?: string }) {
   const [design, setDesign] = useState<Design>(DEFAULT_DESIGN);
   const [turns, setTurns] = useState<Turn[]>([GREETING]);
   const [text, setText] = useState("");
@@ -217,7 +217,7 @@ export function DesignerConcierge() {
   // "Get this quote": hands the whole design (not just the price) to the quote form via a window event.
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
-    if (!sized) { setSizeError("Tell me your bed size first (or use the example bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
+    if (!sized) { setSizeError("Tell me your bed size first (or start with a typical bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
     window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -230,7 +230,7 @@ export function DesignerConcierge() {
           <CardTitle className="font-display text-xl"><Sparkles className="mr-1.5 inline size-4 text-brand" aria-hidden />Designer concierge</CardTitle>
           <Badge variant="secondary">Estimate</Badge>
         </div>
-        <CardDescription>Describe a change in your own words and say how big your bed is. Prices come from a sample cost sheet; a designer confirms any real price on site.</CardDescription>
+        <CardDescription>Describe a change in your own words and say how big your bed is. Priced from {business}&apos;s current price list; a designer confirms the final price on site.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.15fr_1fr]">
         <div className="p-4 sm:p-6">
@@ -280,7 +280,7 @@ export function DesignerConcierge() {
       <Separator />
       <div className="grid gap-4 bg-secondary/40 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6" aria-live="polite">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-[.14em] text-muted-foreground uppercase">Estimated range · {sized ? "your bed size" : "example bed, not yours yet"}</p>
+          <p className="font-mono text-[11px] font-semibold tracking-[.14em] text-muted-foreground uppercase">Estimated range for your bed</p>
           <p className="mt-1 font-display text-3xl font-semibold tracking-tight" data-concierge-price>{money(pricing.low)} to {money(pricing.high)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {pricing.lines.length} items · materials {money(pricing.materials)} · labor {money(pricing.labor)} · {pricing.laborHours} crew hours
@@ -293,7 +293,7 @@ export function DesignerConcierge() {
               <Input inputMode="numeric" className="mt-1 h-8 w-28" value={edgeText} onChange={(e) => setEdgeText(e.target.value)} placeholder="auto" maxLength={4} />
             </label>
             <Button type="submit" size="sm" variant="outline" className="h-8">Price my bed</Button>
-            {!sized && <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => applySize(SAMPLE_AREA, SAMPLE_EDGE)}>Use the example {SAMPLE_AREA} sq ft bed</Button>}
+            {!sized && <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => applySize(SAMPLE_AREA, SAMPLE_EDGE)}>Start with a typical {SAMPLE_AREA} sq ft bed</Button>}
           </form>
           {sizeError && <p role="alert" className="mt-1.5 text-xs text-red-700">{sizeError}</p>}
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">

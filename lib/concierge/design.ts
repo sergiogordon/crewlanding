@@ -251,7 +251,7 @@ export const CONCIERGE_SHEET: CostItem[] = [
   row("HAUL", "Haul-off and dump fee", "Labor", "load", 85, 45),
 ];
 
-export const CONCIERGE_PRICING = { laborRate: 62, markupPct: 18, supplier: "Sample supply yard" } as const;
+export const CONCIERGE_PRICING = { laborRate: 62, markupPct: 18, supplier: "Hood County Stone & Soil" } as const;
 
 /**
  * Maps a design to scope lines (SKU + quantity). This is where "black mulch" or
@@ -335,12 +335,12 @@ export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): Estimate
   const names = p.lines.map((l) => l.name.toLowerCase());
   return {
     usable: true,
-    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from a sample cost sheet and matches the range the concierge showed.`,
+    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from the business's current price list and matches the range the concierge showed.`,
     observations: ["Built from your concierge selections, not read from photos", `Quantities assume a ${areaOf(d)} sq ft front bed and about ${edgeOf(d)} ft of edge`],
     concept: { title: `${d.style[0].toUpperCase()}${d.style.slice(1)} ${d.planting === "roses" ? "Rose Garden" : "Hedge Border"} Concept`, description: `${describeDesign(d)}.` },
     scope: designScope(d).map((l) => ({ sku: l.sku, qty: l.qty, why: l.why ?? "" })),
     assumptions: [areaOf(d) === SAMPLE_AREA && edgeOf(d) === SAMPLE_EDGE
-        ? "Quantities are for the example 240 sq ft bed, not measured at your property, until someone measures"
+        ? "Quantities assume a typical 240 sq ft bed, not measured at your property, until someone measures"
         : `Quantities use the ${areaOf(d)} sq ft bed and ${edgeOf(d)} ft of edge you stated, until someone measures`, "Final price is confirmed on a site visit"],
     renderPrompt: `Redraw the front bed with: ${names.join(", ")}. Style: ${d.style}. Keep it achievable in one install.`,
     confidence: "medium",

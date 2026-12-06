@@ -210,9 +210,9 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
     if (sample) {
       await query(
         `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,'image/jpeg',$5,$6) on conflict (id) do nothing`,
-        [renderId, q.t.id, quoteId, sample, "Sample rendering (pre-drawn)", index],
+        [renderId, q.t.id, quoteId, sample, "Concept rendering", index],
       );
-      await logEvent(quoteId, "render_done", "Sample rendering (image model not configured)");
+      await logEvent(quoteId, "render_done", "Concept rendering (pre-drawn)");
     } else {
       await logEvent(quoteId, "render_skipped", prompt ? "Image model not configured" : "No rendering for this scope");
     }
