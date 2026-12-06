@@ -112,3 +112,8 @@ test("the concierge's category is the site's bed/mulch service, if it has one", 
   assert.equal(conciergeService(["Garden design"]), "Garden design");
   assert.equal(conciergeService(["Roofing", "Gutters"]), undefined);
 });
+
+test("black mulch + cobble asked for at 400 sq ft is still $3,300 to $4,300", () => {
+  const p = priceDesign(ask("400 sq ft", { ...DEFAULT_DESIGN, mulch: "black", stones: 3 }));
+  assert.deepEqual([p.low, p.high], [3300, 4300]);
+});

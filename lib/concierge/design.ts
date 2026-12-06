@@ -317,7 +317,9 @@ export const CONCIERGE_BRIEF_EVENT = "concierge:brief";
 export const conciergeService = (services: readonly string[]) => services.find((s) => /mulch|flower|plant|\bbeds?\b|garden/i.test(s));
 
 /** `design` rides along so the quote is built from the same selections, not re-guessed from the note. */
-export type ConciergeBriefDetail = { brief: string; design: Design };
+export type BriefPhoto = { id: string; url: string; label: string };
+/** `photos` are the yard photos the visitor already uploaded in the concierge; the quote form reuses them. */
+export type ConciergeBriefDetail = { brief: string; design: Design; photos?: BriefPhoto[] };
 
 /** Validates a design from an untrusted request: anything missing or invalid falls back to the default. */
 export function parseDesign(input: unknown): Design | null {
@@ -332,7 +334,6 @@ export function parseDesign(input: unknown): Design | null {
  * No model is involved, so nothing can drift.
  */
 export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): EstimateDraft {
-  const names = p.lines.map((l) => l.name.toLowerCase());
   return {
     usable: true,
     summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from the business's current price list and matches the range the concierge showed.`,
@@ -342,9 +343,72 @@ export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): Estimate
     assumptions: [areaOf(d) === SAMPLE_AREA && edgeOf(d) === SAMPLE_EDGE
         ? "Quantities assume a typical 240 sq ft bed, not measured at your property, until someone measures"
         : `Quantities use the ${areaOf(d)} sq ft bed and ${edgeOf(d)} ft of edge you stated, until someone measures`, "Final price is confirmed on a site visit"],
-    renderPrompt: `Redraw the front bed with: ${names.join(", ")}. Style: ${d.style}. Keep it achievable in one install.`,
+    renderPrompt: buildRenderPrompt(d),
     confidence: "medium",
   };
+}
+
+// ---------- Rendering prompt ----------
+// The words an image model gets when it edits the visitor's own yard photo. Built only from the
+// design, so the concierge preview and the estimate page ask for exactly the same picture.
+
+/** Bump when the prompt changes meaning, so cached renderings are drawn again. */
+export const RENDER_PROMPT_VERSION = 1;
+
+const MULCH_LOOK: Record<Mulch, string> = {
+  hardwood: "natural medium-brown shredded hardwood mulch",
+  cedar: "reddish-brown shredded cedar mulch",
+  black: "black dyed mulch, a very dark near-black color",
+};
+const STONE_LOOK: Record<StoneScale, string> = {
+  1: "a few small patches of fine gravel (1 to 2 in stones)",
+  2: "scattered river rock (2 to 4 in rounded stones)",
+  3: "scattered cobble (4 to 8 in rounded stones)",
+  4: "a few large accent boulders (about 1.5 ft across) set into the bed",
+};
+const COLOR_LOOK = [
+  "no seasonal flowers: the bed is all green and mulch",
+  "a few small clusters of seasonal perennial flowers",
+  "plenty of seasonal perennial flowers spread through the bed",
+  "dense, full seasonal flower color throughout the bed",
+];
+const STYLE_LOOK: Record<Style, string> = {
+  classic: "Classic, symmetrical, traditional layout with a gently curved front edge.",
+  modern: "Modern, minimal layout with a straight front edge, ornamental grasses repeated through the bed and a few low-voltage path lights.",
+  artist: "Artistic layout with a curved front edge and two sculptural garden-art pieces placed beside the stone.",
+};
+
+/** The design fields that change the picture, in a fixed shape (sizes resolved, defaults filled). */
+export function renderSignature(d: Design) {
+  return { mulch: d.mulch, planting: d.planting, color: d.color, stones: d.stones, style: d.style, area: areaOf(d), edge: edgeOf(d) };
+}
+
+/**
+ * A precise edit instruction for the visitor's yard photo: every material, the edging and its
+ * length, the plants, the style and the bed size. Pure, so tests can check each choice shows up.
+ */
+export function buildRenderPrompt(d: Design): string {
+  const edge = edgeOf(d);
+  const plants = designScope(d).find((l) => l.sku === "HEDGE-3G" || l.sku === "ROSE-3G");
+  const count = Math.round(plants?.qty ?? 14);
+  const edging = d.style === "modern"
+    ? `crisp dark-gray steel edging, about ${edge} ft long, along the whole front of the bed`
+    : `pale chopped-limestone edging, about ${edge} ft long, along the whole front of the bed`;
+  const planting = d.planting === "roses"
+    ? `about ${count} shrub roses (3 gallon size) in a row along the front border, roughly 4 ft apart`
+    : `about ${count} clipped evergreen hedge shrubs (3 gallon size) in a row along the front border, roughly 4 ft apart`;
+  return [
+    "Edit this photo of a real yard. Show the finished front planting bed designed below, applied to the same yard.",
+    `Bed: about ${areaOf(d)} sq ft. Scale it to the house, doors and windows in the photo; use the existing bed area or the strip of ground along the foundation and keep it a believable size for that yard.`,
+    `Mulch: ${MULCH_LOOK[d.mulch]}, about 3 in deep, covering the whole bed.`,
+    `Edging: ${edging}.`,
+    `Plants: ${planting}.`,
+    `Color: ${COLOR_LOOK[d.color]}.`,
+    `Stone: ${STONE_LOOK[d.stones]}.`,
+    STYLE_LOOK[d.style],
+    "Use only the materials listed. Do not add anything else to the yard.",
+    "Keep the house, roof, windows, doors, driveway, walkway, lawn, trees, vehicles, sky, lighting and camera angle exactly as in the photo. Photorealistic, achievable in one install.",
+  ].join("\n");
 }
 
 /** Snapshot of the sheet the concierge priced from, in the shape the estimate flow stores. */

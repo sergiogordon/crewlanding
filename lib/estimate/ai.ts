@@ -126,6 +126,47 @@ export async function readAndScope(input: {
 }
 
 export type RenderResult = { bytes: Uint8Array; contentType: string; model: string } | { error: string };
+export type EditOptions = { timeoutMs?: number; retries?: number };
+
+/**
+ * One image-edit call on one model: the customer's photo goes in as the reference image and an
+ * edited photo comes out (null if the model answered without an image). Throws on a model error
+ * or timeout. Every call is logged to ai_generations, which is what the daily budget counts.
+ */
+export async function editWithModel(
+  model: string, photo: Photo, instruction: string, ctx: { orgId: string; tenantId: string }, opts: EditOptions = {},
+): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const started = Date.now();
+  const timeout = opts.timeoutMs ?? 90_000;
+  const gatewayOptions = { user: ctx.orgId, tags: [`tenant:${ctx.tenantId}`, "feature:estimate-render"] };
+  try {
+    if (isChatImageModel(model)) {
+      const res = await generateText({
+        model,
+        messages: [{ role: "user", content: [{ type: "text", text: instruction }, { type: "file", data: photo.bytes, mediaType: photo.contentType }] }],
+        abortSignal: AbortSignal.timeout(timeout),
+        maxRetries: opts.retries ?? 1,
+        providerOptions: { gateway: gatewayOptions, google: { responseModalities: ["TEXT", "IMAGE"] } },
+      });
+      const file = res.files.find((f) => f.mediaType.startsWith("image/"));
+      await logGeneration(ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
+      return file ? compress(file.uint8Array, file.mediaType) : null;
+    }
+    const res = await generateImage({
+      model: gateway.imageModel(model),
+      prompt: { text: instruction, images: [photo.bytes] },
+      abortSignal: AbortSignal.timeout(timeout),
+      maxRetries: opts.retries ?? 1,
+      providerOptions: { gateway: gatewayOptions },
+    });
+    const image = res.images[0];
+    await logGeneration(ctx, model, Boolean(image), false, Date.now() - started);
+    return image ? compress(image.uint8Array, image.mediaType) : null;
+  } catch (err) {
+    await logGeneration(ctx, model, false, false, Date.now() - started);
+    throw err;
+  }
+}
 
 /** Redraws the customer's own photo with the plan applied. One retry on a second model. */
 export async function renderConcept(input: { photo: Photo; prompt: string; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
@@ -133,37 +174,12 @@ export async function renderConcept(input: { photo: Photo; prompt: string; ctx: 
   if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
   const instruction = `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.`;
-  const gatewayOptions = { user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-render"] };
   for (const model of [RENDER_MODEL(), ...RENDER_FALLBACKS()]) {
-    const started = Date.now();
     try {
-      if (isChatImageModel(model)) {
-        const res = await generateText({
-          model,
-          messages: [{ role: "user", content: [{ type: "text", text: instruction }, { type: "file", data: input.photo.bytes, mediaType: input.photo.contentType }] }],
-          abortSignal: AbortSignal.timeout(90_000),
-          maxRetries: 1,
-          providerOptions: { gateway: gatewayOptions, google: { responseModalities: ["TEXT", "IMAGE"] } },
-        });
-        const file = res.files.find((f) => f.mediaType.startsWith("image/"));
-        await logGeneration(input.ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
-        if (file) return { ...(await compress(file.uint8Array, file.mediaType)), model };
-      } else {
-        // Image-edit call: the customer's photo goes in as the reference image.
-        const res = await generateImage({
-          model: gateway.imageModel(model),
-          prompt: { text: instruction, images: [input.photo.bytes] },
-          abortSignal: AbortSignal.timeout(90_000),
-          maxRetries: 1,
-          providerOptions: { gateway: gatewayOptions },
-        });
-        const image = res.images[0];
-        await logGeneration(input.ctx, model, Boolean(image), false, Date.now() - started);
-        if (image) return { ...(await compress(image.uint8Array, image.mediaType)), model };
-      }
+      const out = await editWithModel(model, input.photo, instruction, input.ctx);
+      if (out) return { ...out, model };
     } catch (err) {
       last = err instanceof Error ? err.message.slice(0, 200) : "image model error";
-      await logGeneration(input.ctx, model, false, false, Date.now() - started);
     }
   }
   return { error: last };
