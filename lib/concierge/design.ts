@@ -313,6 +313,9 @@ export function designBrief(d: Design, p: Pricing = priceDesign(d)) {
 // Browser event the concierge fires when the homeowner clicks "Get this quote";
 // quote-intake.tsx listens for it and keeps the design for the POST to /api/quote.
 export const CONCIERGE_BRIEF_EVENT = "concierge:brief";
+/** Which of a site's services the concierge's work belongs to (beds, mulch, planting). Undefined if none fits. */
+export const conciergeService = (services: readonly string[]) => services.find((s) => /mulch|flower|plant|\bbeds?\b|garden/i.test(s));
+
 /** `design` rides along so the quote is built from the same selections, not re-guessed from the note. */
 export type ConciergeBriefDetail = { brief: string; design: Design };
 

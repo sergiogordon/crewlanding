@@ -105,3 +105,10 @@ test("a reply must never claim a size that wasn't priced", () => {
   assert.equal(claimsUnpricedSize("Done, 400 sq ft it is.", DEFAULT_DESIGN), true);
   assert.equal(claimsUnpricedSize("Switched to black mulch.", d), false);
 });
+
+test("the concierge's category is the site's bed/mulch service, if it has one", async () => {
+  const { conciergeService } = await import("../lib/concierge/design");
+  assert.equal(conciergeService(["Lawn care", "Flower beds and mulch", "Patios"]), "Flower beds and mulch");
+  assert.equal(conciergeService(["Garden design"]), "Garden design");
+  assert.equal(conciergeService(["Roofing", "Gutters"]), undefined);
+});

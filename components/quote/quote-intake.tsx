@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
-import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
+import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -111,14 +111,18 @@ export function QuoteIntake(p: IntakeProps) {
       if (typeof brief !== "string" || !brief) return;
       setConciergeDesign(design ?? null);
       setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
-      setService((current) => current ?? "");
+      // Carry the category too: a service the visitor already picked wins; otherwise use the
+      // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".
+      const fromDesign = conciergeService(p.services);
+      setService((current) => (current ? current : fromDesign ?? ""));
       focusNext.current = true;
       setStep(1);
       setError("");
     }
     window.addEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
     return () => window.removeEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
-  }, [p.treatment]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.treatment, p.services]);
 
   function go(next: number) {
     focusNext.current = true;
