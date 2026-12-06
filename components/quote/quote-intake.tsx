@@ -37,6 +37,18 @@ type Shot = { key: string; preview: string; status: "uploading" | "ready" | "err
 const MAX_PHOTOS = 4;
 const STEPS = ["Service", "Photos", "Details"] as const;
 
+// One idempotency key per distinct submission, remembered in sessionStorage so it survives the
+// navigation to /e/<token> and back. Same content -> same key (and, once sent, the same token),
+// so a double-click, a retry after a timeout or a back-button resubmit can't create a second quote.
+type SentRecord = { fingerprint: string; key: string; token?: string };
+const sentKey = (tenantId: string) => `crewlanding:quote:${tenantId}`;
+function readSent(tenantId: string): SentRecord | null {
+  try { return JSON.parse(sessionStorage.getItem(sentKey(tenantId)) ?? "null") as SentRecord | null; } catch { return null; }
+}
+function writeSent(tenantId: string, rec: SentRecord | null) {
+  try { if (rec) sessionStorage.setItem(sentKey(tenantId), JSON.stringify(rec)); else sessionStorage.removeItem(sentKey(tenantId)); } catch { /* private mode: the server still dedupes within this page */ }
+}
+
 function message(status?: number) {
   if (status === 403) return "We couldn't verify your browser. Refresh the page and try again.";
   if (status === 404) return "This site isn't taking requests yet.";
@@ -57,6 +69,9 @@ export function QuoteIntake(p: IntakeProps) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
+  // Set synchronously on submit. `sending` is React state and only updates on the next render,
+  // so two clicks in the same tick would both pass an `if (sending)` check.
+  const submitting = useRef(false);
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
   // Kept in state, not in the inputs, so going Back to add a photo and
@@ -72,6 +87,13 @@ export function QuoteIntake(p: IntakeProps) {
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
   const uploading = shots.some((s) => s.status === "uploading") || busy;
+
+  // Back button restoring this page from the browser's cache would keep the "Sending…" state.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) { submitting.current = false; setSending(false); } };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   useEffect(() => {
     if (!focusNext.current) return;
@@ -208,37 +230,53 @@ export function QuoteIntake(p: IntakeProps) {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step < 2) return go(step + 1);
-    if (sending) return;
+    if (submitting.current || sending) return;
     if (details.message.length > noteLimit) {
       setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
       return;
     }
+    submitting.current = true;
     const fd = new FormData(event.currentTarget);
     setSending(true);
     setError("");
+    const payload = {
+      tenantId: p.tenantId,
+      service: service ?? "",
+      message: designRequestNote(designIdeaId, details.message),
+      name: details.name,
+      phone: details.phone,
+      email: details.email,
+      address: details.address,
+      mediaIds: ready.map((s) => s.id),
+      ...(conciergeDesign ? { design: conciergeDesign } : {}),
+    };
+    // Same content as a submission already made in this tab: reuse its key, and if it was
+    // accepted, go straight to its estimate instead of sending again.
+    const fingerprint = JSON.stringify(payload);
+    let sent = readSent(p.tenantId);
+    if (sent?.fingerprint !== fingerprint) {
+      sent = { fingerprint, key: crypto.randomUUID() };
+      writeSent(p.tenantId, sent);
+    }
+    if (sent.token) { router.push(`/e/${sent.token}`); return; }
     try {
       const res = await fetch("/api/quote", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tenantId: p.tenantId,
-          service: service ?? "",
-          message: designRequestNote(designIdeaId, details.message),
-          name: details.name,
-          phone: details.phone,
-          email: details.email,
-          address: details.address,
-          mediaIds: ready.map((s) => s.id),
-          ...(conciergeDesign ? { design: conciergeDesign } : {}),
-          company: String(fd.get("company") ?? ""),
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": sent.key },
+        body: JSON.stringify({ ...payload, idempotencyKey: sent.key, company: String(fd.get("company") ?? "") }),
+        signal: AbortSignal.timeout(30_000),
       });
-      if (!res.ok) throw new Error(message(res.status));
+      // A 4xx means nothing was created, so the next try may use a fresh key. A timeout or 5xx is
+      // ambiguous (the quote may exist), so the key is kept and a retry returns that quote.
+      if (!res.ok) { if (res.status < 500) writeSent(p.tenantId, null); throw new Error(message(res.status)); }
       const data = (await res.json()) as { token?: string };
       if (!data.token) throw new Error(message());
+      writeSent(p.tenantId, { ...sent, token: data.token });
       router.push(`/e/${data.token}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : message());
+      const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+      setError(timedOut ? "That's taking longer than expected. Press the button again; it won't send a second request." : err instanceof Error ? err.message : message());
+      submitting.current = false;
       setSending(false);
     }
   }

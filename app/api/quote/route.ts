@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { start } from "workflow/api";
-import { query, one, newId } from "@/lib/db";
+import { query, one } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
 import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
+import { createQuoteOnce, parseIdempotencyKey } from "@/lib/quote-idempotency";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 // WALKTHROUGH: the entry point of quote -> estimate -> CRM.
@@ -25,6 +26,7 @@ const QuoteSchema = z.object({
   address: z.string().trim().max(160).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
   design: z.record(z.string(), z.unknown()).optional(), // designer concierge selections, validated by parseDesign
+  idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
   company: z.string().optional(), // honeypot
 });
 
@@ -84,12 +86,15 @@ export async function POST(req: Request) {
   // The id doubles as the CRM Idempotency-Key (lib/crm.ts). The estimate token is the
   // customer's unguessable link to /e/<token>. Design is stored as JSON so the workflow
   // can reprice from it later instead of trusting a number from the browser.
-  const id = newId("q");
+  // A repeat of the same submission (double-click, retry, back button) carries the same key
+  // and gets the first quote back: no second quote, photo attach, workflow run or CRM lead.
   const token = newEstimateToken();
-  await query(
-    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address, concierge_design) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [id, tenant.id, contact.name, contact.phone, contact.email, service, q.message || null, token, contact.address, design ? JSON.stringify(design) : null],
-  );
+  const saved = await createQuoteOnce({
+    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email, service, message: q.message || null,
+    token, address: contact.address, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
+  });
+  const id = saved.id;
+  if (!saved.created) return NextResponse.json({ ok: true, id, token: saved.token, duplicate: true });
   let photos = 0;
   if (q.mediaIds?.length) {
     const attached = await query(
