@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { one } from "@/lib/db";
+import { sniffImage, UNATTACHED_CAP, UNATTACHED_WINDOW_MIN, UPLOAD_MAX_BYTES, UPLOAD_MIN_BYTES, UPLOAD_TYPES } from "@/lib/upload-guard";
 import { saveMedia } from "@/lib/estimate/media";
 import { isSampleKey } from "@/lib/estimate/samples";
 
 // WALKTHROUGH: photos are uploaded one at a time *before* the quote is submitted; they sit unattached
 // (quote_id null) until /api/quote claims them by id. Bytes are stored by saveMedia (lib/estimate/media.ts).
-const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_BYTES = 3 * 1024 * 1024;
 
 /**
  * Photo intake for the public quote form. The browser has already resized each
@@ -23,8 +22,8 @@ export async function POST(req: Request) {
   const tenantId = String(form?.get("tenantId") ?? "");
   const sample = String(form?.get("sample") ?? "");
   if (!(file instanceof File) || !tenantId || tenantId.length > 40) return NextResponse.json({ error: "Missing photo." }, { status: 400 });
-  if (!TYPES.has(file.type)) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 415 });
-  if (file.size > MAX_BYTES) return NextResponse.json({ error: "That photo is too large." }, { status: 413 });
+  if (!UPLOAD_TYPES.has(file.type)) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 415 });
+  if (file.size > UPLOAD_MAX_BYTES) return NextResponse.json({ error: "That photo is too large." }, { status: 413 });
 
   const tenant = await one<{ id: string }>(
     "select t.id from tenants t where t.id = $1 and exists (select 1 from site_versions v where v.tenant_id = t.id and v.status = 'published')",
@@ -32,9 +31,20 @@ export async function POST(req: Request) {
   );
   if (!tenant) return NextResponse.json({ error: "This business isn't accepting requests yet." }, { status: 404 });
 
+  if (file.size < UPLOAD_MIN_BYTES) return NextResponse.json({ error: "That photo looks empty." }, { status: 400 });
   const bytes = new Uint8Array(await file.arrayBuffer());
+  // Trust the bytes, not the declared type: a renamed file or script is refused.
+  const real = sniffImage(bytes);
+  if (!real) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 415 });
+  // Flood guard on top of the Firewall rate limit: photos that never became part of a quote pile up
+  // only when something is spraying uploads. Real visitors attach at most 4 per quote.
+  const pending = await one<{ n: number }>(
+    "select count(*)::int as n from media where tenant_id = $1 and quote_id is null and kind = 'photo' and created_at > now() - make_interval(mins => $2)",
+    [tenant.id, UNATTACHED_WINDOW_MIN],
+  );
+  if ((pending?.n ?? 0) >= UNATTACHED_CAP) return NextResponse.json({ error: "Too many uploads right now. Please try again in a few minutes." }, { status: 429 });
   const saved = await saveMedia({
-    tenantId: tenant.id, kind: "photo", bytes, contentType: file.type,
+    tenantId: tenant.id, kind: "photo", bytes, contentType: real,
     label: sample && isSampleKey(sample) ? `sample:${sample}` : (String(form?.get("label") ?? "").slice(0, 60) || null),
   });
   return NextResponse.json({ ok: true, id: saved.id, url: saved.url });
