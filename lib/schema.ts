@@ -129,6 +129,7 @@ alter table quote_requests add column if not exists address text;
 alter table quote_requests add column if not exists estimate_status text not null default 'none';
 alter table quote_requests add column if not exists estimate_sent_at timestamptz;
 alter table quote_requests add column if not exists accepted_at timestamptz;
+alter table quote_requests add column if not exists concierge_design jsonb;
 create unique index if not exists quote_requests_token_idx on quote_requests(token);
 
 create table if not exists cost_items (

@@ -8,6 +8,7 @@
  * All figures are made up for the demo.
  */
 import { priceScope, type CostItem, type Pricing, type ScopeLine } from "../estimate/pricing";
+import type { EstimateDraft } from "../estimate/types";
 
 export const MULCHES = ["hardwood", "cedar", "black"] as const;
 export const PLANTINGS = ["hedge", "roses"] as const;
@@ -180,4 +181,34 @@ export function designBrief(d: Design, p: Pricing = priceDesign(d)) {
 }
 
 export const CONCIERGE_BRIEF_EVENT = "concierge:brief";
-export type ConciergeBriefDetail = { brief: string };
+/** `design` rides along so the quote is built from the same selections, not re-guessed from the note. */
+export type ConciergeBriefDetail = { brief: string; design: Design };
+
+/** Validates a design from an untrusted request: anything missing or invalid falls back to the default. */
+export function parseDesign(input: unknown): Design | null {
+  if (!input || typeof input !== "object") return null;
+  return applyPatch(DEFAULT_DESIGN, input as DesignPatch);
+}
+
+/**
+ * The quote estimate for a concierge design. The scope is the concierge's own
+ * (designScope) and it is priced by priceScope from CONCIERGE_SHEET, so the
+ * estimate page shows the same range and line items the concierge showed.
+ * No model is involved, so nothing can drift.
+ */
+export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): EstimateDraft {
+  const names = p.lines.map((l) => l.name.toLowerCase());
+  return {
+    usable: true,
+    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from the sample cost sheet and matches the range the concierge showed.`,
+    observations: ["Built from your concierge selections, not read from photos", "Quantities assume a 240 sq ft front bed and about 60 ft of edge"],
+    concept: { title: `${d.style[0].toUpperCase()}${d.style.slice(1)} ${d.planting === "roses" ? "Rose Garden" : "Hedge Border"} Concept`, description: `${describeDesign(d)}.` },
+    scope: designScope(d).map((l) => ({ sku: l.sku, qty: l.qty, why: l.why ?? "" })),
+    assumptions: ["Quantities are for the sample 240 sq ft bed until someone measures", "Final price is confirmed on a site visit"],
+    renderPrompt: `Redraw the front bed with: ${names.join(", ")}. Style: ${d.style}. Keep it achievable in one install.`,
+    confidence: "medium",
+  };
+}
+
+/** Snapshot of the sheet the concierge priced from, in the shape the estimate flow stores. */
+export const conciergeSheetSnapshot = () => ({ items: CONCIERGE_SHEET, laborRate: CONCIERGE_PRICING.laborRate, markupPct: CONCIERGE_PRICING.markupPct, supplier: CONCIERGE_PRICING.supplier });

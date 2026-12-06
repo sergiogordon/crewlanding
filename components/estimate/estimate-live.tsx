@@ -232,6 +232,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
     <div ref={top} className="pt-8 sm:pt-12">
       <div className="flex flex-wrap items-center gap-2">
         {view.elapsedMs != null && <Badge variant="brand" className="gap-1.5"><CircleCheck aria-hidden /> Ready in {duration(view.elapsedMs)}</Badge>}
+        {view.source === "design" && <Badge variant="outline"><Info aria-hidden /> Built from your concierge design</Badge>}
         {view.source === "template" && <Badge variant="warn"><Info aria-hidden /> Standard scope, not read from photos</Badge>}
         <Badge variant="outline">First estimate · confirmed on site</Badge>
       </div>

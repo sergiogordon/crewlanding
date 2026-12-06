@@ -142,6 +142,22 @@ async function scopeFromPhotos(quoteId: string) {
   const sheet = await costSheetFor(q.t);
   const profile = tradeProfile(sheet.treatment);
   const media = await query<{ id: string }>("select id from media where quote_id = $1 and kind = 'photo' order by sort, created_at limit 3", [quoteId]);
+
+  // Quote from the designer concierge: the design the customer built IS the scope.
+  // Use the concierge's own scope and sheet (one pricing source: priceScope), so the
+  // range and line items match what the concierge showed. No model picks SKUs.
+  const { parseDesign, conciergeDraft, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
+  const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
+  if (design) {
+    await query(
+      `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,'design',null,0,$4)
+       on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
+      [quoteId, q.t.id, JSON.stringify(conciergeDraft(design)), JSON.stringify(conciergeSheetSnapshot())],
+    );
+    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${conciergeDraft(design).scope.length} line items`);
+    return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
+  }
+
   const photos = (await Promise.all(media.map((m) => loadMediaBytes(m.id)))).filter((p) => p !== null);
 
   const r = await readAndScope({

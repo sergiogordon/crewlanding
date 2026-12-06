@@ -6,6 +6,8 @@ import { query, one, newId } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
 import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
 import { newEstimateToken } from "@/lib/tokens";
+import { treatmentFor } from "@/lib/trades";
+import { parseDesign } from "@/lib/concierge/design";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 const QuoteSchema = z.object({
@@ -17,6 +19,7 @@ const QuoteSchema = z.object({
   email: z.string().trim().max(120).optional(),
   address: z.string().trim().max(160).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
+  design: z.record(z.string(), z.unknown()).optional(), // designer concierge selections, validated by parseDesign
   company: z.string().optional(), // honeypot
 });
 
@@ -46,8 +49,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true }); // look successful to the bot
   }
 
-  const tenant = await one<{ id: string }>(
-    "select t.id from tenants t where t.id = $1 and exists (select 1 from site_versions v where v.tenant_id = t.id and v.status = 'published')",
+  const tenant = await one<{ id: string; trade: string; business_name: string }>(
+    "select t.id, t.trade, t.business_name from tenants t where t.id = $1 and exists (select 1 from site_versions v where v.tenant_id = t.id and v.status = 'published')",
     [q.tenantId],
   );
   if (!tenant) return NextResponse.json({ error: "This business isn't accepting requests yet." }, { status: 404 });
@@ -69,11 +72,15 @@ export async function POST(req: Request) {
     address: (real && q.address) || SAMPLE_CONTACT.address,
   };
 
+  // Concierge selections: clean them (bad fields fall back to defaults) and only keep
+  // them for a landscaping site. The estimate is then priced from these, not re-guessed.
+  const design = q.design && treatmentFor(tenant) === "landscaping" ? parseDesign(q.design) : null;
+
   const id = newId("q");
   const token = newEstimateToken();
   await query(
-    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [id, tenant.id, contact.name, contact.phone, contact.email, service, q.message || null, token, contact.address],
+    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address, concierge_design) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [id, tenant.id, contact.name, contact.phone, contact.email, service, q.message || null, token, contact.address, design ? JSON.stringify(design) : null],
   );
   let photos = 0;
   if (q.mediaIds?.length) {

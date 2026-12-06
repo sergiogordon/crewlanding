@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
-import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail } from "@/lib/concierge/design";
+import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -61,6 +61,8 @@ export function QuoteIntake(p: IntakeProps) {
   const [drag, setDrag] = useState(false);
   // Kept in state, not in the inputs, so going Back to add a photo and
   // returning to Details doesn't wipe what the customer already typed.
+  // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
+  const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
   const [details, setDetails] = useState({ message: "", ...p.contact });
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setDetails((d) => ({ ...d, [k]: e.target.value }));
@@ -105,8 +107,9 @@ export function QuoteIntake(p: IntakeProps) {
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
-      const brief = (event as CustomEvent<ConciergeBriefDetail>).detail?.brief;
+      const { brief, design } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
       if (typeof brief !== "string" || !brief) return;
+      setConciergeDesign(design ?? null);
       setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
       setService((current) => current ?? "");
       focusNext.current = true;
@@ -222,6 +225,7 @@ export function QuoteIntake(p: IntakeProps) {
           email: details.email,
           address: details.address,
           mediaIds: ready.map((s) => s.id),
+          ...(conciergeDesign ? { design: conciergeDesign } : {}),
           company: String(fd.get("company") ?? ""),
         }),
       });
