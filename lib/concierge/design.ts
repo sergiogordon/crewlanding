@@ -32,6 +32,7 @@ export type Design = {
 };
 export type DesignPatch = Partial<Design>;
 
+// The starting bed. It matches the starting design stated in agent/instructions.md.
 export const DEFAULT_DESIGN: Design = { mulch: "hardwood", planting: "hedge", color: 1, stones: 2, style: "classic" };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
@@ -52,6 +53,7 @@ export function cleanPatch(input: unknown): DesignPatch {
   return patch;
 }
 
+// Patches merge over the current design; cleaning again here makes this safe to call on raw input.
 export function applyPatch(design: Design, patch: DesignPatch): Design {
   return { ...design, ...cleanPatch(patch) };
 }
@@ -152,6 +154,13 @@ export const CONCIERGE_SHEET: CostItem[] = [
 
 export const CONCIERGE_PRICING = { laborRate: 62, markupPct: 18, supplier: "Sample supply yard" } as const;
 
+/**
+ * Maps a design to scope lines (SKU + quantity). This is where "black mulch" or
+ * "roses instead of hedges" becomes money: each choice swaps which SKU is used
+ * (mulch type, edging, plant, stone size) or how many of an add-on are included
+ * (seasonal color 0/12/24/40 plants; modern adds grasses and lights; artist adds
+ * garden art). Quantities are fixed for the sample 240 sq ft bed.
+ */
 export function designScope(d: Design): ScopeLine[] {
   const stoneSku = ["STONE-GRAVEL", "STONE-RIVER", "STONE-COBBLE", "STONE-BOULDER"][d.stones - 1];
   const bloom = [0, 12, 24, 40][d.color];
@@ -169,6 +178,13 @@ export function designScope(d: Design): ScopeLine[] {
   return scope;
 }
 
+/**
+ * Design -> scope -> priceScope() -> Pricing. The concierge UI, the brief and the
+ * server-side estimate all call this same path, which is why the number on the
+ * page is the number on the quote. priceScope turns the subtotal into a range
+ * (-10% / +15%, rounded to $50). The starting design works out to roughly
+ * $2,150-$2,800; each change the homeowner makes moves it from there.
+ */
 export function priceDesign(d: Design): Pricing {
   return priceScope(designScope(d), CONCIERGE_SHEET, CONCIERGE_PRICING);
 }
@@ -180,6 +196,8 @@ export function designBrief(d: Design, p: Pricing = priceDesign(d)) {
   return `Designer concierge brief (sample figures): ${describeDesign(d)}. Estimated range ${money(p.low)} to ${money(p.high)}.`;
 }
 
+// Browser event the concierge fires when the homeowner clicks "Get this quote";
+// quote-intake.tsx listens for it and keeps the design for the POST to /api/quote.
 export const CONCIERGE_BRIEF_EVENT = "concierge:brief";
 /** `design` rides along so the quote is built from the same selections, not re-guessed from the note. */
 export type ConciergeBriefDetail = { brief: string; design: Design };

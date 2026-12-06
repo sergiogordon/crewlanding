@@ -10,6 +10,11 @@ import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
+// WALKTHROUGH: the entry point of quote -> estimate -> CRM.
+//   POST /api/quote -> insert quote_requests (id q_..., public estimate token, concierge design)
+//   -> start(quoteFollowUp, [id]) in workflows/quote-follow-up.ts, which fans out to the CRM sync
+//      (lib/crm.ts -> crm-mock/worker.js) and the estimate (priced from the design, no model).
+// The quote id created here is also the CRM's Idempotency-Key, so everything downstream retries safely.
 const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40),
   service: z.string().trim().max(80).optional(),
@@ -76,6 +81,9 @@ export async function POST(req: Request) {
   // them for a landscaping site. The estimate is then priced from these, not re-guessed.
   const design = q.design && treatmentFor(tenant) === "landscaping" ? parseDesign(q.design) : null;
 
+  // The id doubles as the CRM Idempotency-Key (lib/crm.ts). The estimate token is the
+  // customer's unguessable link to /e/<token>. Design is stored as JSON so the workflow
+  // can reprice from it later instead of trusting a number from the browser.
   const id = newId("q");
   const token = newEstimateToken();
   await query(
@@ -94,6 +102,8 @@ export async function POST(req: Request) {
   }
   await logEvent(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
 
+  // Saving first, starting second: the workflow does the slow and fallible work
+  // (CRM, estimate), so a failure there must never lose the lead.
   try {
     const run = await start(quoteFollowUp, [id]);
     await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);

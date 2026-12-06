@@ -1,3 +1,7 @@
+// WALKTHROUGH: the front door to the agent. The studio page is public, so a
+// browser can't hold a long-lived secret. Flow: page POSTs /api/concierge/token
+// (BotID-checked) -> gets a 15 min HS256 JWT -> sends it as a Bearer token on
+// every Eve request -> studioToken below verifies it with the same AUTH_SECRET.
 import { eveChannel } from "eve/channels/eve";
 import { extractBearerToken, localDev, verifyJwtHmac, vercelOidc, withAuthChallenges, type AuthFn } from "eve/channels/auth";
 import { authSecret } from "../../lib/secrets";
@@ -21,6 +25,8 @@ const studioToken: AuthFn<Request> = withAuthChallenges(async (request) => {
   return result.ok ? result.sessionAuth : null;
 }, [{ scheme: "Bearer" }]);
 
+// Auth is tried in order: Vercel OIDC (service-to-service calls), the studio
+// token (real visitors), then localDev (only active in local development).
 export default eveChannel({
   auth: [vercelOidc(), studioToken, localDev()],
 });

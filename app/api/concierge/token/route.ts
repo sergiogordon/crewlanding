@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import { authSecret } from "@/lib/secrets";
 import { CONCIERGE_TOKEN_AUDIENCE, CONCIERGE_TOKEN_ISSUER, CONCIERGE_TOKEN_TTL_SECONDS } from "@/lib/concierge/token";
 
+// WALKTHROUGH: step 1 of the concierge handshake. The matching verifier is agent/channels/eve.ts.
 /** Mints the short-lived token the design studio uses to talk to the Eve agent. Humans only (BotID). */
 export async function POST() {
   const verdict = await checkBotId();

@@ -46,6 +46,7 @@ export function DesignerConcierge() {
 
   useEffect(() => { designRef.current = design; }, [design]);
 
+  // Eve client hook. `bearer` is called per request; getToken() below mints/caches the short-lived studio token.
   const agent = useEveAgent({
     auth: { bearer: async () => (await getToken()) ?? "" },
   });
@@ -92,6 +93,8 @@ export function DesignerConcierge() {
     }
   }, [agent, applyOffline, say]);
 
+  // Data flow of one turn: send() -> Eve agent -> update_design tool returns a patch -> this effect applies it
+  // to the live design -> `pricing` (computed on each render from the design) updates with it.
   // Read the agent's finished turn: its update_design results and its words.
   useEffect(() => {
     const run = inFlight.current;
@@ -119,6 +122,8 @@ export function DesignerConcierge() {
     settle({ design: next, reply: words || `${changed} The estimate below is updated.` });
   }, [agent.messages, agent.status, agent.error, settle]);
 
+  // Fallback: if there's no token, the agent errors, or nothing answers in EVE_TIMEOUT_MS, settle(null)
+  // switches to the offline interpreter so the demo never dead-ends.
   async function send(raw: string) {
     const userText = raw.trim().slice(0, 300);
     if (!userText || thinking) return;
@@ -149,6 +154,8 @@ export function DesignerConcierge() {
     say("concierge", `${describeChange(before, after)} The estimate below is updated.`);
   }
 
+  // "Get this quote": hands the whole design (not just the price) to the quote form via a window event.
+  // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
     window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design } }));
     setHandedOff(true);

@@ -4,6 +4,8 @@ import { one } from "@/lib/db";
 import { saveMedia } from "@/lib/estimate/media";
 import { isSampleKey } from "@/lib/estimate/samples";
 
+// WALKTHROUGH: photos are uploaded one at a time *before* the quote is submitted; they sit unattached
+// (quote_id null) until /api/quote claims them by id. Bytes are stored by saveMedia (lib/estimate/media.ts).
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 3 * 1024 * 1024;
 

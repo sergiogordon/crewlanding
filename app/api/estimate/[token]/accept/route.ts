@@ -3,6 +3,8 @@ import { one, query } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
 import { notifyOwner } from "@/lib/notify";
 
+// WALKTHROUGH: only a *sent* estimate can be accepted, and the update is guarded by
+// `accepted_at is null`, so double taps notify the owner once.
 /** The customer taps "Book my site visit". Recorded once; the owner gets a notice. */
 export async function POST(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

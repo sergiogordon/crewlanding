@@ -1,3 +1,8 @@
+// WALKTHROUGH: the agent's single tool, and the key design decision. The model
+// never writes a price or a design directly: it can only propose a *patch*
+// (a few validated fields). cleanPatch/applyPatch (lib/concierge/design.ts)
+// drop anything invalid, so a bad model answer changes nothing. The page then
+// reads this tool's result and reprices locally with priceDesign().
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { applyPatch, cleanPatch, DEFAULT_DESIGN, describeChange, describeDesign, type Design } from "../../lib/concierge/design";
@@ -19,6 +24,9 @@ export default defineTool({
       .describe("The design before this change, from the previous call. Omit on the first call."),
   }),
   async execute({ current, ...patch }) {
+    // The agent is stateless between turns, so the client sends the design as it
+    // stands ("current"). That lets relative asks ("more color") build on it.
+    // Both sides are cleaned: `current` and `patch` come from model output.
     const before: Design = applyPatch(DEFAULT_DESIGN, cleanPatch(current));
     const after = applyPatch(before, cleanPatch(patch));
     return { patch: cleanPatch(patch), design: after, summary: describeChange(before, after), now: describeDesign(after) };

@@ -76,6 +76,12 @@ export function crmConfigured() {
   return Boolean(process.env.CRM_URL);
 }
 
+/**
+ * One attempt to deliver a lead. Never throws: returns a CrmResult that tells the
+ * workflow step (syncToCrmStep in workflows/quote-follow-up.ts) whether to stop,
+ * retry, or give up. Retry policy lives there; this function only classifies:
+ * network error / 429 / 5xx = retryable, other 4xx = permanent.
+ */
 export async function pushLeadToCrm(lead: CrmLead): Promise<CrmResult> {
   const base = process.env.CRM_URL;
   if (!base) return { ok: false, skipped: true };
@@ -95,6 +101,8 @@ export async function pushLeadToCrm(lead: CrmLead): Promise<CrmResult> {
       headers: {
         Authorization: auth,
         "Content-Type": "application/json",
+        // WHY: if a response is lost (timeout, dropped connection) the workflow can't know whether the
+        // CRM saved the lead. Resending the same key is safe either way.
         // Decision: the quote id is the idempotency key. The CRM enforces it, so
         // a retry after an ambiguous failure can never create a second lead.
         "Idempotency-Key": lead.quoteId,

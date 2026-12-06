@@ -143,6 +143,7 @@ async function scopeFromPhotos(quoteId: string) {
   const profile = tradeProfile(sheet.treatment);
   const media = await query<{ id: string }>("select id from media where quote_id = $1 and kind = 'photo' order by sort, created_at limit 3", [quoteId]);
 
+  // WALKTHROUGH (concierge path): the design saved by POST /api/quote short-circuits the model entirely.
   // Quote from the designer concierge: the design the customer built IS the scope.
   // Use the concierge's own scope and sheet (one pricing source: priceScope), so the
   // range and line items match what the concierge showed. No model picks SKUs.
@@ -303,6 +304,13 @@ async function markEstimateFailed(quoteId: string) {
   if (rows.length) await logEventOnce(quoteId, "estimate_failed", "The owner will call with an estimate");
 }
 
+/**
+ * CRM delivery as a durable step. Flow per attempt: build the lead -> pushLeadToCrm
+ * (sends Idempotency-Key = quoteId) -> synced / retry / failed. Throwing
+ * RetryableError makes Workflow re-run only this step after the delay, up to
+ * maxRetries (below). The same key on every attempt is what yields one CRM receipt.
+ * Only a sample persona and masked labels are sent: the CRM mock has a public page.
+ */
 async function syncToCrmStep(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
