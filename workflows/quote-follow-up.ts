@@ -264,7 +264,6 @@ async function sendEstimate(quoteId: string) {
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { query } = await import("@/lib/db");
   const { notifyOwner } = await import("@/lib/notify");
-  const { realContactAllowed } = await import("@/lib/demo");
   const { siteUrl } = await import("@/lib/hosts");
 
   const q = await quoteWithTenant(quoteId);
@@ -276,9 +275,9 @@ async function sendEstimate(quoteId: string) {
     tenantId: q.tenant_id,
     quoteId,
     kind: "estimate",
-    to: realContactAllowed() ? q.email : null,
+    to: q.email, // the visitor's own address; notifyOwner falls back to the inbox if no email provider is configured
     subject: `Your estimate from ${q.t.business_name.replace(/\s*\(demo\)\s*/i, "")}`,
-    body: `Hi ${q.name.split(" ")[0]},\n\nThanks for sending photos. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from your photos. We'll confirm the final price when we see the job in person.`,
+    body: `Hi ${q.name.split(" ")[0]},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
   });
   const rows = await query<{ created_at: string; estimate_sent_at: string }>(
     "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
@@ -287,7 +286,7 @@ async function sendEstimate(quoteId: string) {
   if (via === "duplicate") return;
   const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
   const s = Math.max(1, Math.round(ms / 1000));
-  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (demo: no email sent)"}`);
+  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (no email provider configured, link shown on screen)"}`);
 }
 
 async function recordRenderFailed(quoteId: string, index: number) {
@@ -309,7 +308,8 @@ async function markEstimateFailed(quoteId: string) {
  * (sends Idempotency-Key = quoteId) -> synced / retry / failed. Throwing
  * RetryableError makes Workflow re-run only this step after the delay, up to
  * maxRetries (below). The same key on every attempt is what yields one CRM receipt.
- * Only a sample persona and masked labels are sent: the CRM mock has a public page.
+ * The lead carries the visitor's name and phone (email and message are not sent). The CRM mock has
+ * a public page, so business and service labels are generic and the page masks names and phones.
  */
 async function syncToCrmStep(quoteId: string) {
   "use step";

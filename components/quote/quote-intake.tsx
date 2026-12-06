@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Images, Trash2, Video,
+  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, MessageSquare, Images, Trash2, Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
 import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
+import { contactErrors } from "@/lib/contact";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
 export type IntakeProps = {
@@ -28,9 +29,6 @@ export type IntakeProps = {
   promise: string;
   detailPlaceholder: string;
   samples: readonly { key: string; src: string; label: string }[];
-  contact: { name: string; phone: string; email: string; address: string };
-  /** false in the public demo: the server uses the sample contact, whatever is sent. */
-  realContact: boolean;
 };
 
 type Shot = { key: string; preview: string; status: "uploading" | "ready" | "error"; id?: string; label: string };
@@ -78,9 +76,10 @@ export function QuoteIntake(p: IntakeProps) {
   // returning to Details doesn't wipe what the customer already typed.
   // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
   const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
-  const [details, setDetails] = useState({ message: "", ...p.contact });
+  const [details, setDetails] = useState({ message: "", name: "", phone: "", email: "", address: "" });
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"name" | "phone" | "email" | "address", string>>>({});
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setDetails((d) => ({ ...d, [k]: e.target.value }));
+    { setDetails((d) => ({ ...d, [k]: e.target.value })); setFieldErrors((f) => ({ ...f, [k]: undefined })); }
   const fileInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef(false);
@@ -235,6 +234,12 @@ export function QuoteIntake(p: IntakeProps) {
       setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
       return;
     }
+    const bad = contactErrors(details);
+    if (bad) {
+      setFieldErrors(bad);
+      setError("Please fix the highlighted details so we know where to send your estimate.");
+      return;
+    }
     submitting.current = true;
     const fd = new FormData(event.currentTarget);
     setSending(true);
@@ -243,10 +248,10 @@ export function QuoteIntake(p: IntakeProps) {
       tenantId: p.tenantId,
       service: service ?? "",
       message: designRequestNote(designIdeaId, details.message),
-      name: details.name,
-      phone: details.phone,
-      email: details.email,
-      address: details.address,
+      name: details.name.trim(),
+      phone: details.phone.trim(),
+      email: details.email.trim(),
+      address: details.address.trim(),
       mediaIds: ready.map((s) => s.id),
       ...(conciergeDesign ? { design: conciergeDesign } : {}),
     };
@@ -378,7 +383,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </Button>
                     {p.samples.length > 0 && (
                       <Button type="button" variant="secondary" size="sm" onClick={addSamples} disabled={uploading || shots.length >= MAX_PHOTOS}>
-                        <Images aria-hidden /> Use sample photos
+                        <Images aria-hidden /> Try with an example yard
                       </Button>
                     )}
                   </div>
@@ -386,7 +391,7 @@ export function QuoteIntake(p: IntakeProps) {
                 </div>
                 <input ref={fileInput} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">No photos handy? Continue without them and we&apos;ll estimate from your description.</p>
+              <p className="mt-3 text-xs text-muted-foreground">No photos handy? Continue without them and we&apos;ll estimate from your description, or try the example yard to see how it works.</p>
             </div>
           )}
 
@@ -403,18 +408,19 @@ export function QuoteIntake(p: IntakeProps) {
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">Where should we send it?</span>
-                  {!p.realContact && <Badge variant="muted"><Lock aria-hidden /> Demo: sample contact</Badge>}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {([["name", "Name", "name"], ["phone", "Mobile", "tel"], ["email", "Email", "email"], ["address", "Property address", "street-address"]] as const).map(([field, label, auto]) => (
                     <div key={field} className="space-y-1.5">
                       <Label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</Label>
-                      <Input id={`${id}-${field}`} name={field} autoComplete={p.realContact ? auto : "off"} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                        value={p.realContact ? details[field] : p.contact[field]} onChange={setDetail(field)} readOnly={!p.realContact} required={p.realContact && field !== "address"} className={cn(!p.realContact && "bg-muted text-muted-foreground")} />
+                      <Input id={`${id}-${field}`} name={field} autoComplete={auto} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+                        value={details[field]} onChange={setDetail(field)} required maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
+                        aria-invalid={Boolean(fieldErrors[field])} aria-describedby={fieldErrors[field] ? `${id}-${field}-err` : undefined} />
+                      {fieldErrors[field] && <p id={`${id}-${field}-err`} className="text-xs text-red-700">{fieldErrors[field]}</p>}
                     </div>
                   ))}
                 </div>
-                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">Sample contact details are used and email is off. Your estimate opens here. Please don’t include personal details in photos or notes.</p>}
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">We use these only to send your estimate and follow up. Your estimate opens here as soon as it&apos;s ready, and we email the link too when email is set up. Please don&apos;t include other people&apos;s details in photos or notes.</p>
               </div>
               <div className="flex items-center gap-3 rounded-lg bg-brand-soft/60 px-3 py-2.5 text-sm">
                 <span className="flex -space-x-2">

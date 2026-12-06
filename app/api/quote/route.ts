@@ -4,7 +4,7 @@ import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
-import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
+import { ContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
@@ -21,10 +21,11 @@ const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/, "Unknown business."),
   service: z.string().trim().max(80).optional(),
   message: z.string().trim().max(800).optional(),
-  name: z.string().trim().max(80).optional(),
-  phone: z.string().trim().max(24).optional(),
-  email: z.string().trim().max(120).optional(),
-  address: z.string().trim().max(160).optional(),
+  // Contact details are the visitor's own and are validated by ContactSchema below.
+  name: z.string().max(200).optional(),
+  phone: z.string().max(80).optional(),
+  email: z.string().max(200).optional(),
+  address: z.string().max(400).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
   design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12, "Invalid design.").optional(), // designer concierge selections, validated by parseDesign
   idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
@@ -73,15 +74,10 @@ export async function POST(req: Request) {
   );
   const service = live?.content_json?.services?.find((item) => item.name === q.service)?.name ?? null;
 
-  // Public demo: the server substitutes a sample persona, so no real person's
-  // details are stored or pushed to the CRM. See lib/demo.ts.
-  const real = realContactAllowed();
-  const contact = {
-    name: (real && q.name) || SAMPLE_CONTACT.name,
-    phone: (real && q.phone && /^[0-9()+.\-\s]{7,20}$/.test(q.phone) ? q.phone : null) || SAMPLE_CONTACT.phone,
-    email: (real && q.email && z.string().email().safeParse(q.email).success ? q.email : null) || SAMPLE_CONTACT.email,
-    address: (real && q.address) || SAMPLE_CONTACT.address,
-  };
+  // The visitor's own details, validated here whatever the browser checked. Nothing is substituted.
+  const checked = ContactSchema.safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
+  if (!checked.success) return NextResponse.json({ error: checked.error.issues[0]?.message ?? "Please check your contact details." }, { status: 400 });
+  const contact = checked.data;
 
   // Concierge selections: clean them (bad fields fall back to defaults) and only keep
   // them for a landscaping site. The estimate is then priced from these, not re-guessed.

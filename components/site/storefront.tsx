@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
 import { ServiceIcon } from "@/components/icon";
-import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
 import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
@@ -50,7 +49,7 @@ function Header({ site, treatment, preview }: P) {
       <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
       {demo && (
         <div className="bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground/85">
-          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Use sample details for requests.
+          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Your estimate request and details are real and go to our team, not to a customer of this business.
         </div>
       )}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
@@ -308,7 +307,6 @@ function Quote({ site, preview, treatment, profile }: P) {
               tenantId={t.id} businessName={t.business_name} services={c.services.map((s) => s.name)} treatment={treatment}
               photoAsk={profile.photoAsk} photoHint={profile.photoHint} promise={profile.promise} detailPlaceholder={profile.detailPlaceholder}
               samples={SAMPLE_PHOTOS[treatment].map(({ key, src, label }) => ({ key, src, label }))}
-              contact={SAMPLE_CONTACT} realContact={realContactAllowed()}
             />
           )}
         </div>

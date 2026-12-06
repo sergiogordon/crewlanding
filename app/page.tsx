@@ -63,7 +63,7 @@ export default function Presentation() {
         </section>
         <section className="paper-band" id="pilot"><div className="folio-shell py-14 sm:py-20"><p className="folio-kicker">03 / Rollout</p><h2 className="folio-head">One crew. One service. Thirty days.</h2>
           <ol className="folio-steps mt-8 grid gap-6 md:grid-cols-3">{pilot.map(([title,body], i) => <li key={title}><span className="folio-number">0{i+1}</span><h3 className="mt-3 text-xl font-semibold tracking-tight">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p></li>)}</ol>
-          <p className="mt-7 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilot targets, not observed results: a first estimate in five minutes, a receipt for every CRM delivery and a human callback within an hour. Sample businesses, prices and contacts are fictional. The demo does not send real email.</p>
+          <p className="mt-7 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilot targets, not observed results: a first estimate in five minutes, a receipt for every CRM delivery and a human callback within an hour. The businesses and the cost sheet behind the prices are fictional. Your own contact details are real inputs, used only for your estimate.</p>
           <Suspense fallback={null}><LiveCounters /></Suspense>
         </div></section>
         <section className="folio-shell py-12"><details className="engineering-notes"><summary>Technical notes <span>Architecture &amp; safeguards</span></summary><dl className="space-y-5 py-6">{design.map(([t,d]) => <div key={t}><dt className="font-semibold">{t}</dt><dd className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">{d}</dd></div>)}</dl><a href="https://github.com/sergiogordon/site-builder/blob/main/docs/WALKTHROUGH.md" className="text-link">Architecture walkthrough <ArrowUpRight size={15} aria-hidden /></a></details></section>
@@ -125,7 +125,7 @@ async function PhoneQr({ url }: { url: string }) {
   return (
     <div className="mt-6 hidden max-w-md items-center gap-4 border-t pt-4 lg:flex">
       <div className="size-16 shrink-0 rounded-md bg-white p-2 [&_svg]:size-full" role="img" aria-label="QR code for the demo quote form" dangerouslySetInnerHTML={{ __html: svg }} />
-      <p className="text-sm text-muted-foreground"><span className="block font-medium text-foreground">Open the sample on your phone</span>Scan to open the form. Choose <span className="font-medium">Use sample photos</span> to try it without uploading anything.</p>
+      <p className="text-sm text-muted-foreground"><span className="block font-medium text-foreground">Open it on your phone</span>Scan to open the form, then add photos of your own yard. <span className="font-medium">Try with an example yard</span> is there if you just want to look around.</p>
     </div>
   );
 }

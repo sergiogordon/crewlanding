@@ -34,7 +34,7 @@ export function LandscapeStudio() {
           ))}
         </div>
         <DesignerConcierge />
-        <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. In this demo, a brief opens a sample estimate; it does not book a consultation or send an email.</p>
+        <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. Sending a brief opens your estimate, priced from the details you give us; it doesn't book a consultation.</p>
       </div>
     </section>
   );
