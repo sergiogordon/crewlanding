@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
-  applyPatch, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, designBrief, interpret, money, priceDesign, STYLES,
+  applyPatch, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, designBrief, interpret, money, parseSize, priceDesign, sizePatch, STYLES,
   type ConciergeBriefDetail, type Design, type Style,
 } from "@/lib/concierge/design";
 import { DesignPreview } from "./design-preview";
@@ -69,12 +69,13 @@ export function DesignerConcierge() {
   /** Built-in interpreter: same patch, same pricing, no network. */
   const applyOffline = useCallback((userText: string, note?: string) => {
     const before = designRef.current;
-    const { patch, understood } = interpret(userText, before);
+    const { patch, understood, notes } = interpret(userText, before);
     const after = applyPatch(before, patch);
     setDesign(after);
+    const caps = notes?.length ? ` ${notes.join(". ")}.` : "";
     say("concierge", understood
-      ? `${describeChange(before, after)} The estimate below is updated.${note ? ` (${note})` : ""}`
-      : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, or the style (classic, modern, artistic). What would you like to try?");
+      ? `${describeChange(before, after)}${caps} The estimate below is updated.${note ? ` (${note})` : ""}`
+      : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, the style (classic, modern, artistic), or the bed size (like 400 sq ft or 20x20). What would you like to try?");
   }, [say]);
 
   const settle = useCallback((applied: { design: Design; reply: string } | null) => {
@@ -118,8 +119,14 @@ export function DesignerConcierge() {
       }
     }
     if (!sawTool && !words) return;
+    // A size the homeowner stated always reaches the price, even if the model skipped it.
+    const size = parseSize(run.userText);
+    next = applyPatch(next, sizePatch(size));
     const changed = describeChange(run.before, next);
-    settle({ design: next, reply: words || `${changed} The estimate below is updated.` });
+    const caps = size.notes.length ? ` ${size.notes.join(". ")}.` : "";
+    // The model's words are shown only if they claim no bed size we didn't price; otherwise use our own.
+    const reply = words && !claimsUnpricedSize(words, next) ? words : `${changed}${caps} The estimate below is updated.`;
+    settle({ design: next, reply });
   }, [agent.messages, agent.status, agent.error, settle]);
 
   // Fallback: if there's no token, the agent errors, or nothing answers in EVE_TIMEOUT_MS, settle(null)
