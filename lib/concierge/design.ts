@@ -181,9 +181,15 @@ export function designScope(d: Design): ScopeLine[] {
 /**
  * Design -> scope -> priceScope() -> Pricing. The concierge UI, the brief and the
  * server-side estimate all call this same path, which is why the number on the
- * page is the number on the quote. priceScope turns the subtotal into a range
- * (-10% / +15%, rounded to $50). The starting design works out to roughly
- * $2,150-$2,800; each change the homeowner makes moves it from there.
+ * page is the number on the quote. How priceScope derives the estimate:
+ *  - inputs: the scope lines (SKU + quantity) from designScope, the concierge
+ *    cost sheet (unit cost, labor minutes per unit) and the labor rate / markup;
+ *  - per line: materials = qty x unit cost x (1 + markup), labor = labor hours x
+ *    hourly rate, line total = materials + labor;
+ *  - roll-up: line totals sum to a subtotal, which is widened into a low/high
+ *    range (about 10% under, 15% over, rounded outward) so the homeowner sees a
+ *    range rather than a single committed number.
+ * Each change the homeowner makes alters the scope, so the range moves with it.
  */
 export function priceDesign(d: Design): Pricing {
   return priceScope(designScope(d), CONCIERGE_SHEET, CONCIERGE_PRICING);
