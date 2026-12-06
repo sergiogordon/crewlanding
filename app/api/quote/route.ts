@@ -16,8 +16,9 @@ import { quoteFollowUp } from "@/workflows/quote-follow-up";
 //   -> start(quoteFollowUp, [id]) in workflows/quote-follow-up.ts, which fans out to the CRM sync
 //      (lib/crm.ts -> crm-mock/worker.js) and the estimate (priced from the design, no model).
 // The quote id created here is also the CRM's Idempotency-Key, so everything downstream retries safely.
+const MAX_BODY_BYTES = 16_384;
 const QuoteSchema = z.object({
-  tenantId: z.string().min(3).max(40),
+  tenantId: z.string().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/, "Unknown business."),
   service: z.string().trim().max(80).optional(),
   message: z.string().trim().max(800).optional(),
   name: z.string().trim().max(80).optional(),
@@ -25,7 +26,7 @@ const QuoteSchema = z.object({
   email: z.string().trim().max(120).optional(),
   address: z.string().trim().max(160).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
-  design: z.record(z.string(), z.unknown()).optional(), // designer concierge selections, validated by parseDesign
+  design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12, "Invalid design.").optional(), // designer concierge selections, validated by parseDesign
   idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
   company: z.string().optional(), // honeypot
 });
@@ -37,7 +38,10 @@ const QuoteSchema = z.object({
  * workflow. If the workflow can't start, the lead is still in the dashboard.
  */
 export async function POST(req: Request) {
+  // The form sends well under 4 KB of JSON; refuse anything large before parsing it.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ error: "That request is too large." }, { status: 413 });
   const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "Please check the form." }, { status: 400 });
   const tenantId = typeof body?.tenantId === "string" ? body.tenantId : null;
 
   const verdict = await checkBotId();

@@ -6,6 +6,14 @@
 import { defineAgent } from "eve";
 
 // A small, fast model is enough: it only turns a sentence into a design patch.
+// Resilience: if the primary model errors or is overloaded, AI Gateway retries the same
+// request on these models in order (the same fallback chain the estimate and site-draft
+// calls use). If every model fails, the page's own offline helper takes over.
 export default defineAgent({
   model: "anthropic/claude-haiku-5.5",
+  modelOptions: {
+    providerOptions: {
+      gateway: { models: ["openai/gpt-5-mini", "deepseek/deepseek-v4-flash"] },
+    },
+  },
 });

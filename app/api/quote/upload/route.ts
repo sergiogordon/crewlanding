@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   const file = form?.get("file");
   const tenantId = String(form?.get("tenantId") ?? "");
   const sample = String(form?.get("sample") ?? "");
-  if (!(file instanceof File) || !tenantId) return NextResponse.json({ error: "Missing photo." }, { status: 400 });
+  if (!(file instanceof File) || !tenantId || tenantId.length > 40) return NextResponse.json({ error: "Missing photo." }, { status: 400 });
   if (!TYPES.has(file.type)) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 415 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "That photo is too large." }, { status: 413 });
 

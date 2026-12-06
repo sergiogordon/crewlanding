@@ -19,6 +19,7 @@ import { DesignPreview } from "./design-preview";
 type Turn = { id: number; role: "user" | "concierge"; text: string };
 const SUGGESTIONS = ["Black mulch", "Roses instead of hedges", "More color", "Scale up the stones", "Make it modern", "Something artistic"];
 const EVE_TIMEOUT_MS = 15_000;
+const ASSISTANT_COOLDOWN_MS = 60_000;
 
 const GREETING: Turn = { id: 0, role: "concierge", text: "Tell me how you'd like the front bed to change. Try black mulch, roses instead of hedges, more color, bigger stones, or a modern or artistic feel. The picture and the estimate update as we go." };
 
@@ -38,7 +39,9 @@ export function DesignerConcierge() {
   const designRef = useRef(design);
   const nextId = useRef(1);
   const token = useRef<{ value: string; at: number } | null>(null);
-  const eveOffline = useRef(false);
+  // Set when the assistant fails; after a cool-down the next message tries it again.
+  const eveOffline = useRef(0);
+  const [failed, setFailed] = useState<{ text: string; before: Design } | null>(null);
   const seenCalls = useRef(new Set<string>());
   const inFlight = useRef<{ before: Design; sentAt: number; messageCount: number; userText: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const inputId = useId();
@@ -54,7 +57,7 @@ export function DesignerConcierge() {
   async function getToken() {
     const cached = token.current;
     if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
-    const res = await fetch("/api/concierge/token", { method: "POST" });
+    const res = await fetch("/api/concierge/token", { method: "POST", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return null;
     const data = (await res.json()) as { token?: string };
     if (!data.token) return null;
@@ -88,9 +91,10 @@ export function DesignerConcierge() {
       setDesign(applied.design);
       say("concierge", applied.reply);
     } else {
-      eveOffline.current = true;
+      eveOffline.current = Date.now();
       void Promise.resolve(agent.cancel()).catch(() => undefined);
-      applyOffline(run.userText, "the design assistant is offline, so I used the built-in helper");
+      setFailed({ text: run.userText, before: run.before });
+      applyOffline(run.userText, "the design assistant didn't answer, so I used the built-in helper");
     }
   }, [agent, applyOffline, say]);
 
@@ -131,16 +135,22 @@ export function DesignerConcierge() {
 
   // Fallback: if there's no token, the agent errors, or nothing answers in EVE_TIMEOUT_MS, settle(null)
   // switches to the offline interpreter so the demo never dead-ends.
-  async function send(raw: string) {
+  async function send(raw: string, again = false) {
     const userText = raw.trim().slice(0, 300);
     if (!userText || thinking) return;
     setText("");
     setHandedOff(false);
-    say("user", userText);
-    if (eveOffline.current) return applyOffline(userText);
+    setFailed(null);
+    if (!again) say("user", userText);
+    if (eveOffline.current && Date.now() - eveOffline.current < ASSISTANT_COOLDOWN_MS) return applyOffline(userText);
     let ok = false;
     try { ok = Boolean(await getToken()); } catch { ok = false; }
-    if (!ok) { eveOffline.current = true; return applyOffline(userText, "the design assistant is offline, so I used the built-in helper"); }
+    if (!ok) {
+      eveOffline.current = Date.now();
+      setFailed({ text: userText, before: designRef.current });
+      return applyOffline(userText, "the design assistant isn't reachable, so I used the built-in helper");
+    }
+    eveOffline.current = 0;
     setThinking(true);
     const before = designRef.current;
     const timer = setTimeout(() => settle(null), EVE_TIMEOUT_MS);
@@ -151,6 +161,17 @@ export function DesignerConcierge() {
     } catch {
       settle(null);
     }
+  }
+
+  // The helper already applied that request, so undo it before asking the assistant again;
+  // otherwise a relative ask like "more color" would be applied twice.
+  function retryAssistant() {
+    if (!failed || thinking) return;
+    const { text: again, before } = failed;
+    designRef.current = before;
+    setDesign(before);
+    eveOffline.current = 0;
+    void send(again, true);
   }
 
   function setStyle(style: Style) {
@@ -200,6 +221,12 @@ export function DesignerConcierge() {
                   </p>
                 ))}
                 {thinking && <p className="mr-8 text-sm text-muted-foreground" role="status">Adjusting the design…</p>}
+                {failed && !thinking && (
+                  <p className="mr-8 text-xs text-muted-foreground" role="status">
+                    The design assistant is slow right now, so the built-in helper answered. {" "}
+                    <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={retryAssistant}>Ask the assistant again</button>
+                  </p>
+                )}
               </ScrollAreaContent>
             </ScrollAreaViewport>
             <ScrollAreaScrollbar><ScrollAreaThumb /></ScrollAreaScrollbar>
