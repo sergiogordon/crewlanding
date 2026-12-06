@@ -12,9 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
   applyPatch, AREA_RANGE, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, designBrief, interpret, money, parseSize, priceDesign, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STYLES,
-  type ConciergeBriefDetail, type Design, type Style,
+  type BriefPhoto, type ConciergeBriefDetail, type Design, type Style,
 } from "@/lib/concierge/design";
 import { DesignPreview } from "./design-preview";
+import { YardRender } from "./yard-render";
 
 type Turn = { id: number; role: "user" | "concierge"; text: string };
 const SUGGESTIONS = ["Black mulch", "Roses instead of hedges", "More color", "Scale up the stones", "Make it modern", "Something artistic"];
@@ -30,12 +31,14 @@ const GREETING: Turn = { id: 0, role: "concierge", text: "Tell me how you'd like
  * interpreter so the demo never dead-ends. Both paths end in the same
  * applyPatch(), and the price always comes from priceDesign().
  */
-export function DesignerConcierge({ business = "Brazos Valley Landscaping" }: { business?: string }) {
+export function DesignerConcierge({ business = "Brazos Valley Landscaping", tenantId, samples = [] }: { business?: string; tenantId?: string; samples?: readonly { key: string; src: string; label: string }[] }) {
   const [design, setDesign] = useState<Design>(DEFAULT_DESIGN);
   const [turns, setTurns] = useState<Turn[]>([GREETING]);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
   const [handedOff, setHandedOff] = useState(false);
+  // The visitor's own yard photo, if they added one here. It goes with the quote so the estimate draws on it too.
+  const yardPhoto = useRef<BriefPhoto | null>(null);
   // The price below is only for the visitor's own yard once they have said how big it is (typed here,
   // stated in chat, or by choosing the example bed on purpose). Until then it is the example bed.
   const [sizeChosen, setSizeChosen] = useState(false);
@@ -218,7 +221,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping" }: { 
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
     if (!sized) { setSizeError("Tell me your bed size first (or start with a typical bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
-    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design } }));
+    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design, ...(yardPhoto.current ? { photos: [yardPhoto.current] } : {}) } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -234,7 +237,12 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping" }: { 
       </CardHeader>
       <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.15fr_1fr]">
         <div className="p-4 sm:p-6">
-          <DesignPreview design={design} />
+          {tenantId ? (
+            <YardRender
+              tenantId={tenantId} design={design} samples={samples} onPhoto={(p) => { yardPhoto.current = p; setHandedOff(false); }}
+              fallback={<DesignPreview design={design} />}
+            />
+          ) : <DesignPreview design={design} />}
           <div className="mt-4">
             <p id={`${inputId}-style`} className="mb-1.5 text-xs font-medium text-muted-foreground">Style</p>
             <SegmentedControl aria-labelledby={`${inputId}-style`} value={design.style} onValueChange={(v) => v && setStyle(v as Style)} className="segmented">

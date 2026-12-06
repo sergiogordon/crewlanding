@@ -4,7 +4,7 @@ import { LANDSCAPE_IDEAS } from "@/lib/landscape-ideas";
 import { DesignerConcierge } from "@/components/concierge/designer-concierge";
 import { ScrollToHash } from "./scroll-to-hash";
 
-export function LandscapeStudio({ business = "Brazos Valley Landscaping" }: { business?: string }) {
+export function LandscapeStudio({ business = "Brazos Valley Landscaping", tenantId, samples }: { business?: string; tenantId?: string; samples?: readonly { key: string; src: string; label: string }[] }) {
   return (
     <section id="design-studio" aria-labelledby="studio-heading" className="scroll-mt-20 border-y bg-secondary/45">
       <ScrollToHash id="design-studio" />
@@ -33,7 +33,7 @@ export function LandscapeStudio({ business = "Brazos Valley Landscaping" }: { bu
             </article>
           ))}
         </div>
-        <DesignerConcierge business={business} />
+        <DesignerConcierge business={business} tenantId={tenantId} samples={samples} />
         <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. Sending a brief opens your estimate, priced from the details you give us; it doesn't book a consultation.</p>
       </div>
     </section>

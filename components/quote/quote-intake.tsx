@@ -128,9 +128,19 @@ export function QuoteIntake(p: IntakeProps) {
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
-      const { brief, design } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
+      const { brief, design, photos } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
       if (typeof brief !== "string" || !brief) return;
       setConciergeDesign(design ?? null);
+      // The yard photo the visitor added in the concierge is already uploaded: reuse it, so the estimate
+      // draws the design on the same photo (and finds the rendering the preview already made).
+      if (photos?.length) {
+        setShots((prev) => {
+          const have = new Set(prev.map((x) => x.id));
+          const add = photos.filter((ph) => !have.has(ph.id)).slice(0, Math.max(0, MAX_PHOTOS - prev.length))
+            .map((ph): Shot => ({ key: ph.id, preview: ph.url, status: "ready", id: ph.id, label: ph.label }));
+          return add.length ? [...prev, ...add] : prev;
+        });
+      }
       setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
       // Carry the category too: a service the visitor already picked wins; otherwise use the
       // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".

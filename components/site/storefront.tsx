@@ -360,7 +360,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
         <HowItWorks {...props} />
         <Services {...props} />
         <About {...props} />
-        {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} />}
+        {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} tenantId={site.tenant.id} samples={SAMPLE_PHOTOS.landscaping} />}
         <Quote {...props} />
         <Faq {...props} />
       </main>

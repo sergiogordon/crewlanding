@@ -82,6 +82,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
   const lead = view.photos[0];
   const render = lead ? view.renders.find((r) => r.index === lead.index) : undefined;
   const reading = view.stage === "received" || view.stage === "reading";
+  const renderFailed = !render && view.steps.some((st) => st.type === "render_skipped");
 
   return (
     <div className="pt-8 sm:pt-12">
@@ -103,7 +104,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={lead.url} alt="Your photo" className={cn("absolute inset-0 size-full object-cover transition-[filter] duration-700", !render && !reading && visual && "saturate-[0.85]")} />
               {reading && <span className="absolute inset-x-0 top-0 h-1/3 animate-[scan_2.4s_ease-in-out_infinite] bg-gradient-to-b from-transparent via-white/45 to-transparent" aria-hidden />}
-              {!reading && visual && !render && <span className="absolute inset-0 animate-[sheen_2.6s_ease-in-out_infinite] bg-[linear-gradient(105deg,transparent_35%,rgba(255,255,255,0.32)_50%,transparent_65%)] bg-[length:250%_100%]" aria-hidden />}
+              {!reading && visual && !render && !renderFailed && <span className="absolute inset-0 animate-[sheen_2.6s_ease-in-out_infinite] bg-[linear-gradient(105deg,transparent_35%,rgba(255,255,255,0.32)_50%,transparent_65%)] bg-[length:250%_100%]" aria-hidden />}
               {render && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={render.url} alt="Concept drawn on your photo" className="absolute inset-0 size-full animate-[wipe_1.6s_cubic-bezier(0.65,0,0.35,1)_both] object-cover" />
@@ -111,6 +112,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
               <span className="absolute top-3 left-3 flex max-w-[85%] items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur">
                 {render ? <><ImageIcon className="size-3.5" aria-hidden /> Concept ready</>
                   : reading ? <><ScanSearch className="size-3.5" aria-hidden /> Reading your photo</>
+                  : visual && renderFailed ? <><ImageIcon className="size-3.5" aria-hidden /> Rendering unavailable</>
                   : visual ? <><PencilRuler className="size-3.5" aria-hidden /> <span className="truncate">Drawing{preview ? `: ${preview.concept.title}` : " your concept"}</span></>
                   : <><Receipt className="size-3.5" aria-hidden /> Pricing</>}
               </span>
@@ -212,6 +214,8 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
   if (!draft || !pricing) return <Failed view={view} />;
   // Pair by source index, not position: if one photo's rendering failed, the others still line up with their own photo.
   const pairs = view.renders.map((r) => ({ render: r, photo: view.photos.find((p) => p.index === r.index) })).filter((p) => p.photo !== undefined) as { render: (typeof view.renders)[number]; photo: (typeof view.photos)[number] }[];
+  // Photos that have no rendering (the model failed or timed out): show the original, say so plainly.
+  const unrendered = view.business.visual && pairs.length === 0 ? view.photos : [];
   const tel = `tel:${view.business.phone.replace(/[^0-9+]/g, "")}`;
 
   async function book() {
@@ -252,8 +256,24 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
             </Tabs>
           )}
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ImageIcon className="size-3.5" aria-hidden /> Illustrative rendering, not completed work or construction plans. Use the handle or arrow keys to compare.
+            <ImageIcon className="size-3.5" aria-hidden /> Concept rendering of the design on your photo: an illustration, not a promise of the finished result, completed work or construction plans. Use the handle or arrow keys to compare.
           </p>
+        </section>
+      )}
+
+      {unrendered.length > 0 && (
+        <section className="mt-8" aria-label="Concept rendering unavailable">
+          <figure>
+            <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-muted ring-1 ring-border sm:aspect-[16/9]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={unrendered[0].url} alt="Your original photo" className="absolute inset-0 size-full object-cover" />
+              <span className="absolute top-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">Original photo</span>
+              <span className="absolute top-3 right-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-black backdrop-blur">Rendering unavailable</span>
+            </div>
+            <figcaption className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+              <ImageIcon className="size-3.5 shrink-0" aria-hidden /> We couldn&apos;t draw the concept on your photo this time. Your estimate and price below are not affected, and a designer will work from your original photo.
+            </figcaption>
+          </figure>
         </section>
       )}
 
