@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { LANDSCAPE_IDEAS } from "@/lib/landscape-ideas";
+import { DesignerConcierge } from "@/components/concierge/designer-concierge";
 
 export function LandscapeStudio() {
   return (
@@ -30,6 +31,7 @@ export function LandscapeStudio() {
             </article>
           ))}
         </div>
+        <DesignerConcierge />
         <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. In this demo, a brief opens a sample estimate; it does not book a consultation or send an email.</p>
       </div>
     </section>

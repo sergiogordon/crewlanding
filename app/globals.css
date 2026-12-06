@@ -289,3 +289,14 @@
   .workspace nav a {min-height:2.75rem}
   .work-stats>div {padding:.75rem .6rem}
 }
+
+/* Designer concierge: UI SDK segmented control for the style choice. */
+.segmented { position: relative; isolation: isolate; display: inline-flex; gap: 2px; border-radius: .75rem; border: 1px solid var(--border); background: var(--muted); padding: 3px; }
+.segmented [data-slot="segmented-control-item"] { min-height: 2.5rem; cursor: pointer; border-radius: .55rem; padding: 0 1rem; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
+.segmented [data-slot="segmented-control-item"][data-checked], .segmented [data-slot="segmented-control-item"][aria-checked="true"] { color: var(--foreground); }
+.segmented [data-slot="segmented-control-item"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.segmented [data-slot="segmented-control-indicator"] { position: absolute; z-index: -1; border-radius: .55rem; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .12); top: var(--segmented-control-indicator-top); left: var(--segmented-control-indicator-left); width: var(--segmented-control-indicator-width); height: var(--segmented-control-indicator-height); }
+.segmented [data-slot="segmented-control-indicator"]:not([data-visible]) { display: none; }
+@media (prefers-reduced-motion: no-preference) { .segmented [data-slot="segmented-control-indicator"] { transition: top .2s, left .2s, width .2s, height .2s; } .segmented [data-slot="segmented-control-indicator"][data-activation-direction="none"] { transition: none; } }
+[data-slot="scroll-area-scrollbar"] { display: flex; width: .5rem; padding: 1px; }
+[data-slot="scroll-area-thumb"] { flex: 1; border-radius: 9999px; background: var(--border); }

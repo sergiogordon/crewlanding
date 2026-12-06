@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
+import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -97,6 +98,24 @@ export function QuoteIntake(p: IntakeProps) {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, [p.services, p.treatment]);
+
+  // The designer concierge hands its brief (design + sample range) to this form.
+  // It only fills the note and opens the details step: the one submit below is
+  // still the only thing that creates a quote, so there is one lead and one CRM receipt.
+  useEffect(() => {
+    if (p.treatment !== "landscaping") return;
+    function onBrief(event: Event) {
+      const brief = (event as CustomEvent<ConciergeBriefDetail>).detail?.brief;
+      if (typeof brief !== "string" || !brief) return;
+      setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
+      setService((current) => current ?? "");
+      focusNext.current = true;
+      setStep(1);
+      setError("");
+    }
+    window.addEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
+    return () => window.removeEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
+  }, [p.treatment]);
 
   function go(next: number) {
     focusNext.current = true;

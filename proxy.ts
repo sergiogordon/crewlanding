@@ -49,7 +49,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip Next internals, Workflow endpoints, API routes and shared showcase artwork.
-    "/((?!_next/|api/|showcase/|samples/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
+    // Skip Next internals, Workflow endpoints, API routes, the Eve agent (/eve/v1) and shared showcase artwork.
+    "/((?!_next/|api/|eve/|showcase/|samples/|\\.well-known/workflow/|favicon.ico|robots.txt|[\\w-]+\\.\\w+$).*)",
   ],
 };
