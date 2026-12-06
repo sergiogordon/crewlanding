@@ -83,13 +83,13 @@ test("the estimate draft states the quantities actually priced, and reconciles w
   const d = ask("black mulch, 400 sq ft");
   const draft = conciergeDraft(parseDesign(JSON.parse(JSON.stringify(d)))!);
   assert.ok(draft.observations.some((o) => o.includes("400 sq ft") && o.includes("77 ft")));
-  assert.ok(!draft.assumptions.join(" ").includes("sample 240"));
+  assert.ok(!draft.assumptions.join(" ").includes("example 240"));
   const sheet = conciergeSheetSnapshot();
   const priced = priceScope(draft.scope, sheet.items, sheet);
   const shown = priceDesign(d);
   assert.deepEqual([priced.low, priced.high], [shown.low, shown.high]);
-  // The default design still says "sample 240 sq ft bed".
-  assert.ok(conciergeDraft(DEFAULT_DESIGN).assumptions.join(" ").includes("sample 240 sq ft"));
+  // The default design still says "example 240 sq ft bed".
+  assert.ok(conciergeDraft(DEFAULT_DESIGN).assumptions.join(" ").includes("example 240 sq ft"));
 });
 
 test("server-side parseDesign clamps hostile sizes", () => {
