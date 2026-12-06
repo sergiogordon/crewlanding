@@ -307,7 +307,7 @@ export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 /** The note that rides along with the quote request. Short: the quote note holds 800 characters. */
 export function designBrief(d: Design, p: Pricing = priceDesign(d)) {
-  return `Designer concierge brief (sample figures): ${describeDesign(d)}. Estimated range ${money(p.low)} to ${money(p.high)}.`;
+  return `Designer concierge brief: ${describeDesign(d)}. Estimated range ${money(p.low)} to ${money(p.high)}.`;
 }
 
 // Browser event the concierge fires when the homeowner clicks "Get this quote";
@@ -335,12 +335,12 @@ export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): Estimate
   const names = p.lines.map((l) => l.name.toLowerCase());
   return {
     usable: true,
-    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from the sample cost sheet and matches the range the concierge showed.`,
+    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from a sample cost sheet and matches the range the concierge showed.`,
     observations: ["Built from your concierge selections, not read from photos", `Quantities assume a ${areaOf(d)} sq ft front bed and about ${edgeOf(d)} ft of edge`],
     concept: { title: `${d.style[0].toUpperCase()}${d.style.slice(1)} ${d.planting === "roses" ? "Rose Garden" : "Hedge Border"} Concept`, description: `${describeDesign(d)}.` },
     scope: designScope(d).map((l) => ({ sku: l.sku, qty: l.qty, why: l.why ?? "" })),
     assumptions: [areaOf(d) === SAMPLE_AREA && edgeOf(d) === SAMPLE_EDGE
-        ? "Quantities are for the sample 240 sq ft bed until someone measures"
+        ? "Quantities are for the example 240 sq ft bed, not measured at your property, until someone measures"
         : `Quantities use the ${areaOf(d)} sq ft bed and ${edgeOf(d)} ft of edge you stated, until someone measures`, "Final price is confirmed on a site visit"],
     renderPrompt: `Redraw the front bed with: ${names.join(", ")}. Style: ${d.style}. Keep it achievable in one install.`,
     confidence: "medium",

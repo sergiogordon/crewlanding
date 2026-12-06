@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
-  applyPatch, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, designBrief, interpret, money, parseSize, priceDesign, sizePatch, STYLES,
+  applyPatch, AREA_RANGE, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, designBrief, interpret, money, parseSize, priceDesign, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STYLES,
   type ConciergeBriefDetail, type Design, type Style,
 } from "@/lib/concierge/design";
 import { DesignPreview } from "./design-preview";
@@ -36,6 +36,13 @@ export function DesignerConcierge() {
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
   const [handedOff, setHandedOff] = useState(false);
+  // The price below is only for the visitor's own yard once they have said how big it is (typed here,
+  // stated in chat, or by choosing the example bed on purpose). Until then it is the example bed.
+  const [sizeChosen, setSizeChosen] = useState(false);
+  const [areaText, setAreaText] = useState("");
+  const [edgeText, setEdgeText] = useState("");
+  const [sizeError, setSizeError] = useState("");
+  const sized = sizeChosen || design.area !== SAMPLE_AREA || design.edge !== SAMPLE_EDGE;
   const designRef = useRef(design);
   const nextId = useRef(1);
   const token = useRef<{ value: string; at: number } | null>(null);
@@ -48,6 +55,10 @@ export function DesignerConcierge() {
   const pricing = priceDesign(design);
 
   useEffect(() => { designRef.current = design; }, [design]);
+  // Keep the size boxes in step when the size was stated in chat.
+  useEffect(() => {
+    if (design.area !== SAMPLE_AREA || design.edge !== SAMPLE_EDGE) { setAreaText(String(design.area ?? SAMPLE_AREA)); setEdgeText(String(design.edge ?? SAMPLE_EDGE)); }
+  }, [design.area, design.edge]);
 
   // Eve client hook. `bearer` is called per request; getToken() below mints/caches the short-lived studio token.
   const agent = useEveAgent({
@@ -174,6 +185,27 @@ export function DesignerConcierge() {
     void send(again, true);
   }
 
+  function applySize(area: number | undefined, edge: number | undefined, chosen = true) {
+    const before = designRef.current;
+    const size = { area, edge, notes: [] as string[] };
+    const after = applyPatch(before, sizePatch(size as ReturnType<typeof parseSize>));
+    setDesign(after);
+    setSizeChosen(chosen);
+    setAreaText(String(after.area ?? SAMPLE_AREA));
+    setEdgeText(String(after.edge ?? SAMPLE_EDGE));
+    say("concierge", `${describeChange(before, after)} The estimate below is updated.`);
+  }
+
+  function submitSize(e: React.FormEvent) {
+    e.preventDefault();
+    const area = Number(areaText.replace(/,/g, ""));
+    const edge = edgeText.trim() ? Number(edgeText.replace(/,/g, "")) : undefined;
+    if (!Number.isFinite(area) || area < AREA_RANGE.min || area > AREA_RANGE.max) { setSizeError(`Enter the bed area, ${AREA_RANGE.min} to ${AREA_RANGE.max.toLocaleString("en-US")} sq ft.`); return; }
+    if (edge !== undefined && (!Number.isFinite(edge) || edge < EDGE_RANGE.min || edge > EDGE_RANGE.max)) { setSizeError(`Edging length should be ${EDGE_RANGE.min} to ${EDGE_RANGE.max} ft, or leave it blank.`); return; }
+    setSizeError("");
+    applySize(Math.round(area), edge === undefined ? undefined : Math.round(edge));
+  }
+
   function setStyle(style: Style) {
     const before = designRef.current;
     if (before.style === style) return;
@@ -185,6 +217,7 @@ export function DesignerConcierge() {
   // "Get this quote": hands the whole design (not just the price) to the quote form via a window event.
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
+    if (!sized) { setSizeError("Tell me your bed size first (or use the example bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
     window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -195,9 +228,9 @@ export function DesignerConcierge() {
       <CardHeader className="gap-1 border-b bg-card px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="font-display text-xl"><Sparkles className="mr-1.5 inline size-4 text-brand" aria-hidden />Designer concierge</CardTitle>
-          <Badge variant="secondary">Demo</Badge>
+          <Badge variant="secondary">Estimate</Badge>
         </div>
-        <CardDescription>Describe a change in your own words. Sample figures only; a designer confirms any real price on site.</CardDescription>
+        <CardDescription>Describe a change in your own words and say how big your bed is. Prices come from a sample cost sheet; a designer confirms any real price on site.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.15fr_1fr]">
         <div className="p-4 sm:p-6">
@@ -247,11 +280,22 @@ export function DesignerConcierge() {
       <Separator />
       <div className="grid gap-4 bg-secondary/40 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6" aria-live="polite">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-[.14em] text-muted-foreground uppercase">Estimated range · sample figures</p>
+          <p className="font-mono text-[11px] font-semibold tracking-[.14em] text-muted-foreground uppercase">Estimated range · {sized ? "your bed size" : "example bed, not yours yet"}</p>
           <p className="mt-1 font-display text-3xl font-semibold tracking-tight" data-concierge-price>{money(pricing.low)} to {money(pricing.high)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {pricing.lines.length} items · materials {money(pricing.materials)} · labor {money(pricing.labor)} · {pricing.laborHours} crew hours
           </p>
+          <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={submitSize} aria-label="Your bed size">
+            <label className="text-xs text-muted-foreground">Bed area (sq ft)
+              <Input id={`${inputId}-area`} inputMode="numeric" className="mt-1 h-8 w-28" value={areaText} onChange={(e) => setAreaText(e.target.value)} placeholder="e.g. 400" maxLength={5} />
+            </label>
+            <label className="text-xs text-muted-foreground">Edging (ft, optional)
+              <Input inputMode="numeric" className="mt-1 h-8 w-28" value={edgeText} onChange={(e) => setEdgeText(e.target.value)} placeholder="auto" maxLength={4} />
+            </label>
+            <Button type="submit" size="sm" variant="outline" className="h-8">Price my bed</Button>
+            {!sized && <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => applySize(SAMPLE_AREA, SAMPLE_EDGE)}>Use the example {SAMPLE_AREA} sq ft bed</Button>}
+          </form>
+          {sizeError && <p role="alert" className="mt-1.5 text-xs text-red-700">{sizeError}</p>}
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
             {pricing.lines.slice(0, 4).map((l) => <li key={l.sku}>{l.name}: {money(l.total)}</li>)}
           </ul>
