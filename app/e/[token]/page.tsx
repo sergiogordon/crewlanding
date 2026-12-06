@@ -42,7 +42,7 @@ async function Estimate({ params }: Props) {
             <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"><SiteMark treatment={treatment} className="size-[18px]" /></span>
             {view.business.name}
           </span>
-          <span className="hidden text-sm text-muted-foreground sm:block">{view.customer.service ?? "Estimate"} · requested {new Date(view.createdAt).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })}</span>
+          <span className="hidden text-sm text-muted-foreground sm:block">{view.customer.service ?? "Estimate"} · requested {new Date(view.createdAt).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })} CT</span>
         </div>
       </header>
       <main id="content"><EstimateLive initial={view} /></main>

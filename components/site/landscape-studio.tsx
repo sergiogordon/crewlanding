@@ -2,10 +2,12 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { LANDSCAPE_IDEAS } from "@/lib/landscape-ideas";
 import { DesignerConcierge } from "@/components/concierge/designer-concierge";
+import { ScrollToHash } from "./scroll-to-hash";
 
 export function LandscapeStudio() {
   return (
     <section id="design-studio" aria-labelledby="studio-heading" className="scroll-mt-20 border-y bg-secondary/45">
+      <ScrollToHash id="design-studio" />
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <div className="grid items-end gap-4 md:grid-cols-[1fr_.8fr] md:gap-10">
           <div>
