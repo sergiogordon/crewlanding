@@ -1,5 +1,6 @@
 import { generateImage, generateText, Output } from "ai";
 import { gateway } from "@ai-sdk/gateway";
+import { z } from "zod";
 import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
 import type { CostItem } from "./pricing";
@@ -165,6 +166,39 @@ export async function editWithModel(
   } catch (err) {
     await logGeneration(ctx, model, false, false, Date.now() - started);
     throw err;
+  }
+}
+
+export type YardVerdict = "yard" | "not_yard" | "unknown";
+
+/**
+ * Cheap gate before an image edit: is this a real photo of a yard, garden or house exterior?
+ * One small vision call with a short timeout. Anything that goes wrong returns "unknown" so the
+ * caller can fail open (draw, but keep the honest label); only a clear "no" blocks the drawing.
+ */
+export async function checkYardPhoto(photo: Photo, ctx: { orgId: string; tenantId: string }, opts: { timeoutMs?: number } = {}): Promise<YardVerdict> {
+  const started = Date.now();
+  try {
+    const res = await generateText({
+      model: VISION_MODEL(),
+      system: "You screen photos sent to a landscaping company. Answer only with the requested JSON.",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: "Is this a real camera photograph of an outdoor residential or commercial area where landscaping could be designed: a yard, lawn, garden bed, planting strip, driveway edge or the exterior of a house or building? Answer isYard=false for flat or synthetic graphics, solid colors, drawings, screenshots, documents, indoor rooms, people, pets, products or anything else." },
+          { type: "file", data: photo.bytes, mediaType: photo.contentType },
+        ],
+      }],
+      output: Output.object({ schema: z.object({ isYard: z.boolean() }) }),
+      abortSignal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+      maxRetries: 0,
+      providerOptions: { gateway: { models: VISION_FALLBACKS(), user: ctx.orgId, tags: [`tenant:${ctx.tenantId}`, "feature:yard-photo-check"] }, openai: { reasoningEffort: "low" } },
+    });
+    await logGeneration(ctx, VISION_MODEL(), true, false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
+    return res.output.isYard ? "yard" : "not_yard";
+  } catch {
+    await logGeneration(ctx, VISION_MODEL(), false, false, Date.now() - started).catch(() => {});
+    return "unknown";
   }
 }
 

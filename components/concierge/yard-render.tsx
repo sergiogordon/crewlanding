@@ -9,7 +9,7 @@ import { renderSignature, type BriefPhoto, type Design } from "@/lib/concierge/d
 
 type Sample = { key: string; src: string; label: string };
 type Drawn = { url: string; signature: string };
-type Status = { kind: "idle" } | { kind: "drawing" } | { kind: "unavailable"; reason: string };
+type Status = { kind: "idle" } | { kind: "drawing" } | { kind: "unavailable"; reason: string; notYard?: boolean };
 
 const uploadMessage = (status?: number) =>
   status === 429 ? "Too many uploads right now. Give it a minute and try again."
@@ -98,9 +98,9 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
         signal: AbortSignal.timeout(130_000),
       });
       if (!res.ok) throw new Error(res.status === 403 ? "We couldn't verify your browser. Refresh the page and try again." : "");
-      const data = (await res.json()) as { status: "ready" | "unavailable"; url?: string; reason?: string };
+      const data = (await res.json()) as { status: "ready" | "unavailable"; url?: string; reason?: string; code?: string };
       if (data.status === "ready" && data.url) { setDrawn({ url: data.url, signature: asked }); setStatus({ kind: "idle" }); }
-      else setStatus({ kind: "unavailable", reason: data.reason || "The rendering isn't available right now." });
+      else setStatus({ kind: "unavailable", reason: data.reason || "The rendering isn't available right now.", notYard: data.code === "not_a_yard" });
     } catch (err) {
       const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
       setStatus({ kind: "unavailable", reason: timedOut ? "The drawing took too long." : err instanceof Error && err.message ? err.message : "We couldn't reach the drawing service." });
@@ -136,7 +136,9 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
           )}
           <figcaption className="mt-2 text-xs text-muted-foreground" aria-live="polite">
             {status.kind === "unavailable"
-              ? <span role="alert" className="text-foreground">Rendering unavailable: {status.reason} Your photo is shown as it is, and your estimate isn&apos;t affected.</span>
+              ? status.notYard
+                ? <span role="alert" className="text-foreground">This photo doesn&apos;t look like a yard. Try a photo of the area you want designed. Your estimate still works without a rendering.</span>
+                : <span role="alert" className="text-foreground">Rendering unavailable: {status.reason} Your photo is shown as it is, and your estimate isn&apos;t affected.</span>
               : stale ? "Your design changed after this was drawn. Redraw to see the latest."
               : drawn ? "Concept rendering of your design on your photo. An illustration of the plan, not a promise of the finished result."
               : "Your design isn't drawn on this photo yet."}

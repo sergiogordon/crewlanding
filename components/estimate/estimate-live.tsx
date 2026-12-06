@@ -215,6 +215,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
   // Pair by source index, not position: if one photo's rendering failed, the others still line up with their own photo.
   const pairs = view.renders.map((r) => ({ render: r, photo: view.photos.find((p) => p.index === r.index) })).filter((p) => p.photo !== undefined) as { render: (typeof view.renders)[number]; photo: (typeof view.photos)[number] }[];
   // Photos that have no rendering (the model failed or timed out): show the original, say so plainly.
+  const notYard = view.steps.some((st) => st.type === "render_skipped" && st.detail?.startsWith("This photo doesn't look like a yard"));
   const unrendered = view.business.visual && pairs.length === 0 ? view.photos : [];
   const tel = `tel:${view.business.phone.replace(/[^0-9+]/g, "")}`;
 
@@ -271,7 +272,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
               <span className="absolute top-3 right-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-black backdrop-blur">Rendering unavailable</span>
             </div>
             <figcaption className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-              <ImageIcon className="size-3.5 shrink-0" aria-hidden /> We couldn&apos;t draw the concept on your photo this time. Your estimate and price below are not affected, and a designer will work from your original photo.
+              <ImageIcon className="size-3.5 shrink-0" aria-hidden /> {notYard ? "This photo doesn't look like a yard, so we didn't draw on it. Try a photo of the area you want designed. Your estimate and price below are not affected." : "We couldn't draw the concept on your photo this time. Your estimate and price below are not affected, and a designer will work from your original photo."} A designer will work from your original photo.
             </figcaption>
           </figure>
         </section>

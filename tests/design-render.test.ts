@@ -35,6 +35,7 @@ function deps(edit: (model: string) => Promise<typeof RESULT | null>, over: Part
       budgetLeft: async () => 10,
       edit: async (model: string) => { calls.push(model); return edit(model); },
       models: () => ["primary/image", "fallback/image"],
+      checkYard: async () => "yard" as const,
       maxInputPx: 1280,
       timeoutMs: 1000,
       ...over,
@@ -45,7 +46,7 @@ const input = (tenantId: string, over: Record<string, unknown> = {}) => ({ photo
 
 test("the prompt carries the exact materials, edging, plants, stone and size", () => {
   const p = d.buildRenderPrompt(design({ mulch: "black", stones: 3, planting: "roses", color: 3, area: 400, edge: 80 }));
-  for (const must of ["black dyed mulch", "cobble", "4 to 8 in", "shrub roses", "chopped-limestone edging, about 80 ft", "400 sq ft", "full seasonal flower color", "Keep the house"]) {
+  for (const must of ["black dyed mulch", "cobble", "4 to 8 in", "shrub roses", "chopped-limestone edging, about 80 ft", "400 sq ft", "full seasonal flower color"]) {
     assert.ok(p.includes(must), `missing: ${must}`);
   }
   const modern = d.buildRenderPrompt(design({ style: "modern", planting: "hedge" }));
@@ -137,4 +138,54 @@ test("two simultaneous asks for the same drawing make one model call", async () 
   const [a, b] = await Promise.all([dr.renderDesignOnPhoto(input("tr1", { design: dsn }), slow.deps), dr.renderDesignOnPhoto(input("tr1", { design: dsn }), slow.deps)]);
   assert.equal(slow.calls.length, 1);
   assert.equal(a.status === "ready" && b.status === "ready" && a.url, b.status === "ready" && b.url);
+});
+
+test("the edit prompt preserves the scene and only changes the designed bed", () => {
+  const p = d.buildRenderPrompt(design());
+  for (const must of ["Change ONLY the ground inside the designed bed", "Preserve the existing scene", "all other existing landscaping", "Do not remove, replace or restyle existing plantings outside the designed bed", "Never invent a different house or yard"]) {
+    assert.ok(p.includes(must), `missing: ${must}`);
+  }
+  assert.ok(dr.editInstruction(design()).includes("recognizably the same photograph"));
+  assert.ok(d.RENDER_PROMPT_VERSION >= 2, "old cached renders must not be reused");
+});
+
+test("a photo that is not a yard is never drawn on, and says why", async () => {
+  const flat = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 42, 42, 42, 42, 42, 42, 42, 42]), contentType: "image/jpeg" };
+  const none = deps(async () => RESULT, { checkYard: async () => "not_yard" });
+  const r = await dr.renderDesignOnPhoto(input("tr1", { photo: flat }), none.deps);
+  assert.equal(r.status, "unavailable");
+  assert.equal(r.status === "unavailable" && r.code, "not_a_yard");
+  assert.match(r.status === "unavailable" ? r.reason : "", /doesn't look like a yard/);
+  assert.equal(none.calls.length, 0, "no image model was called");
+  const key = dr.renderCacheKey({ tenantId: "tr1", photoBytes: flat.bytes, design: design() });
+  assert.equal((await q.query("select 1 from media where id = $1", [dr.cacheMediaId(key)])).length, 0, "nothing stored");
+  // The verdict is remembered for the same photo, so the estimate doesn't pay for the check again.
+  let asked = 0;
+  const again = deps(async () => RESULT, { checkYard: async () => { asked++; return "yard"; } });
+  const r2 = await dr.renderDesignOnPhoto(input("tr1", { photo: flat }), again.deps);
+  assert.equal(r2.status === "unavailable" && r2.code, "not_a_yard");
+  assert.equal(asked, 0);
+});
+
+test("if the yard check itself fails or throws, the drawing goes ahead (fail open)", async () => {
+  const photo = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 5, 5, 5, 5, 5, 5, 5, 5]), contentType: "image/jpeg" };
+  const unknown = deps(async () => RESULT, { checkYard: async () => "unknown" });
+  assert.equal((await dr.renderDesignOnPhoto(input("tr1", { photo }), unknown.deps)).status, "ready");
+  const photo2 = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 6, 6, 6, 6, 6, 6, 6, 6]), contentType: "image/jpeg" };
+  const boom = deps(async () => RESULT, { checkYard: async () => { throw new Error("vision down"); } });
+  assert.equal((await dr.renderDesignOnPhoto(input("tr1", { photo: photo2 }), boom.deps)).status, "ready");
+});
+
+test("no business name shown to visitors carries '(demo)'", async () => {
+  const { displayBusinessName } = await import("../lib/business-name");
+  const { DEMO_TENANTS } = await import("../lib/seed");
+  assert.equal(displayBusinessName("Brazos Valley Landscaping (demo)"), "Brazos Valley Landscaping");
+  assert.equal(displayBusinessName("Acme (Demo) Plumbing"), "Acme Plumbing");
+  for (const t of DEMO_TENANTS) assert.ok(!/demo/i.test(t.name), t.name);
+  // A row saved earlier with the suffix is cleaned in the page data.
+  await q.query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id) values ('t_old','t-old','Old Name (demo)','landscaping','Waco','555-0100','org_r')");
+  await q.query("insert into site_versions (id, tenant_id, content_json, status, source, published_at) values ('v_old','t_old','{}','published','seed', now())");
+  const rows = await q.query<{ business_name: string }>("select business_name from tenants where id = 't_old'");
+  assert.match(rows[0].business_name, /demo/);
+  assert.equal(displayBusinessName(rows[0].business_name), "Old Name");
 });

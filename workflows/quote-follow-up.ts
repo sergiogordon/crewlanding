@@ -1,5 +1,6 @@
 import { createHook, sleep, FatalError, RetryableError, getStepMetadata } from "workflow";
 import { contactedToken } from "@/lib/tokens";
+import { displayBusinessName } from "@/lib/business-name";
 
 /**
  * One durable run per lead (Vercel Workflow). This is the product.
@@ -163,7 +164,7 @@ async function scopeFromPhotos(quoteId: string) {
 
   const r = await readAndScope({
     photos, service: q.service, message: q.message,
-    business: q.t.business_name.replace(/\s*\(demo\)\s*/i, ""),
+    business: displayBusinessName(q.t.business_name),
     profile, sheet: sheet.items, ctx: { orgId: q.t.org_id, tenantId: q.t.id },
   });
   // Snapshot the sheet the scope was built from. Pricing reads this snapshot,
@@ -303,7 +304,7 @@ async function sendEstimate(quoteId: string) {
     quoteId,
     kind: "estimate",
     to: q.email, // the visitor's own address; notifyOwner falls back to the inbox if no email provider is configured
-    subject: `Your estimate from ${q.t.business_name.replace(/\s*\(demo\)\s*/i, "")}`,
+    subject: `Your estimate from ${displayBusinessName(q.t.business_name)}`,
     body: `Hi ${q.name.split(" ")[0]},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
   });
   const rows = await query<{ created_at: string; estimate_sent_at: string }>(

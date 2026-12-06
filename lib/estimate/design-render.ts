@@ -16,7 +16,9 @@ import { saveMedia } from "./media";
  */
 export type DesignRender =
   | { status: "ready"; mediaId: string; url: string; contentType: string; model: string; cached: boolean }
-  | { status: "unavailable"; reason: string };
+  | { status: "unavailable"; reason: string; /** "not_a_yard": the photo is not a yard, so nothing was drawn. */ code?: "not_a_yard" };
+
+export const NOT_A_YARD_REASON = "This photo doesn't look like a yard. Try a photo of the area you want designed.";
 
 export type RenderDeps = {
   /** True when an image model can be called at all (gateway configured). */
@@ -25,6 +27,8 @@ export type RenderDeps = {
   budgetLeft: (orgId: string) => Promise<number>;
   /** One image-edit call. Returns null when the model gave no image; throws on error or timeout. */
   edit: (model: string, photo: { bytes: Uint8Array; contentType: string }, prompt: string, ctx: { orgId: string; tenantId: string }, opts: { timeoutMs: number; retries: number }) => Promise<{ bytes: Uint8Array; contentType: string } | null>;
+  /** Vision gate: is the photo a yard or house exterior? "unknown" (check failed) fails open. */
+  checkYard: (photo: { bytes: Uint8Array; contentType: string }, ctx: { orgId: string; tenantId: string }) => Promise<"yard" | "not_yard" | "unknown">;
   /** The primary model, then at most one fallback. */
   models: () => string[];
   /** Largest side, in px, a photo is shrunk to before it is sent to a model (caps input cost). */
@@ -43,6 +47,7 @@ async function defaultDeps(): Promise<RenderDeps> {
     available: ai.gatewayAvailable,
     budgetLeft: ai.estimateBudgetLeft,
     edit: (model, photo, prompt, ctx, opts) => ai.editWithModel(model, photo, prompt, ctx, opts),
+    checkYard: (photo, ctx) => ai.checkYardPhoto(photo, ctx),
     models: () => [ai.RENDER_MODEL(), ...ai.RENDER_FALLBACKS().slice(0, 1)],
     maxInputPx: 1280,
     timeoutMs: ATTEMPT_TIMEOUT_MS,
@@ -60,7 +65,7 @@ export const cacheMediaId = (key: string) => `rd_${key}`;
 
 /** Final instruction: the design prompt plus the rules that apply to every edit. */
 export const editInstruction = (design: Design) =>
-  `${buildRenderPrompt(design)}\n\nDo not add people, text, logos or watermarks. Return only the edited photo.`;
+  `${buildRenderPrompt(design)}\n\nDo not add people, text, logos or watermarks. Return only the edited photo, which must be recognizably the same photograph.`;
 
 async function shrink(photo: { bytes: Uint8Array; contentType: string }, maxPx: number) {
   try {
@@ -72,6 +77,8 @@ async function shrink(photo: { bytes: Uint8Array; contentType: string }, maxPx: 
   }
 }
 
+/** Verdicts of the yard check by photo hash, so retries and the estimate don't pay for it twice. */
+const verdicts = new Map<string, "yard" | "not_yard">();
 const inFlight = new Map<string, Promise<DesignRender>>();
 
 export async function renderDesignOnPhoto(
@@ -107,8 +114,16 @@ async function draw(
   }
 
   const photo = await shrink(input.photo, deps.maxInputPx);
-  const prompt = editInstruction(input.design);
   const ctx = { orgId: input.orgId, tenantId: input.tenantId };
+  // Only a clear "this is not a yard" stops the drawing. If the check itself fails we draw anyway.
+  const photoHash = sha256(input.photo.bytes);
+  let verdict: "yard" | "not_yard" | "unknown" | undefined = verdicts.get(photoHash);
+  if (!verdict) {
+    verdict = await deps.checkYard(await shrink(input.photo, 768), ctx).catch(() => "unknown" as const);
+    if (verdict !== "unknown") { verdicts.set(photoHash, verdict); if (verdicts.size > 200) verdicts.delete(verdicts.keys().next().value as string); }
+  }
+  if (verdict === "not_yard") return { status: "unavailable", reason: NOT_A_YARD_REASON, code: "not_a_yard" };
+  const prompt = editInstruction(input.design);
   let reason = "The model returned no image.";
   for (const model of deps.models().slice(0, 2)) {
     try {

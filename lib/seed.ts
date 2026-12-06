@@ -62,8 +62,8 @@ const CEDAR: SiteContent = {
 type SeedTenant = { id: string; slug: string; name: string; trade: string; area: string; phone: string; hours: string; accent: string; followUp: number; content: SiteContent };
 
 export const DEMO_TENANTS: SeedTenant[] = [
-  { id: "t_demo_brazos", slug: "brazos-valley", name: "Brazos Valley Landscaping (demo)", trade: "Landscaping", area: "Granbury, Godley and Hood County, TX", phone: "(254) 555-0142", hours: "Mon–Sat, 7am–6pm", accent: "forest", followUp: 2, content: BRAZOS },
-  { id: "t_demo_cedar", slug: "cedar-creek", name: "Cedar Creek Plumbing (demo)", trade: "Plumbing", area: "Cleburne, Burleson and Johnson County, TX", phone: "(817) 555-0119", hours: "Mon–Fri, 7am–7pm · emergencies Sat", accent: "ocean", followUp: 2, content: CEDAR },
+  { id: "t_demo_brazos", slug: "brazos-valley", name: "Brazos Valley Landscaping", trade: "Landscaping", area: "Granbury, Godley and Hood County, TX", phone: "(254) 555-0142", hours: "Mon–Sat, 7am–6pm", accent: "forest", followUp: 2, content: BRAZOS },
+  { id: "t_demo_cedar", slug: "cedar-creek", name: "Cedar Creek Plumbing", trade: "Plumbing", area: "Cleburne, Burleson and Johnson County, TX", phone: "(817) 555-0119", hours: "Mon–Fri, 7am–7pm · emergencies Sat", accent: "ocean", followUp: 2, content: CEDAR },
 ];
 
 const SAMPLE_LEADS = [

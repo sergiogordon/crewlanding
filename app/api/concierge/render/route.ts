@@ -45,6 +45,6 @@ export async function POST(req: Request) {
   if (!photo) return NextResponse.json({ status: "unavailable", reason: "We couldn't read that photo." });
 
   const r = await renderDesignOnPhoto({ photo, design, tenantId: tenant.id, orgId: tenant.org_id, capFresh: true }).catch(() => null);
-  if (!r || r.status === "unavailable") return NextResponse.json({ status: "unavailable", reason: r?.reason ?? "The rendering isn't available right now." });
+  if (!r || r.status === "unavailable") return NextResponse.json({ status: "unavailable", reason: r?.reason ?? "The rendering isn't available right now.", ...(r?.status === "unavailable" && r.code ? { code: r.code } : {}) });
   return NextResponse.json({ status: "ready", url: r.url, model: r.model, cached: r.cached });
 }

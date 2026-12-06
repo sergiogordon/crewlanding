@@ -12,6 +12,7 @@ import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
 import { LandscapeStudio } from "./landscape-studio";
+import { displayBusinessName } from "@/lib/business-name";
 
 /**
  * Every tenant's public site. One component tree for all businesses; the trade
@@ -28,7 +29,7 @@ const HERO: Partial<Record<Treatment, string>> = {
   electrical: "/showcase/electrical-hero.webp",
 };
 
-const nameOf = (t: PublishedSite["tenant"]) => t.business_name.replace(/\s*\(demo\)\s*/i, "");
+const nameOf = (t: PublishedSite["tenant"]) => displayBusinessName(t.business_name);
 const tel = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " CT";
