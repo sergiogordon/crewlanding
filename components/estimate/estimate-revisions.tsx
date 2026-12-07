@@ -112,23 +112,23 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
       )}
 
       {active && (
-        <div className="mt-4 grid gap-5 rounded-2xl border bg-card p-4 sm:p-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="mt-4 space-y-5">
           <figure className="min-w-0">
             {active.url && source?.url ? (
               <Compare key={active.id} before={source.url} after={active.url} alt="Landscape rendering" beforeLabel={`Before: ${labelFor(source, items)}`} afterLabel={`After: ${currentLabel}`} />
             ) : active.url ? (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={active.url} alt={currentLabel} className="aspect-[16/10] w-full rounded-xl object-cover" />
+              <img src={active.url} alt={currentLabel} className="aspect-[16/10] w-full rounded-xl object-cover sm:aspect-[16/9]" />
             ) : (
               <div className="flex min-h-36 items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                 {active.status === "pending" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImageOff className="size-4" aria-hidden />}
                 {active.status === "pending" ? "Rendering in progress…" : active.reason || "This edit could not be rendered."}
               </div>
             )}
-            {active.url && <figcaption className="mt-2 text-xs text-muted-foreground">{source?.url ? "Drag the slider to compare this edit with its source." : "This is the image your next edit will start from."}</figcaption>}
+            {active.url && <figcaption className="mt-2 text-xs text-muted-foreground">{source?.url ? "Drag the slider or use the arrow keys to compare this edit with its source." : "This is the image your next edit will start from."}</figcaption>}
           </figure>
 
-          <div className="grid content-start gap-4">
+          <div className="grid max-w-2xl gap-4 rounded-2xl border bg-card p-4 sm:p-6">
             {active.instructions && <p className="text-sm text-muted-foreground"><strong className="text-foreground">Change requested:</strong> {active.instructions}</p>}
             {active.url ? (
               <form onSubmit={save} className="grid gap-3">
