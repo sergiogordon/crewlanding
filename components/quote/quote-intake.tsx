@@ -12,12 +12,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
-import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { contactErrors, isDemoQuoteTenant } from "@/lib/contact";
 import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
-import { appendQuoteNote, MAX_CONSECUTIVE_NOTE_TABS, nextQuoteNoteSuggestion } from "@/lib/quote-note-suggestions";
+import { PLANNER_BRIEF_MAX } from "@/lib/planner-brief";
+import { PlannerConcierge } from "./planner-concierge";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
 export type IntakeProps = {
@@ -76,9 +75,10 @@ export function QuoteIntake(p: IntakeProps) {
   const selectedServices = orderedQuoteServices(selection, options);
   const hasSelection = selectedServices.length > 0 || selection.includes("");
   const serviceSummary = formatQuoteServices(selectedServices) || "Help me choose";
-  const [designIdeaId, setDesignIdeaId] = useState<string | null>(null);
-  const designIdea = landscapeIdea(designIdeaId);
-  const noteLimit = 800 - (designIdea ? designRequestNote(designIdea.id, "").length + 2 : 0);
+  const noteLimit = PLANNER_BRIEF_MAX;
+  const [chatVisited, setChatVisited] = useState(false);
+  const [chatBlocked, setChatBlocked] = useState(false);
+  const [designBrief, setDesignBrief] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
@@ -89,14 +89,7 @@ export function QuoteIntake(p: IntakeProps) {
   const [drag, setDrag] = useState(false);
   // Kept in state, not in the inputs, so going Back to add a photo and
   // returning to Details doesn't wipe what the customer already typed.
-  // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
-  const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
   const [details, setDetails] = useState({ message: "", name: "", phone: "", email: "", address: "" });
-  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
-  const [tabSuggestionsUsed, setTabSuggestionsUsed] = useState(0);
-  const noteField = useRef<HTMLTextAreaElement>(null);
-  const noteSuggestion = multiple && !suggestionsDismissed ? nextQuoteNoteSuggestion(details.message, selectedServices, noteLimit) : null;
-  const tabCanAccept = tabSuggestionsUsed < MAX_CONSECUTIVE_NOTE_TABS;
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"name" | "phone" | "email" | "address", string>>>({});
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     { setDetails((d) => ({ ...d, [k]: e.target.value })); setFieldErrors((f) => ({ ...f, [k]: undefined })); }
@@ -106,21 +99,6 @@ export function QuoteIntake(p: IntakeProps) {
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
   const uploading = shots.some((s) => s.status === "uploading") || busy;
-
-  function acceptNoteSuggestion(text: string, keyboard: boolean) {
-    setDetails((previous) => {
-      const next = appendQuoteNote(previous.message, text);
-      return next.length <= noteLimit ? { ...previous, message: next } : previous;
-    });
-    if (keyboard) setTabSuggestionsUsed((count) => count + 1);
-    requestAnimationFrame(() => {
-      const field = noteField.current;
-      if (!field) return;
-      if (!keyboard) field.focus({ preventScroll: true });
-      field.setSelectionRange(field.value.length, field.value.length);
-      field.scrollTop = field.scrollHeight;
-    });
-  }
 
   // Back button restoring this page from the browser's cache would keep the "Sending…" state.
   useEffect(() => {
@@ -138,67 +116,22 @@ export function QuoteIntake(p: IntakeProps) {
   // "Request service" links elsewhere on the page preselect that service.
   useEffect(() => {
     function onClick(event: MouseEvent) {
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service], a[data-quote-idea]") : null;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service]") : null;
       const wanted = link?.dataset.quoteService;
-      if (!link) return;
-      const idea = p.treatment === "landscaping" ? landscapeIdea(link.dataset.quoteIdea) : undefined;
-      if (idea) {
-        setDesignIdeaId(idea.id);
-        setSelection((current) => current.length ? current : [""]);
-      } else if (wanted !== undefined && p.services.includes(wanted)) {
-        setSelection((current) => multiple && current.includes(wanted) ? current : toggleQuoteService(current, wanted, multiple));
-        setDesignIdeaId(null);
-      } else return;
+      if (!wanted || !p.services.includes(wanted)) return;
+      setSelection((current) => multiple && current.includes(wanted) ? current : toggleQuoteService(current, wanted, multiple));
       focusNext.current = true;
-      setStep(multiple && !idea ? 0 : 1);
+      setStep(multiple ? 0 : 1);
       setError("");
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, [p.services, p.treatment, multiple]);
 
-  // The designer concierge hands its brief (design + sample range) to this form.
-  // It only fills the note and opens the details step: the one submit below is
-  // still the only thing that creates a quote, so there is one lead and one estimate.
-  const studioPhotos = useRef<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    if (p.treatment !== "landscaping") return;
-    function onBrief(event: Event) {
-      const { brief, design, photos } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
-      if (typeof brief !== "string" || !brief) return;
-      setConciergeDesign(design ?? null);
-      // The yard photo the visitor added in the concierge is already uploaded: reuse it, so the estimate
-      // draws the design on the same photo (and finds the rendering the preview already made).
-      // Each hand-off replaces the studio's earlier photo (swapped or removed there), and leaves
-      // photos the visitor added in this form alone.
-      const incoming = photos ?? [];
-      const earlier = studioPhotos.current;
-      studioPhotos.current = new Set(incoming.map((ph) => ph.id));
-      setShots((prev) => {
-        const current = new Set(incoming.map((ph) => ph.id));
-        const kept = prev.filter((x) => !(x.id && earlier.has(x.id) && !current.has(x.id)));
-        const have = new Set(kept.map((x) => x.id));
-        const add = incoming.filter((ph) => !have.has(ph.id)).slice(0, Math.max(0, MAX_PHOTOS - kept.length))
-          .map((ph): Shot => ({ key: ph.id, preview: ph.url, status: "ready", id: ph.id, label: ph.label }));
-        return add.length || kept.length !== prev.length ? [...kept, ...add] : prev;
-      });
-      setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
-      // Carry the category too: a service the visitor already picked wins; otherwise use the
-      // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".
-      const fromDesign = conciergeService(p.services);
-      setSelection((current) => current.some(Boolean) ? current : [fromDesign ?? ""]);
-      focusNext.current = true;
-      setStep(1);
-      setError("");
-    }
-    window.addEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
-    return () => window.removeEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.treatment, p.services]);
-
   function go(next: number) {
     focusNext.current = true;
     setError("");
+    if (next === 2 && multiple) setChatVisited(true);
     setStep(next);
   }
 
@@ -281,9 +214,10 @@ export function QuoteIntake(p: IntakeProps) {
     event.preventDefault();
     if (step === 0 && !hasSelection) return;
     if (step < 2) return go(step + 1);
-    if (submitting.current || sending) return;
-    if (details.message.length > noteLimit) {
-      setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
+    if (submitting.current || sending || (multiple && chatBlocked)) return;
+    const projectNote = multiple ? designBrief : details.message;
+    if (projectNote.length > noteLimit) {
+      setError(`Shorten your notes to ${noteLimit} characters.`);
       return;
     }
     const bad = demo ? null : contactErrors(details);
@@ -299,13 +233,12 @@ export function QuoteIntake(p: IntakeProps) {
     const payload = {
       tenantId: p.tenantId,
       ...(selectedServices.length > 1 ? { services: selectedServices } : { service: selectedServices[0] ?? "" }),
-      message: designRequestNote(designIdeaId, details.message),
+      message: projectNote,
       name: details.name.trim(),
       phone: details.phone.trim(),
       email: details.email.trim(),
       address: details.address.trim(),
       mediaIds: ready.map((s) => s.id),
-      ...(conciergeDesign ? { design: conciergeDesign } : {}),
     };
     // Same content as a submission already made in this tab: reuse its key, and if it was
     // accepted, go straight to its estimate instead of sending again.
@@ -338,7 +271,7 @@ export function QuoteIntake(p: IntakeProps) {
     }
   }
 
-  const canContinue = step === 0 ? hasSelection : step === 1 ? !uploading : true;
+  const canContinue = step === 0 ? hasSelection : step === 1 ? !uploading : !multiple || !chatBlocked;
 
   return (
     <Card className="quote-sheet gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
@@ -357,7 +290,7 @@ export function QuoteIntake(p: IntakeProps) {
                 <span className={cn("grid size-4 place-items-center rounded-full text-[10px]", i < step ? "bg-brand text-brand-foreground" : i === step ? "bg-foreground text-background" : "bg-border")}>
                   {i < step ? <Check className="size-2.5" strokeWidth={3} aria-hidden /> : i + 1}
                 </span>
-                {i === 0 && multiple ? "Services" : label}
+                {multiple && i === 0 ? "Services" : multiple && i === 2 ? "Design" : label}
               </span>
             </li>
           ))}
@@ -366,12 +299,6 @@ export function QuoteIntake(p: IntakeProps) {
 
       <form onSubmit={submit} aria-busy={sending}>
         <CardContent className="px-5 py-5 sm:px-6 sm:py-6">
-          {designIdea && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft/55 px-3 py-2 text-sm">
-              <p><span className="text-muted-foreground">Design brief:</span> <strong>{designIdea.title}</strong></p>
-              <Button type="button" size="sm" variant="ghost" onClick={() => { setDesignIdeaId(null); setError(""); }}>Remove design direction</Button>
-            </div>
-          )}
           {step === 0 && (
             <div className="animate-rise">
               <h3 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">{profile.title}</h3>
@@ -452,58 +379,19 @@ export function QuoteIntake(p: IntakeProps) {
             </div>
           )}
 
-          {step === 2 && (
-            <div className="animate-rise space-y-4">
+          {(step === 2 || (multiple && chatVisited)) && (
+            <div className="animate-rise space-y-4" hidden={step !== 2}>
               <div>
-                <h3 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">Tell us a little more.</h3>
+                <h3 ref={step === 2 ? heading : undefined} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">{multiple ? "Let’s design your yard." : "Tell us a little more."}</h3>
                 <p className="mt-1.5 text-sm text-muted-foreground">{p.promise}</p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
-                <Textarea
-                  ref={noteField} id={`${id}-message`} name="message" rows={3} maxLength={noteLimit}
-                  placeholder={p.detailPlaceholder} value={details.message}
-                  aria-describedby={noteSuggestion ? `${id}-note-suggestion-hint` : undefined}
-                  onChange={(event) => {
-                    setDetail("message")(event);
-                    setSuggestionsDismissed(false);
-                    setTabSuggestionsUsed(0);
-                  }}
-                  onBlur={() => setTabSuggestionsUsed(0)}
-                  onKeyDown={(event) => {
-                    if (!noteSuggestion || event.nativeEvent.isComposing) return;
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      setSuggestionsDismissed(true);
-                    } else if (
-                      event.key === "Tab" && tabCanAccept && !event.repeat && !event.shiftKey &&
-                      !event.ctrlKey && !event.altKey && !event.metaKey &&
-                      event.currentTarget.selectionStart === details.message.length &&
-                      event.currentTarget.selectionEnd === details.message.length
-                    ) {
-                      event.preventDefault();
-                      acceptNoteSuggestion(noteSuggestion, true);
-                    }
-                  }}
-                />
-                {noteSuggestion && (
-                  <div className="rounded-md border border-border bg-secondary/35 px-3 py-2">
-                    <p id={`${id}-note-suggestion-hint`} className="text-xs text-muted-foreground" aria-live="polite" aria-atomic="true">
-                      Suggested next detail: {noteSuggestion}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Button type="button" size="sm" variant="ghost" className="-ml-2 h-7 px-2 text-xs" onClick={() => acceptNoteSuggestion(noteSuggestion, false)}>
-                        Add suggestion
-                      </Button>
-                      {tabCanAccept && (
-                        <span className="text-xs text-muted-foreground">
-                          <kbd className="rounded border px-1 font-mono">Tab</kbd> to add at the end · <kbd className="rounded border px-1 font-mono">Esc</kbd> to skip
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+              {multiple ? <PlannerConcierge id={`${id}-designer`} services={selectedServices} photos={ready.length} onBrief={setDesignBrief} onBlocked={setChatBlocked} /> : (
+                <div className="space-y-1.5">
+                  <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
+                  <Textarea id={`${id}-message`} name="message" rows={3} maxLength={noteLimit}
+                    placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
+                </div>
+              )}
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">{demo ? "Contact details (optional)" : "Where should we send it?"}</span>
@@ -513,7 +401,7 @@ export function QuoteIntake(p: IntakeProps) {
                     <div key={field} className="space-y-1.5">
                       <Label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</Label>
                       <Input id={`${id}-${field}`} name={field} autoComplete={auto} type={field === "email" && !demo ? "email" : field === "phone" ? "tel" : "text"} inputMode={field === "email" ? "email" : undefined}
-                        value={details[field]} onChange={setDetail(field)} required={!demo} maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
+                        value={details[field]} onChange={setDetail(field)} required={step === 2 && !demo} maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
                         aria-invalid={Boolean(fieldErrors[field])} aria-describedby={fieldErrors[field] ? `${id}-${field}-err` : undefined} />
                       {fieldErrors[field] && <p id={`${id}-${field}-err`} className="text-xs text-red-700">{fieldErrors[field]}</p>}
                     </div>
@@ -535,9 +423,6 @@ export function QuoteIntake(p: IntakeProps) {
                   <span className="text-muted-foreground"> · {ready.length ? `${ready.length} photo${ready.length === 1 ? "" : "s"}` : "no photos"}</span>
                 </span>
               </div>
-              {conciergeDesign && selectedServices.some((service) => service !== conciergeService(options)) && (
-                <p className="text-xs text-muted-foreground">Your instant estimate covers the concierge design. The crew will review any other selected services separately.</p>
-              )}
             </div>
           )}
 
@@ -553,7 +438,7 @@ export function QuoteIntake(p: IntakeProps) {
             {step > 0 && <Button type="button" variant="outline" size="lg" onClick={() => go(step - 1)} disabled={sending}><ArrowLeft aria-hidden /> Back</Button>}
             <Button type="submit" variant="brand" size="lg" className="flex-1" disabled={!canContinue || sending}>
               {sending ? <><Loader2 className="animate-spin" aria-hidden /> Sending…</>
-                : step === 2 ? <>{designIdea ? "Send design brief" : "Get my estimate"} <ArrowRight aria-hidden /></>
+                : step === 2 ? <>{multiple && designBrief ? "Generate my concept & estimate" : "Get my estimate"} <ArrowRight aria-hidden /></>
                 : step === 1 ? <>{uploading ? "Uploading…" : ready.length ? "Continue" : "Continue without photos"} <ArrowRight aria-hidden /></>
                 : <>Continue <ArrowRight aria-hidden /></>}
             </Button>

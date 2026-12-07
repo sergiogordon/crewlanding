@@ -67,8 +67,9 @@ Rules:
 - Keep the scope to what the homeowner asked for. Account for each requested service, and state which ones need an on-site review instead of guessing. 3 to 8 lines is typical.
 - Plain, warm language a homeowner trusts. No hype, no guarantees, no licenses or warranties, no timelines you can't know.
 - If the photos don't show a ${p.noun} at all, set usable to false and scope only a site visit or the smallest sensible line.
+${p.treatment === "landscaping" ? `- Treat the homeowner's design conversation as the source of intent. The homeowner's own details override the designer's summary, and the newest correction overrides older preferences. Preserve explicitly named features. If a requested feature is not priced by the cost sheet, identify it as concept-only and confirm on site instead of quietly substituting an unrelated item or implying it was priced.` : ""}
 ${p.visual
-    ? `- renderPrompt: write one instruction for an image editor to redraw the FIRST photo as the finished job. Keep the house, camera angle, driveway, sky and lighting exactly the same. Change only the landscaping, and only with things from your scope (name the plants, mulch, stone and edging). Photorealistic, natural, achievable in one install.`
+    ? `- renderPrompt: write one instruction for an image editor to redraw the FIRST photo as an illustrative concept, not a build plan. Keep the house, camera angle, driveway, sky, lighting, and each explicitly preserved feature. Apply the homeowner's specific material, color, placement and layout choices in the correct area. A concept-only aesthetic feature can appear if requested and noted as unpriced in assumptions. Do not invent work, dimensions, or claim structural feasibility. Photorealistic and natural.`
     : `- renderPrompt: leave empty.`}`;
 
 function sheetForPrompt(items: CostItem[]) {
