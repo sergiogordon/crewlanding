@@ -27,6 +27,9 @@ const MULCH_SWATCH = { hardwood: "#8a6238", cedar: "#b5653a", black: "#26211e" }
 const COLOR_LABEL = ["Green only", "A little", "Plenty", "Full color"] as const;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** True when the message states a bed size. A stated size counts as the visitor's own even when it equals the example bed's. */
+const statedSize = (text: string) => { const size = parseSize(text); return size.area !== undefined || size.edge !== undefined; };
+
 /** Eases a number toward its new value so the price visibly moves when the design changes. */
 function useTween(target: number, ms = 480) {
   const [value, setValue] = useState(target);
@@ -114,6 +117,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const { patch, understood, notes } = interpret(userText, before);
     const after = applyPatch(before, patch);
     setDesign(after);
+    if (statedSize(userText)) setSizeChosen(true);
     const caps = notes?.length ? ` ${notes.join(". ")}.` : "";
     say("concierge", understood
       ? `${describeChange(before, after)}${caps} The estimate below is updated.${note ? ` (${note})` : ""}`
@@ -165,6 +169,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     // A size the homeowner stated always reaches the price, even if the model skipped it.
     const size = parseSize(run.userText);
     next = applyPatch(next, sizePatch(size));
+    if (statedSize(run.userText)) setSizeChosen(true);
     const changed = describeChange(run.before, next);
     // Apply only what this request changed, on top of the design as it is now, so a material or
     // bed-size change made while the assistant was answering isn't undone by its reply.
