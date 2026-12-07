@@ -176,6 +176,21 @@ create table if not exists estimates (
   updated_at timestamptz not null default now()
 );
 
+-- Append a new design/pricing snapshot. Only that revision's render result is finalized.
+create table if not exists quote_estimate_revisions (
+  id text primary key,
+  quote_id text not null references quote_requests(id) on delete cascade,
+  design_key text not null,
+  design jsonb not null,
+  pricing jsonb not null,
+  render_status text not null check (render_status in ('pending','ready','unavailable','no_photo')),
+  render_media_id text references media(id) on delete set null,
+  render_reason text,
+  created_at timestamptz not null default now(),
+  unique (quote_id, design_key)
+);
+create index if not exists quote_estimate_revisions_history_idx on quote_estimate_revisions(quote_id, created_at, id);
+
 alter table outbox add column if not exists delivered_at timestamptz;
 -- Which allowance a model call counts against: 'draft' (site drafting) or 'estimate' (public leads).
 alter table ai_generations add column if not exists feature text not null default 'draft';

@@ -57,6 +57,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
     : null;
   return {
     quoteId: q.id,
+    ...(t.id === "t_demo_brazos" ? { revisionsEnabled: true, revisionTenantId: t.id } : {}),
     token: q.token,
     stage,
     createdAt: new Date(q.created_at).toISOString(),

@@ -1,0 +1,72 @@
+import { before, test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_DESIGN, priceDesign } from "../lib/concierge/design";
+
+process.env.PGLITE_DIR = "memory://";
+delete process.env.DATABASE_URL;
+delete process.env.POSTGRES_URL;
+(process.env as Record<string, string>).NODE_ENV = "test";
+
+let db: typeof import("../lib/db");
+let rev: typeof import("../lib/estimate/revisions");
+const rootToken = "revisionquotetoken000000001";
+const otherToken = "revisionquotetoken000000002";
+const workingToken = "revisionquotetoken000000003";
+const alternateToken = "revisionquotetoken000000004";
+
+before(async () => {
+  db = await import("../lib/db");
+  rev = await import("../lib/estimate/revisions");
+  const rows = [
+    ["q_rev", "t_demo_brazos", rootToken, "sent"],
+    ["q_other", "t_demo_cedar", otherToken, "sent"],
+    ["q_working", "t_demo_brazos", workingToken, "working"],
+    ["q_alternate", "t_demo_brazos", alternateToken, "sent"],
+  ];
+  for (const [id, tenant, token, stage] of rows) {
+    await db.query(
+      "insert into quote_requests (id, tenant_id, name, phone, token, estimate_status) values ($1,$2,'','',$3,$4)",
+      [id, tenant, token, stage],
+    );
+  }
+  await db.query("insert into estimates (quote_id, tenant_id, draft, pricing) values ('q_rev','t_demo_brazos','{\"summary\":\"original\"}'::jsonb,'{\"low\":725,\"high\":920}'::jsonb)");
+  await db.query(
+    `insert into media (id, tenant_id, quote_id, kind, url, content_type, sort) values
+      ('m_own','t_demo_brazos','q_rev','photo','/api/media/m_own','image/jpeg',1),
+      ('m_other','t_demo_brazos','q_alternate','photo','/api/media/m_other','image/jpeg',0),
+      ('r_original','t_demo_brazos','q_rev','render','https://assets.example/original.jpg','image/jpeg',0),
+      ('rd_own','t_demo_brazos',null,'render','https://assets.example/revision.jpg','image/jpeg',0),
+      ('rd_other','t_demo_cedar',null,'render','https://assets.example/not-yours.jpg','image/jpeg',0)`,
+  );
+});
+
+test("only a finished eligible estimate token can fetch revisions and the original photo is quote-scoped", async () => {
+  const quote = (await rev.revisionQuote(rootToken))!;
+  assert.equal(quote.id, "q_rev");
+  assert.equal(rev.revisionBase(quote), null);
+  assert.equal((await rev.revisionPhoto(quote))?.id, "m_own");
+  assert.equal(await rev.revisionQuote(otherToken), null);
+  assert.equal(await rev.revisionQuote(workingToken), null);
+  assert.equal(await rev.revisionQuote("bogus"), null);
+  assert.equal((await rev.revisionPhoto((await rev.revisionQuote(alternateToken))!))?.id, "m_other");
+});
+
+test("revisions keep the initial estimate and prior rendering, and retries do not create another version", async () => {
+  const quote = (await rev.revisionQuote(rootToken))!;
+  const design = { ...DEFAULT_DESIGN, mulch: "black" as const };
+  const saves = await Promise.all(Array.from({ length: 3 }, () => rev.reserveRevision(quote, design, true)));
+  assert.equal(saves.filter((result) => result.created).length, 1);
+  const first = saves[0].revision!;
+  assert.ok(saves.every((result) => result.revision?.id === first.id));
+  const wrong = await rev.finishRevision(quote, first.id, { mediaId: "rd_other" });
+  assert.equal(wrong?.render.status, "pending");
+  const ready = await rev.finishRevision(quote, first.id, { mediaId: "rd_own" });
+  assert.equal(ready?.render.url, "https://assets.example/revision.jpg");
+  const laterDesign = { ...design, style: "modern" as const };
+  const second = await rev.reserveRevision(quote, laterDesign, false);
+  assert.equal(second.revision?.render.status, "no_photo");
+  assert.deepEqual(second.revision?.pricing, priceDesign(laterDesign));
+  assert.equal((await rev.listEstimateRevisions(quote.id))[0].render.url, "https://assets.example/revision.jpg");
+  assert.equal((await db.one<{ url: string }>("select url from media where id = 'r_original'"))?.url, "https://assets.example/original.jpg");
+  assert.deepEqual((await db.one<{ pricing: object }>("select pricing from estimates where quote_id = 'q_rev'"))?.pricing, { low: 725, high: 920 });
+});

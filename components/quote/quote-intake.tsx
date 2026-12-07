@@ -17,6 +17,7 @@ import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, typ
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { contactErrors, isDemoQuoteTenant } from "@/lib/contact";
 import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
+import { appendQuoteNote, MAX_CONSECUTIVE_NOTE_TABS, nextQuoteNoteSuggestion } from "@/lib/quote-note-suggestions";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
 export type IntakeProps = {
@@ -91,6 +92,11 @@ export function QuoteIntake(p: IntakeProps) {
   // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
   const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
   const [details, setDetails] = useState({ message: "", name: "", phone: "", email: "", address: "" });
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
+  const [tabSuggestionsUsed, setTabSuggestionsUsed] = useState(0);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const noteSuggestion = multiple && !suggestionsDismissed ? nextQuoteNoteSuggestion(details.message, selectedServices, noteLimit) : null;
+  const tabCanAccept = tabSuggestionsUsed < MAX_CONSECUTIVE_NOTE_TABS;
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"name" | "phone" | "email" | "address", string>>>({});
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     { setDetails((d) => ({ ...d, [k]: e.target.value })); setFieldErrors((f) => ({ ...f, [k]: undefined })); }
@@ -100,6 +106,21 @@ export function QuoteIntake(p: IntakeProps) {
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
   const uploading = shots.some((s) => s.status === "uploading") || busy;
+
+  function acceptNoteSuggestion(text: string, keyboard: boolean) {
+    setDetails((previous) => {
+      const next = appendQuoteNote(previous.message, text);
+      return next.length <= noteLimit ? { ...previous, message: next } : previous;
+    });
+    if (keyboard) setTabSuggestionsUsed((count) => count + 1);
+    requestAnimationFrame(() => {
+      const field = noteField.current;
+      if (!field) return;
+      if (!keyboard) field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.scrollTop = field.scrollHeight;
+    });
+  }
 
   // Back button restoring this page from the browser's cache would keep the "Sending…" state.
   useEffect(() => {
@@ -439,7 +460,49 @@ export function QuoteIntake(p: IntakeProps) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
-                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={noteLimit} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
+                <Textarea
+                  ref={noteField} id={`${id}-message`} name="message" rows={3} maxLength={noteLimit}
+                  placeholder={p.detailPlaceholder} value={details.message}
+                  aria-describedby={noteSuggestion ? `${id}-note-suggestion-hint` : undefined}
+                  onChange={(event) => {
+                    setDetail("message")(event);
+                    setSuggestionsDismissed(false);
+                    setTabSuggestionsUsed(0);
+                  }}
+                  onBlur={() => setTabSuggestionsUsed(0)}
+                  onKeyDown={(event) => {
+                    if (!noteSuggestion || event.nativeEvent.isComposing) return;
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setSuggestionsDismissed(true);
+                    } else if (
+                      event.key === "Tab" && tabCanAccept && !event.repeat && !event.shiftKey &&
+                      !event.ctrlKey && !event.altKey && !event.metaKey &&
+                      event.currentTarget.selectionStart === details.message.length &&
+                      event.currentTarget.selectionEnd === details.message.length
+                    ) {
+                      event.preventDefault();
+                      acceptNoteSuggestion(noteSuggestion, true);
+                    }
+                  }}
+                />
+                {noteSuggestion && (
+                  <div className="rounded-md border border-border bg-secondary/35 px-3 py-2">
+                    <p id={`${id}-note-suggestion-hint`} className="text-xs text-muted-foreground" aria-live="polite" aria-atomic="true">
+                      Suggested next detail: {noteSuggestion}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Button type="button" size="sm" variant="ghost" className="-ml-2 h-7 px-2 text-xs" onClick={() => acceptNoteSuggestion(noteSuggestion, false)}>
+                        Add suggestion
+                      </Button>
+                      {tabCanAccept && (
+                        <span className="text-xs text-muted-foreground">
+                          <kbd className="rounded border px-1 font-mono">Tab</kbd> to add at the end · <kbd className="rounded border px-1 font-mono">Esc</kbd> to skip
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">

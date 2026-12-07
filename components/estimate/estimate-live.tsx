@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, duration, money } from "@/lib/utils";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
+import { EstimateRevisions } from "./estimate-revisions";
 
 function useEstimate(initial: EstimateView) {
   const [view, setView] = useState(initial);
@@ -49,6 +50,7 @@ export function EstimateLive({ initial }: { initial: EstimateView }) {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
       {working ? <Working view={view} elapsed={elapsed} first={first} /> : view.stage === "failed" ? <Failed view={view} /> : <div className="animate-rise"><Ready view={view} setView={setView} first={first} /></div>}
+      {view.stage === "sent" && view.revisionsEnabled && <EstimateRevisions view={view} />}
     </div>
   );
 }
@@ -359,6 +361,9 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
                 </Button>
               )}
               {bookingError && <p role="alert" className="text-sm text-destructive">{bookingError}</p>}
+              {view.revisionsEnabled && (
+                <Button asChild variant="outline" size="lg" className="w-full"><a href="#concept-library">Revise this design</a></Button>
+              )}
               <Button asChild variant="outline" size="lg" className="w-full"><a href={tel}><Phone aria-hidden /> Call {view.business.phone}</a></Button>
               <p className="pt-1 text-center text-xs text-muted-foreground">{view.business.name} · {view.business.area}</p>
             </CardContent>

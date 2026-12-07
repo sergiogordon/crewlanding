@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEveAgent } from "eve/react";
-import { ArrowUp, ArrowUpRight, Leaf, RotateCcw } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Leaf, Loader2, RotateCcw } from "lucide-react";
 import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from "@ui-sdk/react/scroll-area";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { Button } from "@/components/ui/button";
@@ -59,9 +59,44 @@ function useTween(target: number, ms = 480) {
  * interpreter so the demo never dead-ends. Both paths end in the same
  * applyPatch(), and the price always comes from priceDesign().
  */
-export function DesignerConcierge({ business = "Brazos Valley Landscaping", tenantId, samples = [] }: { business?: string; tenantId?: string; samples?: readonly { key: string; src: string; label: string }[] }) {
-  const [design, setDesign] = useState<Design>(DEFAULT_DESIGN);
-  const [turns, setTurns] = useState<Turn[]>([GREETING]);
+type RevisionMode = {
+  initialDesign: Design | null;
+  savedDesign?: Design | null;
+  context?: readonly string[];
+  busy: boolean;
+  onSave: (design: Design) => void | Promise<void>;
+};
+
+type Props = {
+  business?: string;
+  tenantId?: string;
+  samples?: readonly { key: string; src: string; label: string }[];
+  revision?: RevisionMode;
+};
+
+/** A local recommendation can still be useful without the assistant, and never applies itself. */
+function offlineRecommendations(design: Design): string {
+  const upkeep = design.planting === "roses"
+    ? "Try clipped hedges if you prefer a quieter border with fewer blooms."
+    : "Try shrub roses if you want flowers to be the focus of the front border.";
+  const contrast = design.mulch === "black"
+    ? "Cedar mulch will soften the contrast and warm up the bed."
+    : "Black mulch will make the planting stand out against a darker background.";
+  const color = design.color >= 2
+    ? "A smaller amount of seasonal color gives the border a calmer look."
+    : "A little more seasonal color makes the bed feel brighter.";
+  return `${upkeep} ${contrast} ${color} Tell me which change you want to try.`;
+}
+
+export function DesignerConcierge({ business = "Brazos Valley Landscaping", tenantId, samples = [], revision }: Props) {
+  const baseDesign = revision?.initialDesign ?? DEFAULT_DESIGN;
+  const [design, setDesign] = useState<Design>(baseDesign);
+  const [turns, setTurns] = useState<Turn[]>(() => revision ? [{
+    ...GREETING,
+    text: revision.initialDesign
+      ? "This starts from the version you selected. Ask me what I’d change, or tell me what to try. Nothing replaces your earlier estimate."
+      : `The first estimate didn’t include an editable planting plan, so this starts from an example bed.${revision.context?.length ? ` Your estimate includes ${revision.context.join(", ")}. We can build on that with a new concept.` : ""} Ask me what I’d change, or tell me what to try.`,
+  }] : [GREETING]);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
   const [handedOff, setHandedOff] = useState(false);
@@ -69,9 +104,9 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   const yardPhoto = useRef<BriefPhoto | null>(null);
   // The price below is only for the visitor's own yard once they have said how big it is (typed here,
   // stated in chat, or by choosing the example bed on purpose). Until then it is the example bed.
-  const [sizeChosen, setSizeChosen] = useState(false);
-  const [areaText, setAreaText] = useState("");
-  const [edgeText, setEdgeText] = useState("");
+  const [sizeChosen, setSizeChosen] = useState(Boolean(revision?.initialDesign));
+  const [areaText, setAreaText] = useState(revision?.initialDesign ? String(areaOf(baseDesign)) : "");
+  const [edgeText, setEdgeText] = useState(revision?.initialDesign ? String(edgeOf(baseDesign)) : "");
   const [sizeError, setSizeError] = useState("");
   const sized = sizeChosen || design.area !== SAMPLE_AREA || design.edge !== SAMPLE_EDGE;
   const designRef = useRef(design);
@@ -114,6 +149,10 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   /** Built-in interpreter: same patch, same pricing, no network. */
   const applyOffline = useCallback((userText: string, note?: string) => {
     const before = designRef.current;
+    if (revision && /\b(recommend|suggestions?|what (would|should|could) (you|i|we) (change|try|improve|do))\b/i.test(userText)) {
+      say("concierge", offlineRecommendations(before));
+      return;
+    }
     const { patch, understood, notes } = interpret(userText, before);
     const after = applyPatch(before, patch);
     setDesign(after);
@@ -122,7 +161,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     say("concierge", understood
       ? `${describeChange(before, after)}${caps} The estimate below is updated.${note ? ` (${note})` : ""}`
       : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, the style (classic, modern, artistic), or the bed size (like 400 sq ft or 20x20). What would you like to try?");
-  }, [say]);
+  }, [revision, say]);
 
   const settle = useCallback((applied: { design: Design; reply: string } | null) => {
     const run = inFlight.current;
@@ -206,7 +245,8 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     inFlight.current = { before, sentAt: Date.now(), messageCount: agent.messages.length, userText, timer };
     try {
       // The agent only sees the design as it stands now, so relative asks ("more color") are right.
-      await agent.send(`${userText}\n\n[Current design for update_design's "current" field: ${JSON.stringify(before)}]`);
+      const context = revision ? `\n[This is an estimate revision.${revision.context?.length ? ` Original estimate scopes include: ${revision.context.join(", ")}.` : ""} If I only ask for advice, give specific suggestions based on the current design without changing it; apply a change only when I request it.]` : "";
+      await agent.send(`${userText}\n\n[Current design for update_design's "current" field: ${JSON.stringify(before)}]${context}`);
     } catch {
       settle(null);
     }
@@ -264,6 +304,10 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
     if (!sized) { setSizeError("Tell me your bed size first (or start with a typical bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
+    if (revision) {
+      void revision.onSave(design);
+      return;
+    }
     window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design, ...(yardPhoto.current ? { photos: [yardPhoto.current] } : {}) } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -300,23 +344,34 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   }, [turns.length, thinking, failed]);
 
   const plan = <DesignPreview design={design} keynotes={keynotes} />;
+  const comparedDesign = revision?.savedDesign ?? revision?.initialDesign;
+  const revisionChanged = !comparedDesign || changedFields(comparedDesign, design).length > 0;
+  const suggestions = revision ? [
+    "What would you change?",
+    design.mulch === "black" ? "Try cedar mulch" : "Try black mulch",
+    design.planting === "roses" ? "Try clipped hedges" : "Try shrub roses",
+    design.style === "modern" ? "Make it more classic" : "Make it modern",
+    design.color >= 2 ? "Less seasonal color" : "More seasonal color",
+  ] : SUGGESTIONS;
   const sizeLabel = `${areaOf(design).toLocaleString("en-US")} sq ft · ${edgeOf(design)} ft of edge`;
 
   return (
-    <div className="studio mt-12 overflow-hidden rounded-[28px]" data-concierge>
+    <div className={cn("studio overflow-hidden rounded-[28px]", revision ? "mt-6" : "mt-12")} data-concierge>
       <header className="grid gap-x-12 gap-y-4 px-5 pt-8 sm:px-10 sm:pt-11 lg:grid-cols-[1.32fr_1fr] lg:items-end">
         <div>
           <p className="studio-eyebrow flex items-center gap-2"><span className="size-1.5 rounded-full bg-[var(--sage)]" aria-hidden /> Designer concierge</p>
-          <h3 className="mt-4 font-display text-[2rem] leading-[1.04] font-medium tracking-[-0.02em] text-balance sm:text-[2.75rem]">Say what you&apos;d change. Watch the plan redraw.</h3>
+          <h3 className="mt-4 font-display text-[2rem] leading-[1.04] font-medium tracking-[-0.02em] text-balance sm:text-[2.75rem]">{revision ? "Make this concept your own." : "Say what you’d change. Watch the plan redraw."}</h3>
         </div>
         <p className="max-w-md text-[15px] leading-relaxed text-[var(--cream)]/65">
-          Every change is repriced from {business}&apos;s current price list the moment you make it. A designer confirms the final number on site.
+          {revision
+            ? "Try an idea, see the revised planting plan, and save it as a new design. Your original estimate stays as it is."
+            : <>Every change is repriced from {business}&apos;s current price list the moment you make it. A designer confirms the final number on site.</>}
         </p>
       </header>
 
       <div className="grid gap-5 px-5 pt-7 pb-6 sm:px-10 sm:pt-9 sm:pb-8 lg:grid-cols-[1.32fr_1fr]">
         <div className="studio-sheet">
-          {tenantId
+          {tenantId && !revision
             ? <YardRender tenantId={tenantId} design={design} samples={samples} onPhoto={(p) => { yardPhoto.current = p; setHandedOff(false); }} fallback={plan} />
             : plan}
         </div>
@@ -358,7 +413,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
           <div className="border-t border-white/10 p-4 sm:p-5">
             <p className="studio-eyebrow !text-[10px] !text-[var(--cream)]/45">Try saying</p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button key={s} type="button" disabled={thinking} onClick={() => void send(s)} className="studio-chip">{s}</button>
               ))}
             </div>
@@ -452,10 +507,10 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
             </form>
 
             <div className="mt-auto pt-7">
-              <Button type="button" variant="brand" size="lg" className="h-12 w-full text-[15px]" onClick={requestDesigner} data-concierge-request>
-                {handedOff ? "Brief added below" : "Get this quote"} <ArrowUpRight aria-hidden />
+              <Button type="button" variant="brand" size="lg" className="h-12 w-full text-[15px]" onClick={requestDesigner} disabled={Boolean(revision && (!revisionChanged || revision.busy || thinking))} data-concierge-request>
+                {revision?.busy ? <><Loader2 className="animate-spin" aria-hidden /> Saving your concept…</> : <>{revision ? "Save a new concept" : handedOff ? "Brief added below" : "Get this quote"} <ArrowUpRight aria-hidden /></>}
               </Button>
-              <p className="mt-2.5 text-center text-xs text-muted-foreground">Sends this exact design. A designer confirms the price on site.</p>
+              <p className="mt-2.5 text-center text-xs text-muted-foreground">{revision ? "Adds a version to this estimate, not a new request or booking." : "Sends this exact design. A designer confirms the price on site."}</p>
             </div>
           </div>
 
