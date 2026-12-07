@@ -91,6 +91,7 @@ export function QuoteIntake(p: IntakeProps) {
   // returning to Details doesn't wipe what the customer already typed.
   // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
   const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
+  const [conciergeRender, setConciergeRender] = useState<{ photoId: string; ticket: string } | null>(null);
   const [details, setDetails] = useState({ message: "", name: "", phone: "", email: "", address: "" });
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const [tabSuggestionsUsed, setTabSuggestionsUsed] = useState(0);
@@ -164,9 +165,10 @@ export function QuoteIntake(p: IntakeProps) {
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
-      const { brief, design, photos } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
+      const { brief, design, photos, renderTicket } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
       if (typeof brief !== "string" || !brief) return;
       setConciergeDesign(design ?? null);
+      setConciergeRender(renderTicket && photos?.[0] ? { photoId: photos[0].id, ticket: renderTicket } : null);
       // The yard photo the visitor added in the concierge is already uploaded: reuse it, so the estimate
       // draws the design on the same photo (and finds the rendering the preview already made).
       // Each hand-off replaces the studio's earlier photo (swapped or removed there), and leaves
@@ -306,10 +308,12 @@ export function QuoteIntake(p: IntakeProps) {
       address: details.address.trim(),
       mediaIds: ready.map((s) => s.id),
       ...(conciergeDesign ? { design: conciergeDesign } : {}),
+      ...(conciergeRender && ready.some((shot) => shot.id === conciergeRender.photoId) ? { conciergeRender } : {}),
     };
     // Same content as a submission already made in this tab: reuse its key, and if it was
     // accepted, go straight to its estimate instead of sending again.
-    const fingerprint = JSON.stringify(payload);
+    const { conciergeRender: _renderProof, ...requestIdentity } = payload;
+    const fingerprint = JSON.stringify(requestIdentity);
     let sent = readSent(p.tenantId);
     if (sent?.fingerprint !== fingerprint) {
       sent = { fingerprint, key: crypto.randomUUID() };

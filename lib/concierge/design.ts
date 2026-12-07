@@ -322,7 +322,7 @@ export const conciergeService = (services: readonly string[]) => services.find((
 /** `design` rides along so the quote is built from the same selections, not re-guessed from the note. */
 export type BriefPhoto = { id: string; url: string; label: string };
 /** `photos` are the yard photos the visitor already uploaded in the concierge; the quote form reuses them. */
-export type ConciergeBriefDetail = { brief: string; design: Design; photos?: BriefPhoto[] };
+export type ConciergeBriefDetail = { brief: string; design: Design; photos?: BriefPhoto[]; renderTicket?: string };
 
 /** Validates a design from an untrusted request: anything missing or invalid falls back to the default. */
 export function parseDesign(input: unknown): Design | null {

@@ -8,7 +8,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  applyPatch, AREA_RANGE, areaOf, changedFields, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, edgeOf, designBrief, interpret, money, MULCHES, parseSize, priceDesign, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STONE_LABELS, STONE_SCALES, STYLES,
+  applyPatch, AREA_RANGE, areaOf, changedFields, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, edgeOf, designBrief, interpret, money, MULCHES, parseSize, priceDesign, renderSignature, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STONE_LABELS, STONE_SCALES, STYLES,
   type BriefPhoto, type ConciergeBriefDetail, type Design, type DesignPatch, type Planting, type Style,
 } from "@/lib/concierge/design";
 import { DesignPreview, type Keynotes } from "./design-preview";
@@ -19,7 +19,7 @@ const SUGGESTIONS = ["Black mulch", "Roses instead of hedges", "More color", "Sc
 const EVE_TIMEOUT_MS = 15_000;
 const ASSISTANT_COOLDOWN_MS = 60_000;
 
-const GREETING: Turn = { id: 0, role: "concierge", text: "This is a typical front bed to start from. Tell me what you'd change, in your own words: the mulch, hedges or roses, how much color, the stone, the overall feel, or how big your bed is. I'll redraw the plan and reprice it as we go." };
+const GREETING: Turn = { id: 0, role: "concierge", text: "This is a starting plan, not a final design. Add a yard photo to see it on your home, then tell me what to change. Would you start with the mulch, flower color, or stone?" };
 
 const STYLE_LABEL: Record<Style, string> = { classic: "Classic", modern: "Modern", artist: "Artistic" };
 const MULCH_LABEL = { hardwood: "Hardwood", cedar: "Cedar", black: "Black" } as const;
@@ -67,6 +67,8 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   const [handedOff, setHandedOff] = useState(false);
   // The visitor's own yard photo, if they added one here. It goes with the quote so the estimate draws on it too.
   const yardPhoto = useRef<BriefPhoto | null>(null);
+  const latestRender = useRef<{ signature: string; ticket: string } | null>(null);
+  const onRender = useCallback((render: typeof latestRender.current) => { latestRender.current = render; }, []);
   // The price below is only for the visitor's own yard once they have said how big it is (typed here,
   // stated in chat, or by choosing the example bed on purpose). Until then it is the example bed.
   const [sizeChosen, setSizeChosen] = useState(false);
@@ -116,12 +118,15 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const before = designRef.current;
     const { patch, understood, notes } = interpret(userText, before);
     const after = applyPatch(before, patch);
+    designRef.current = after;
     setDesign(after);
     if (statedSize(userText)) setSizeChosen(true);
     const caps = notes?.length ? ` ${notes.join(". ")}.` : "";
     say("concierge", understood
       ? `${describeChange(before, after)}${caps} The estimate below is updated.${note ? ` (${note})` : ""}`
-      : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, the style (classic, modern, artistic), or the bed size (like 400 sq ft or 20x20). What would you like to try?");
+      : /\b(stone|stones|rocks?)\b/i.test(userText)
+        ? "Would you like subtle accent stones like river rock, larger cobble, or a few bold boulders?"
+        : "What would you change first: the mulch, flower color, or stone? If you have a look in mind, tell me what you’d like to keep.");
   }, [say]);
 
   const settle = useCallback((applied: { design: Design; reply: string } | null) => {
@@ -131,6 +136,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     inFlight.current = null;
     setThinking(false);
     if (applied) {
+      designRef.current = applied.design;
       setDesign(applied.design);
       say("concierge", applied.reply);
     } else {
@@ -188,19 +194,20 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const userText = raw.trim().slice(0, 300);
     if (!userText || thinking) return;
     setText("");
+    setThinking(true);
     setHandedOff(false);
     setFailed(null);
     if (!again) say("user", userText);
-    if (eveOffline.current && Date.now() - eveOffline.current < ASSISTANT_COOLDOWN_MS) return applyOffline(userText);
+    if (eveOffline.current && Date.now() - eveOffline.current < ASSISTANT_COOLDOWN_MS) { setThinking(false); return applyOffline(userText); }
     let ok = false;
     try { ok = Boolean(await getToken()); } catch { ok = false; }
     if (!ok) {
       eveOffline.current = Date.now();
+      setThinking(false);
       setFailed({ text: userText, before: designRef.current });
       return applyOffline(userText, "the design assistant isn't reachable, so I used the built-in helper");
     }
     eveOffline.current = 0;
-    setThinking(true);
     const before = designRef.current;
     const timer = setTimeout(() => settle(null), EVE_TIMEOUT_MS);
     inFlight.current = { before, sentAt: Date.now(), messageCount: agent.messages.length, userText, timer };
@@ -264,7 +271,8 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
     if (!sized) { setSizeError("Tell me your bed size first (or start with a typical bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
-    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design, ...(yardPhoto.current ? { photos: [yardPhoto.current] } : {}) } }));
+    const render = latestRender.current?.signature === JSON.stringify(renderSignature(design)) ? latestRender.current : null;
+    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design, ...(render ? { renderTicket: render.ticket } : {}), ...(yardPhoto.current ? { photos: [yardPhoto.current] } : {}) } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -307,7 +315,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
       <header className="grid gap-x-12 gap-y-4 px-5 pt-8 sm:px-10 sm:pt-11 lg:grid-cols-[1.32fr_1fr] lg:items-end">
         <div>
           <p className="studio-eyebrow flex items-center gap-2"><span className="size-1.5 rounded-full bg-[var(--sage)]" aria-hidden /> Designer concierge</p>
-          <h3 className="mt-4 font-display text-[2rem] leading-[1.04] font-medium tracking-[-0.02em] text-balance sm:text-[2.75rem]">Say what you&apos;d change. Watch the plan redraw.</h3>
+          <h3 className="mt-4 font-display text-[2rem] leading-[1.04] font-medium tracking-[-0.02em] text-balance sm:text-[2.75rem]">Start with a plan. Make it yours.</h3>
         </div>
         <p className="max-w-md text-[15px] leading-relaxed text-[var(--cream)]/65">
           Every change is repriced from {business}&apos;s current price list the moment you make it. A designer confirms the final number on site.
@@ -317,7 +325,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
       <div className="grid gap-5 px-5 pt-7 pb-6 sm:px-10 sm:pt-9 sm:pb-8 lg:grid-cols-[1.32fr_1fr]">
         <div className="studio-sheet">
           {tenantId
-            ? <YardRender tenantId={tenantId} design={design} samples={samples} onPhoto={(p) => { yardPhoto.current = p; setHandedOff(false); }} fallback={plan} />
+            ? <YardRender tenantId={tenantId} design={design} samples={samples} onPhoto={(p) => { yardPhoto.current = p; setHandedOff(false); }} onRender={onRender} fallback={plan} />
             : plan}
         </div>
 
@@ -326,7 +334,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--sage)] text-[var(--ink)]"><Leaf className="size-4" aria-hidden /></span>
             <div className="min-w-0">
               <p className="text-sm leading-tight font-medium">Your concierge</p>
-              <p className="text-xs text-[var(--cream)]/55" role="status">{thinking ? "Redrawing your plan…" : "Ask for anything. The plan and the price follow."}</p>
+              <p className="text-xs text-[var(--cream)]/55" role="status">{thinking ? "Considering your request…" : "Tell me what to change or what to keep."}</p>
             </div>
           </div>
 

@@ -5,16 +5,18 @@ import { one } from "@/lib/db";
 import { parseDesign } from "@/lib/concierge/design";
 import { loadMediaBytes } from "@/lib/estimate/media";
 import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
+import { readRenderTicket, signRenderTicket } from "@/lib/concierge/render-ticket";
 import { treatmentFor } from "@/lib/trades";
 
 // Worst case: 15 s to load the photo, 15 s for the yard check, two image attempts of 50 s each
 // (130 s), plus storing the result. The page waits a little longer than this (yard-render.tsx).
 export const maxDuration = 150;
 
-const MAX_BODY_BYTES = 2048;
+const MAX_BODY_BYTES = 4096;
 const Body = z.object({
   tenantId: z.string().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/),
   photoId: z.string().regex(/^m_[a-z0-9]+$/).max(60),
+  sourceTicket: z.string().max(1200).optional(),
   design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12),
 });
 
@@ -42,10 +44,22 @@ export async function POST(req: Request) {
   if (!design) return NextResponse.json({ error: "Please check the design." }, { status: 400 });
   const row = await one<{ id: string }>("select id from media where id = $1 and tenant_id = $2 and kind = 'photo'", [photoId, tenant.id]);
   if (!row) return NextResponse.json({ error: "We couldn't find that photo. Upload it again." }, { status: 404 });
-  const photo = await loadMediaBytes(photoId).catch(() => null);
+  const scope = { tenantId: tenant.id, photoId };
+  const ticket = parsed.data.sourceTicket ? await readRenderTicket(parsed.data.sourceTicket, scope) : null;
+  if (parsed.data.sourceTicket && !ticket) return NextResponse.json({ status: "unavailable", reason: "This concept session expired. Start a fresh concept from your original photo." });
+  const sourceRow = ticket && await one<{ id: string }>(
+    "select id from media where id = $1 and tenant_id = $2 and quote_id is null and kind = 'render'", [ticket.mediaId, tenant.id],
+  );
+  const [photo, sourceImage] = await Promise.all([
+    loadMediaBytes(photoId).catch(() => null),
+    sourceRow ? loadMediaBytes(sourceRow.id).catch(() => null) : null,
+  ]);
+  if (ticket && !sourceImage) return NextResponse.json({ status: "unavailable", reason: "We couldn't load the previous concept. Your saved versions are unchanged." });
   if (!photo) return NextResponse.json({ status: "unavailable", reason: "We couldn't read that photo." });
 
-  const r = await renderDesignOnPhoto({ photo, design, tenantId: tenant.id, orgId: tenant.org_id, capFresh: true }).catch(() => null);
+  const r = await renderDesignOnPhoto({ photo, design, tenantId: tenant.id, orgId: tenant.org_id, capFresh: true, ...(ticket && sourceImage ? { source: { id: ticket.mediaId, image: sourceImage, design: ticket.design } } : {}) }).catch(() => null);
   if (!r || r.status === "unavailable") return NextResponse.json({ status: "unavailable", reason: r?.reason ?? "The rendering isn't available right now.", ...(r?.status === "unavailable" && r.code ? { code: r.code } : {}) });
-  return NextResponse.json({ status: "ready", url: r.url, model: r.model, cached: r.cached });
+  const renderTicket = await signRenderTicket({ ...scope, mediaId: r.mediaId, design }).catch(() => null);
+  if (!renderTicket) return NextResponse.json({ status: "unavailable", reason: "Couldn't save this concept session." });
+  return NextResponse.json({ status: "ready", url: r.url, renderTicket, cached: r.cached }, { headers: { "Cache-Control": "private, no-store" } });
 }

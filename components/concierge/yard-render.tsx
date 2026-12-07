@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ImagePlus, Loader2, RefreshCw, Trash2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
@@ -8,7 +8,7 @@ import { prepareImage } from "@/lib/client/images";
 import { renderSignature, type BriefPhoto, type Design } from "@/lib/concierge/design";
 
 type Sample = { key: string; src: string; label: string };
-type Drawn = { url: string; signature: string };
+type Drawn = { url: string; signature: string; ticket: string; sourceIndex: number | null };
 type Status = { kind: "idle" } | { kind: "drawing" } | { kind: "unavailable"; reason: string; notYard?: boolean };
 
 const uploadMessage = (status?: number) =>
@@ -23,11 +23,13 @@ const uploadMessage = (status?: number) =>
  * it shows `fallback`, a labeled sketch. The rendering is cached on the server by photo + design,
  * and the quote's estimate asks for the same one, so both pages show the same image.
  */
-export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
-  tenantId: string; design: Design; samples: readonly Sample[]; onPhoto: (photo: BriefPhoto | null) => void; fallback: ReactNode;
+export function YardRender({ tenantId, design, samples, onPhoto, onRender, fallback }: {
+  tenantId: string; design: Design; samples: readonly Sample[]; onPhoto: (photo: BriefPhoto | null) => void; onRender: (render: { signature: string; ticket: string } | null) => void; fallback: ReactNode;
 }) {
   const [photo, setPhoto] = useState<BriefPhoto | null>(null);
-  const [drawn, setDrawn] = useState<Drawn | null>(null);
+  const [versions, setVersions] = useState<Drawn[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const attempted = useRef<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +38,19 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
   const drawing = useRef(false); // synchronous guard: one drawing at a time
   const input = useRef<HTMLInputElement>(null);
   const signature = JSON.stringify(renderSignature(design));
-  const stale = Boolean(drawn && drawn.signature !== signature);
+  const latestIndex = versions.length - 1;
+  const currentIndex = selected ?? latestIndex;
+  const latest = versions[latestIndex];
+  const drawn = versions[currentIndex];
+  const base = drawn?.sourceIndex == null ? null : versions[drawn.sourceIndex];
+  const stale = Boolean(latest && latest.signature !== signature);
+
+  function resetVersions() {
+    setVersions([]);
+    setSelected(null);
+    attempted.current = null;
+    onRender(null);
+  }
 
   async function upload(blob: Blob, label: string, sample?: string) {
     setBusy(true);
@@ -54,7 +68,7 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
       const next = { id: data.id, url: data.url, label };
       setPhoto(next);
       setView("photo");
-      setDrawn(null);
+      resetVersions();
       setStatus({ kind: "idle" });
       onPhoto(next);
     } catch (err) {
@@ -88,21 +102,31 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
     }
   }
 
-  async function draw() {
+  const draw = useCallback(async (fromOriginal = false) => {
     if (!photo || drawing.current) return;
     drawing.current = true;
+    const source = fromOriginal ? undefined : latest;
     const asked = signature;
+    attempted.current = asked;
+    setView("photo");
+    setSelected(null);
     setStatus({ kind: "drawing" });
     try {
       const res = await fetch("/api/concierge/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId, photoId: photo.id, design }),
+        body: JSON.stringify({ tenantId, photoId: photo.id, design, ...(source ? { sourceTicket: source.ticket } : {}) }),
         signal: AbortSignal.timeout(160_000), // a little past the route's 150 s limit
       });
       if (!res.ok) throw new Error(res.status === 403 ? "We couldn't verify your browser. Refresh the page and try again." : "");
-      const data = (await res.json()) as { status: "ready" | "unavailable"; url?: string; reason?: string; code?: string };
-      if (data.status === "ready" && data.url) { setDrawn({ url: data.url, signature: asked }); setStatus({ kind: "idle" }); }
+      const data = (await res.json()) as { status: "ready" | "unavailable"; url?: string; renderTicket?: string; reason?: string; code?: string };
+      if (data.status === "ready" && data.url && data.renderTicket) {
+        const version = { url: data.url, signature: asked, ticket: data.renderTicket, sourceIndex: source ? latestIndex : null };
+        setVersions((items) => [...items, version]);
+        setSelected(null);
+        onRender(version);
+        setStatus({ kind: "idle" });
+      }
       else setStatus({ kind: "unavailable", reason: data.reason || "The rendering isn't available right now.", notYard: data.code === "not_a_yard" });
     } catch (err) {
       const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
@@ -110,11 +134,19 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
     } finally {
       drawing.current = false;
     }
-  }
+  }, [photo, latest, latestIndex, signature, design, tenantId, onRender]);
+
+  // A chat or material edit updates the plan immediately. Once there is a concept,
+  // queue the newest design, never interrupt a running edit or loop on failures.
+  useEffect(() => {
+    if (!photo || !stale || status.kind === "drawing" || attempted.current === signature) return;
+    const timer = setTimeout(() => void draw(), 650);
+    return () => clearTimeout(timer);
+  }, [photo, stale, status.kind, signature, draw]);
 
   function clear() {
     setPhoto(null);
-    setDrawn(null);
+    resetVersions();
     setStatus({ kind: "idle" });
     onPhoto(null);
   }
@@ -141,7 +173,8 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
       {photo && !showPlan && (
         <figure>
           {drawn ? (
-            <div className={stale ? "opacity-60 transition-opacity" : undefined}><Compare before={photo.url} after={drawn.url} alt="Your yard" /></div>
+            <Compare key={currentIndex} before={base?.url ?? photo.url} after={drawn.url} alt="Your yard"
+              beforeLabel={base && drawn.sourceIndex !== null ? `Concept ${drawn.sourceIndex + 1}` : "Original photo"} afterLabel={`Concept ${currentIndex + 1}`} />
           ) : (
             <div className="relative aspect-[16/10] overflow-hidden rounded-[10px] bg-muted sm:aspect-[36/25]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -154,22 +187,33 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
               )}
             </div>
           )}
+          {versions.length > 1 && (
+            <nav aria-label="Saved concepts" className="flex flex-wrap gap-2 px-1.5 pt-3">
+              {versions.map((item, index) => (
+                <Button key={`${index}:${item.url}`} type="button" size="sm" variant={currentIndex === index ? "brand" : "outline"}
+                  aria-pressed={currentIndex === index} onClick={() => setSelected(index === latestIndex ? null : index)}>
+                  Concept {index + 1}{index === latestIndex ? " · Latest" : ""}
+                </Button>
+              ))}
+            </nav>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1.5 pt-3 pb-1.5">
             <figcaption className="min-w-0 flex-1 basis-64 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
-              {status.kind === "unavailable"
-                ? status.notYard
+              {status.kind === "drawing" && drawn ? "Updating the latest concept. You can still look through your saved versions."
+                : status.kind === "unavailable" ? status.notYard
                   ? <span role="alert" className="text-foreground">This photo doesn&apos;t look like a yard. Try a photo of the area you want designed. Your estimate still works without a rendering.</span>
-                  : <span role="alert" className="text-foreground">Rendering unavailable: {status.reason} Your photo is shown as it is, and your estimate isn&apos;t affected.</span>
-                : stale ? "Your design changed after this was drawn. Redraw to see the latest."
-                : drawn ? "Concept rendering of your design on your photo. An illustration of the plan, not a promise of the finished result."
+                  : <span role="alert" className="text-foreground">Rendering unavailable: {status.reason} Your saved versions and estimate are unchanged.</span>
+                : stale ? "The plan is updated. Your current concept stays visible while the next one is prepared."
+                : drawn ? "Ask the concierge for your next change. Earlier concepts stay available."
                 : "Your design isn't drawn on this photo yet."}
             </figcaption>
-            <Button type="button" variant={drawn && !stale ? "outline" : "brand"} onClick={() => void draw()} disabled={status.kind === "drawing"}>
-              {status.kind === "drawing" ? <><Loader2 className="animate-spin" aria-hidden /> Drawing…</>
-                : status.kind === "unavailable" ? <><RefreshCw aria-hidden /> Try again</>
-                : drawn ? <><RefreshCw aria-hidden /> {stale ? "Redraw with my changes" : "Redraw"}</>
-                : <><Wand2 aria-hidden /> Draw my design on this photo</>}
-            </Button>
+            {(!drawn || status.kind === "unavailable" || status.kind === "drawing") && (
+              <Button type="button" variant="brand" onClick={() => void draw(status.kind === "unavailable" && status.reason.includes("expired"))} disabled={status.kind === "drawing"}>
+                {status.kind === "drawing" ? <><Loader2 className="animate-spin" aria-hidden /> {drawn ? "Updating concept…" : "Drawing…"}</>
+                  : status.kind === "unavailable" ? <><RefreshCw aria-hidden /> {status.reason.includes("expired") ? "Draw from original" : "Try again"}</>
+                  : <><Wand2 aria-hidden /> Draw the first concept</>}
+              </Button>
+            )}
           </div>
         </figure>
       )}
@@ -178,7 +222,7 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-2.5 pt-3.5 pb-2.5 sm:px-3.5">
           <div className="min-w-0">
             <p className="text-sm font-medium">See it on your own yard</p>
-            <p className="text-[13px] text-muted-foreground">Add a photo and this design is drawn right onto it.</p>
+            <p className="text-[13px] text-muted-foreground">Add your photo, then draw your first concept. Keep refining it in the chat.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input ref={input} type="file" accept="image/*" className="sr-only" id={`yard-${tenantId}`} onChange={(e) => void pick(e.target.files)} />

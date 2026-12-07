@@ -192,3 +192,37 @@ test("no business name shown to visitors carries '(demo)'", async () => {
   assert.match(rows[0].business_name, /demo/);
   assert.equal(displayBusinessName(rows[0].business_name), "Old Name");
 });
+
+test("a second and third studio concept edit use the previous output, not the starting photo", async () => {
+  const original = { ...PHOTO, bytes: new Uint8Array([255, 216, 255, 97, 23, 76]) };
+  const planned = design({ mulch: "black", area: 589 });
+  const initial = await dr.renderDesignOnPhoto(input("tr1", { photo: original, design: planned }), deps(async () => RESULT).deps);
+  assert.equal(initial.status, "ready");
+  if (initial.status !== "ready") return;
+  let edits = 0;
+  const nextDesign = design({ mulch: "black", area: 589, color: 2 });
+  const secondImage = { ...RESULT, bytes: new Uint8Array([255, 216, 255, 13, 52, 81]) };
+  const a = deps(async () => secondImage, {
+    checkYard: async () => { throw new Error("should reuse the original yard validation"); },
+    edit: async (_model, photo, prompt) => {
+      edits++;
+      assert.deepEqual(photo.bytes, RESULT.bytes);
+      assert.match(prompt, /Change only these aspects of the planting bed: color\./);
+      return secondImage;
+    },
+  });
+  const revised = await dr.renderDesignOnPhoto(input("tr1", { photo: original, design: nextDesign, source: { id: initial.mediaId, image: RESULT, design: planned } }), a.deps);
+  assert.equal(revised.status, "ready");
+  assert.equal(edits, 1);
+  if (revised.status !== "ready") return;
+  assert.notEqual(revised.url, initial.url);
+  const final = await dr.renderDesignOnPhoto(input("tr1", { photo: original, design: design({ ...nextDesign, stones: 3 }), source: { id: revised.mediaId, image: secondImage, design: nextDesign } }), deps(async () => RESULT, {
+    edit: async (_model, photo, prompt) => {
+      assert.deepEqual(photo.bytes, secondImage.bytes);
+      assert.match(prompt, /Change only these aspects of the planting bed: stones\./);
+      return RESULT;
+    },
+  }).deps);
+  assert.equal(final.status, "ready");
+  assert.equal((await q.query("select id from media where id in ($1,$2)", [initial.mediaId, revised.mediaId])).length, 2);
+});

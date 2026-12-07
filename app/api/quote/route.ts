@@ -7,6 +7,7 @@ import { logEvent, logEventOnce } from "@/lib/leads";
 import { quoteContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
+import { readRenderTicket } from "@/lib/concierge/render-ticket";
 import { parseDesign } from "@/lib/concierge/design";
 import { formatQuoteServices, MAX_QUOTE_SERVICES, orderedQuoteServices } from "@/lib/quote-services";
 import { claimWorkflowStart, createQuoteOnce, parseIdempotencyKey, quoteInitialized } from "@/lib/quote-idempotency";
@@ -29,6 +30,7 @@ const QuoteSchema = z.object({
   address: z.string().max(400).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
   design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12, "Invalid design.").optional(), // designer concierge selections, validated by parseDesign
+  conciergeRender: z.object({ photoId: z.string().regex(/^m_[a-z0-9]+$/), ticket: z.string().max(1200) }).optional(),
   idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
   company: z.string().optional(), // honeypot
 });
@@ -114,6 +116,22 @@ export async function POST(req: Request) {
     );
     // Keep the order the customer chose; the first photo is the one that gets redrawn.
     await Promise.all(q.mediaIds.map((mid, i) => query("update media set sort = $2 where id = $1 and quote_id = $3", [mid, i, id])));
+  }
+  // Reuse the exact approved studio image if this quote actually owns the same photo.
+  // The estimate workflow checks for this stable render row before calling an image model.
+  if (design && q.conciergeRender) {
+    const { photoId, ticket } = q.conciergeRender;
+    const source = await readRenderTicket(ticket, { tenantId: tenant.id, photoId, design });
+    if (source) {
+      const ordered = await query<{ id: string }>("select id from media where quote_id = $1 and tenant_id = $2 and kind = 'photo' order by sort, created_at, id limit 2", [id, tenant.id]);
+      const index = ordered.findIndex((photo) => photo.id === photoId);
+      if (index >= 0) await query(
+        `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort)
+         select $1, tenant_id, $2, 'render', url, content_type, 'Design studio concept', $3
+           from media where id = $4 and tenant_id = $5 and quote_id is null and kind = 'render'
+         on conflict (id) do nothing`, [`r_${id}_${index}`, id, index, source.mediaId, tenant.id],
+      );
+    }
   }
   const attached = await one<{ n: number }>("select count(*)::int as n from media where quote_id = $1 and kind = 'photo'", [id]);
   const photos = attached?.n ?? 0;

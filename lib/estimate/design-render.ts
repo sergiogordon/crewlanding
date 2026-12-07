@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { one } from "@/lib/db";
-import { buildRenderPrompt, renderSignature, RENDER_PROMPT_VERSION, type Design } from "@/lib/concierge/design";
+import { buildRenderPrompt, changedFields, renderSignature, RENDER_PROMPT_VERSION, type Design } from "@/lib/concierge/design";
 import { saveMedia } from "./media";
 
 /**
@@ -57,9 +57,9 @@ async function defaultDeps(): Promise<RenderDeps> {
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 
 /** Stable id for "this design drawn on this photo, for this business". */
-export function renderCacheKey(input: { tenantId: string; photoBytes: Uint8Array; design: Design }) {
+export function renderCacheKey(input: { tenantId: string; photoBytes: Uint8Array; design: Design; sourceId?: string }) {
   const sig = JSON.stringify(renderSignature(input.design));
-  return sha256(`v${RENDER_PROMPT_VERSION}|${input.tenantId}|${sha256(input.photoBytes)}|${sig}`).slice(0, 40);
+  return sha256(`v${RENDER_PROMPT_VERSION}|${input.tenantId}|${sha256(input.photoBytes)}|${sig}${input.sourceId ? `|revision:${input.sourceId}` : ""}`).slice(0, 40);
 }
 export const cacheMediaId = (key: string) => `rd_${key}`;
 
@@ -81,11 +81,15 @@ async function shrink(photo: { bytes: Uint8Array; contentType: string }, maxPx: 
 const verdicts = new Map<string, "yard" | "not_yard">();
 const inFlight = new Map<string, Promise<DesignRender>>();
 
+type Photo = { bytes: Uint8Array; contentType: string };
+type RenderInput = { photo: Photo; design: Design; tenantId: string; orgId: string; capFresh?: boolean;
+  source?: { id: string; design: Design; image: Photo } };
+
 export async function renderDesignOnPhoto(
-  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; /** Refuse to spend on a fresh drawing past the per-hour cap. */ capFresh?: boolean },
+  input: RenderInput,
   depsOverride?: Partial<RenderDeps>,
 ): Promise<DesignRender> {
-  const key = renderCacheKey({ tenantId: input.tenantId, photoBytes: input.photo.bytes, design: input.design });
+  const key = renderCacheKey({ tenantId: input.tenantId, photoBytes: input.photo.bytes, design: input.design, sourceId: input.source?.id });
   const pending = inFlight.get(key);
   if (pending) return pending; // two callers asking for the same drawing share one model call
   const run = draw(key, input, depsOverride).finally(() => inFlight.delete(key));
@@ -95,7 +99,7 @@ export async function renderDesignOnPhoto(
 
 async function draw(
   key: string,
-  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; capFresh?: boolean },
+  input: RenderInput,
   depsOverride?: Partial<RenderDeps>,
 ): Promise<DesignRender> {
   const mediaId = cacheMediaId(key);
@@ -113,17 +117,19 @@ async function draw(
     if ((recent?.n ?? 0) >= FRESH_PREVIEW_CAP_PER_HOUR) return { status: "unavailable", reason: "Lots of people are drawing designs right now. Try again in a few minutes." };
   }
 
-  const photo = await shrink(input.photo, deps.maxInputPx);
+  const photo = await shrink(input.source?.image ?? input.photo, deps.maxInputPx);
   const ctx = { orgId: input.orgId, tenantId: input.tenantId };
   // Only a clear "this is not a yard" stops the drawing. If the check itself fails we draw anyway.
   const photoHash = sha256(input.photo.bytes);
-  let verdict: "yard" | "not_yard" | "unknown" | undefined = verdicts.get(photoHash);
+  let verdict: "yard" | "not_yard" | "unknown" | undefined = input.source ? "yard" : verdicts.get(photoHash);
   if (!verdict) {
     verdict = await deps.checkYard(await shrink(input.photo, 768), ctx).catch(() => "unknown" as const);
     if (verdict !== "unknown") { verdicts.set(photoHash, verdict); if (verdicts.size > 200) verdicts.delete(verdicts.keys().next().value as string); }
   }
   if (verdict === "not_yard") return { status: "unavailable", reason: NOT_A_YARD_REASON, code: "not_a_yard" };
-  const prompt = editInstruction(input.design);
+  const prompt = input.source
+    ? `This is the homeowner's last approved-to-edit concept. Make a small revision to the existing image, not a fresh design. Change only these aspects of the planting bed: ${changedFields(input.source.design, input.design).join(", ")}. Preserve everything else, including framing and existing features. The complete design below describes the target; do not redraw aspects that did not change.\n\n${editInstruction(input.design)}`
+    : editInstruction(input.design);
   let reason = "The model returned no image.";
   for (const model of deps.models().slice(0, 2)) {
     try {
