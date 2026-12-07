@@ -12,7 +12,7 @@ export type HostInfo =
   | { kind: "custom"; host: string };
 
 export const RESERVED_SLUGS = new Set([
-  "app", "www", "api", "admin", "dashboard", "crm", "mail", "static", "assets", "s", "status", "help",
+  "app", "www", "api", "admin", "dashboard", "mail", "static", "assets", "s", "status", "help",
 ]);
 
 export function rootDomain() {

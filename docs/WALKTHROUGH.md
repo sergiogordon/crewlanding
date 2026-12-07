@@ -78,7 +78,7 @@ One component tree renders every storefront (`components/site/storefront.tsx`). 
 - `estimates`: the model's draft scope, the computed pricing, which models ran
 - `lead_events`: the per-lead timeline
 - `outbox`: notifications, unique per quote and kind
-- `ai_generations`, `bot_blocks`, `domains`, `org_flags`
+- `ai_generations`, `bot_blocks`, `domains`
 
 Postgres is the source of truth. The schema is applied idempotently on first query, and new columns are added with `add column if not exists`.
 

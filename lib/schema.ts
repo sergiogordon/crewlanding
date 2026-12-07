@@ -57,7 +57,6 @@ create table if not exists quote_requests (
   service text,
   message text,
   status text not null default 'new',
-  crm_status text not null default 'pending', -- legacy column, no longer read or written
   workflow_run_id text,
   created_at timestamptz not null default now(),
   contacted_at timestamptz
@@ -186,9 +185,7 @@ create table if not exists diagnostics (id text primary key, result jsonb, creat
 -- The cost sheet as it was when the job was scoped, so pricing uses the same items.
 alter table estimates add column if not exists sheet jsonb;
 
--- Legacy table from the removed outage drill, unused.
-create table if not exists org_flags (
-  org_id text primary key,
-  crm_drill_until timestamptz
-);
+-- Remove a column and a table that nothing reads or writes any more.
+alter table quote_requests drop column if exists crm_status;
+drop table if exists org_flags;
 `;
