@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyPatch, claimsUnpricedSize, conciergeDraft, conciergeSheetSnapshot, DEFAULT_DESIGN, describeChange, interpret, parseDesign, parseSize,
-  priceDesign, type Design,
+  priceDesign, sizePatch, type Design,
 } from "../lib/concierge/design";
 import { priceScope } from "../lib/estimate/pricing";
 
@@ -116,4 +116,37 @@ test("the concierge's category is the site's bed/mulch service, if it has one", 
 test("black mulch + cobble asked for at 400 sq ft is still $3,300 to $4,300", () => {
   const p = priceDesign(ask("400 sq ft", { ...DEFAULT_DESIGN, mulch: "black", stones: 3 }));
   assert.deepEqual([p.low, p.high], [3300, 4300]);
+});
+
+// Every path to a size must land on the same quantities and price.
+test("every sizing path gives the same 400 sq ft quantities and price", () => {
+  const bc = { ...DEFAULT_DESIGN, mulch: "black" as const, stones: 3 as const };
+  const viaChat = ask("400 sq ft", bc);
+  const viaBox = applyPatch(bc, sizePatch({ area: 400, edge: undefined, notes: [] }));      // "Price my bed", edging left blank
+  const viaDims = applyPatch(bc, sizePatch(parseSize("make it 400 sq ft")));
+  const viaServer = parseDesign(JSON.parse(JSON.stringify(viaChat)))!;
+  for (const d of [viaChat, viaBox, viaDims, viaServer]) {
+    assert.deepEqual([d.area, d.edge], [400, 77]);
+    const p = priceDesign(d);
+    assert.deepEqual([p.low, p.high, p.lines.length], [3300, 4300, 7]);
+  }
+});
+
+test("the concierge resize at 400 sq ft on the default materials is $3,100 to $4,000, and the default stays put", () => {
+  // The $3,300 to $4,300 figure is for black mulch + cobble; hardwood + river rock costs less at the same size.
+  const p = priceDesign(ask("400 sq ft"));
+  assert.deepEqual([p.low, p.high, Math.round(p.materials), Math.round(p.labor), p.laborHours], [3100, 4000, 1850, 1624, 26.19]);
+  const def = priceDesign(DEFAULT_DESIGN);
+  assert.deepEqual([def.low, def.high], [2150, 2800]);
+  const bc = priceDesign({ ...DEFAULT_DESIGN, mulch: "black", stones: 3 });
+  assert.deepEqual([bc.low, bc.high], [2250, 2950]);
+});
+
+test("naming the stones in chat sets them, so 'black mulch with a cobble border, 400 sq ft' is $3,300 to $4,300", () => {
+  const d = ask("black dyed mulch with a cobble border, 400 sq ft");
+  assert.deepEqual([d.mulch, d.stones, d.area, d.edge], ["black", 3, 400, 77]);
+  const p = priceDesign(d);
+  assert.deepEqual([p.low, p.high], [3300, 4300]);
+  assert.equal(ask("river rock please").stones, 2);
+  assert.equal(ask("scale up the stones").stones, 3);
 });

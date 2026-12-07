@@ -146,7 +146,10 @@ test("the edit prompt preserves the scene and only changes the designed bed", ()
     assert.ok(p.includes(must), `missing: ${must}`);
   }
   assert.ok(dr.editInstruction(design()).includes("recognizably the same photograph"));
-  assert.ok(d.RENDER_PROMPT_VERSION >= 2, "old cached renders must not be reused");
+  assert.ok(d.RENDER_PROMPT_VERSION >= 3, "old cached renders must not be reused");
+  for (const fixture of ["young trees", "posts", "lamp posts", "mailboxes", "do not remove, move or hide any of them", "plantings outside the bed area stay as photographed"]) {
+    assert.ok(p.includes(fixture), `missing fixture rule: ${fixture}`);
+  }
 });
 
 test("a photo that is not a yard is never drawn on, and says why", async () => {

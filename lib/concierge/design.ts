@@ -186,7 +186,10 @@ export function interpret(text: string, current: Design): Interpretation {
   else if (has(/\b(more|extra|add|some|brighter|pop of)\s+(color|colour|flowers|blooms)\b|\bbrighter\b|\bpop\b/)) patch.color = clamp(current.color + 1, 0, MAX_COLOR) as Design["color"];
   else if (has(/\b(less|fewer|no|calmer|quieter)\s+(color|colour|flowers)\b|\bcalm\b|\bmonochrome\b|\ball green\b/)) patch.color = clamp(current.color - 1, 0, MAX_COLOR) as Design["color"];
 
-  if (has(/\b(scale up|bigger|larger|big|chunkier|boulders?)\b.*\b(stones?|rocks?|boulders?)\b|\b(stones?|rocks?)\b.*\b(bigger|larger|scale up)\b|\bboulders?\b/)) patch.stones = clamp(current.stones + 1, 1, 4) as StoneScale;
+  // A stone named outright ("cobble border", "river rock", "gravel") sets the scale; scaling words below only nudge it.
+  const named = has(/\bcobble(?:s|stones?)?\b/) ? 3 : has(/\briver\s+(?:rock|stones?)\b/) ? 2 : has(/\bgravel\b|\bpea\s+stone\b/) ? 1 : undefined;
+  if (named !== undefined && !has(/\b(scale up|scale down|bigger|larger|smaller|finer)\b/)) patch.stones = named as StoneScale;
+  else if (has(/\b(scale up|bigger|larger|big|chunkier|boulders?)\b.*\b(stones?|rocks?|boulders?)\b|\b(stones?|rocks?)\b.*\b(bigger|larger|scale up)\b|\bboulders?\b/)) patch.stones = clamp(current.stones + 1, 1, 4) as StoneScale;
   else if (has(/\b(scale down|smaller|finer|tiny|little)\b.*\b(stones?|rocks?)\b|\b(stones?|rocks?)\b.*\b(smaller|scale down)\b/)) patch.stones = clamp(current.stones - 1, 1, 4) as StoneScale;
 
   if (has(/\b(modern|contemporary|minimal|minimalist|clean lines|sleek)\b/)) patch.style = "modern";
@@ -353,7 +356,7 @@ export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): Estimate
 // design, so the concierge preview and the estimate page ask for exactly the same picture.
 
 /** Bump when the prompt changes meaning, so cached renderings are drawn again. */
-export const RENDER_PROMPT_VERSION = 2;
+export const RENDER_PROMPT_VERSION = 3;
 
 const MULCH_LOOK: Record<Mulch, string> = {
   hardwood: "natural medium-brown shredded hardwood mulch",
@@ -408,6 +411,7 @@ export function buildRenderPrompt(d: Design): string {
     `Stone: ${STONE_LOOK[d.stones]}.`,
     STYLE_LOOK[d.style],
     "Use only the materials listed. Do not add anything else to the yard.",
+    "Keep every fixture that stands in or beside the bed exactly where it is: existing trees (including young trees), posts, lamp posts, lights, mailboxes, signs, boulders, statues, hose reels, planters and downspouts. Draw the new mulch, edging and plants around them; do not remove, move or hide any of them. Redesigning the existing bed in place is fine, but plantings outside the bed area stay as photographed.",
     "Preserve the existing scene: keep all other existing landscaping (shrubs, flowers, planters, trees, lawn, rock and garden features outside the bed), the house, roof, windows, doors, garage, driveway, walkway, fences, vehicles, sky, lighting and camera angle exactly as in the photo. Do not remove, replace or restyle existing plantings outside the designed bed. Never invent a different house or yard; if the photo is not a yard, change nothing.",
     "Photorealistic, achievable in one install.",
   ].join("\n");
