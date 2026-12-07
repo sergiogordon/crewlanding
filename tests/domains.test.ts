@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isPlatformHost } from "../lib/hosts";
+import { classifyHost, isPlatformHost } from "../lib/hosts";
+
+test("v0 preview links use root routing without matching unrelated domains", () => {
+  const preview = "crewlanding-review.v0.build";
+  assert.equal(classifyHost(preview).kind, "root");
+  assert.ok(isPlatformHost(preview));
+  assert.equal(classifyHost(`${preview}.example.org`).kind, "custom");
+});
 
 test("platform namespace hostnames are refused", () => {
   const env = { ROOT_DOMAIN: "sites.example.com", PLATFORM_DOMAINS: "career.example.org" } as unknown as NodeJS.ProcessEnv;

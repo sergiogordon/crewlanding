@@ -36,6 +36,10 @@ export async function proxy(request: NextRequest) {
   if (url.pathname.startsWith("/e/")) return NextResponse.next({ request: { headers } });
   const hit = await resolveTenant(info);
   if (!hit) {
+    // The workspace proxy may forward an internal hostname rather than its public preview alias.
+    if (info.kind === "custom" && process.env.NODE_ENV === "development" && process.env.V0_WORKSPACE_ROOT) {
+      return NextResponse.next({ request: { headers } });
+    }
     return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });
   }
   headers.set("x-tenant-id", hit.id);

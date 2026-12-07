@@ -33,7 +33,7 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
   }
 
   // Vercel deployment URLs (production alias and previews) act as the root in path mode.
-  if (host.endsWith(".vercel.app")) return { kind: "root", host };
+  if (host.endsWith(".vercel.app") || host.endsWith(".v0.build")) return { kind: "root", host };
 
   if (root) {
     if (host === root || host === `www.${root}`) return { kind: "root", host };
@@ -57,7 +57,7 @@ export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process
   const roots = [
     rootDomain(),
     ...(env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()),
-    "localhost", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
+    "localhost", "v0.build", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
   ].filter(Boolean);
   if (/^[\d.]+$/.test(host) || host.includes(":")) return true; // IP literals
   return roots.some((r) => host === r || host.endsWith(`.${r}`));
@@ -70,9 +70,13 @@ export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process
  */
 const SUBDOMAIN_SLUGS = new Set(["brazos-valley", "cedar-creek"]);
 
+function usePathMode() {
+  return process.env.VERCEL_ENV === "preview" || (process.env.NODE_ENV === "development" && Boolean(process.env.V0_WORKSPACE_ROOT));
+}
+
 export function siteUrl(slug: string, customHost?: string | null) {
   // Reviewer actions stay inside the deployment being reviewed, even with production DNS configured.
-  if (process.env.VERCEL_ENV === "preview") return `/s/${slug}`;
+  if (usePathMode()) return `/s/${slug}`;
   if (customHost) return `https://${customHost}`;
   const root = rootDomain();
   if (root && SUBDOMAIN_SLUGS.has(slug)) return `https://${slug}.${root}`;
@@ -81,13 +85,13 @@ export function siteUrl(slug: string, customHost?: string | null) {
 }
 
 export function appUrl(path = "/dashboard") {
-  if (process.env.VERCEL_ENV === "preview") return path;
+  if (usePathMode()) return path;
   const root = rootDomain();
   return root ? `https://app.${root}${path}` : path;
 }
 
 export function rootUrl(path = "/") {
-  if (process.env.VERCEL_ENV === "preview") return path;
+  if (usePathMode()) return path;
   const root = rootDomain();
   return root ? `https://${root}${path}` : path;
 }
