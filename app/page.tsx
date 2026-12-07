@@ -8,7 +8,7 @@ import {
   ClipboardList,
   Layers3,
 } from "lucide-react";
-import { appUrl, siteUrl } from "@/lib/hosts";
+import { appUrl, rootUrl, siteUrl } from "@/lib/hosts";
 import {
   PilotPlate,
   PilotStudy,
@@ -82,8 +82,8 @@ export default function Presentation() {
                 clear next step.
               </p>
               <div className="field-actions">
-                <a className="field-button" href={yard + "#quote"}>
-                  Try a sample estimate <ArrowUpRight size={18} />
+                <a className="field-button" href="/sample-estimate">
+                  See a sample estimate <ArrowUpRight size={18} />
                 </a>
                 <a className="field-link" href="#pilot">
                   Explore the pilot <ArrowRight size={17} />
@@ -138,7 +138,7 @@ export default function Presentation() {
                 Visit the landscaping demo <ArrowUpRight size={17} />
               </a>
               <Suspense>
-                <MobileSample url={yard + "#quote"} />
+                <MobileSample url={rootUrl("/sample-estimate")} />
               </Suspense>
             </div>
             <PilotStudy />
