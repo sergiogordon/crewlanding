@@ -3,12 +3,12 @@ import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one } from "@/lib/db";
-import { logEvent } from "@/lib/leads";
+import { logEvent, logEventOnce } from "@/lib/leads";
 import { ContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
-import { createQuoteOnce, parseIdempotencyKey } from "@/lib/quote-idempotency";
+import { claimWorkflowStart, createQuoteOnce, parseIdempotencyKey, quoteInitialized } from "@/lib/quote-idempotency";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 // WALKTHROUGH: the entry point of quote -> estimate -> lead saved for the business.
@@ -93,29 +93,35 @@ export async function POST(req: Request) {
     token, address: contact.address, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
   });
   const id = saved.id;
-  if (!saved.created) return NextResponse.json({ ok: true, id, token: saved.token, duplicate: true });
-  let photos = 0;
+  const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };
+  // A repeat of a finished submission changes nothing. A repeat of an unfinished one (the first
+  // request hit an error after saving the quote, or is still running) falls through: every step
+  // below is safe to run twice, and only the request that wins the claim starts the workflow.
+  if (!saved.created && (await quoteInitialized(id))) return NextResponse.json(reply);
   if (q.mediaIds?.length) {
-    const attached = await query(
-      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo' returning id",
+    await query(
+      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo'",
       [id, q.mediaIds, tenant.id],
     );
-    photos = attached.length;
     // Keep the order the customer chose; the first photo is the one that gets redrawn.
     await Promise.all(q.mediaIds.map((mid, i) => query("update media set sort = $2 where id = $1 and quote_id = $3", [mid, i, id])));
   }
-  await logEvent(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
+  const attached = await one<{ n: number }>("select count(*)::int as n from media where quote_id = $1 and kind = 'photo'", [id]);
+  const photos = attached?.n ?? 0;
+  await logEventOnce(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
 
   // Saving first, starting second: the workflow does the slow and fallible work
   // (estimate, notification), so a failure there must never lose the lead.
-  try {
-    const run = await start(quoteFollowUp, [id]);
-    await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
-  } catch (err) {
-    // The lead is already saved; the dashboard shows it and the owner can still act.
-    // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
-    await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
-    await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
+  if (await claimWorkflowStart(id)) {
+    try {
+      const run = await start(quoteFollowUp, [id]);
+      await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
+    } catch (err) {
+      // The lead is already saved; the dashboard shows it and the owner can still act.
+      // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
+      await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
+      await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
+    }
   }
-  return NextResponse.json({ ok: true, id, token });
+  return NextResponse.json(reply);
 }

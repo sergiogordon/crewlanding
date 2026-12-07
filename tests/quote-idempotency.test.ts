@@ -59,3 +59,28 @@ test("a new key, a missing key, or another tenant's key makes its own quote", as
   const other = await idem.createQuoteOnce(quote("tq2", "key-cccccccccccccccc"));
   assert.ok(other.created);
 });
+
+test("an unfinished submission can be resumed, and only one request starts its workflow", async () => {
+  const first = await idem.createQuoteOnce(quote("tq1", "key-eeeeeeeeeeeeeeee"));
+  // The first request saved the quote and then failed: nothing started.
+  assert.equal(await idem.quoteInitialized(first.id), false);
+  // Five retries arrive together: exactly one may start the workflow.
+  const claims = await Promise.all(Array.from({ length: 5 }, () => idem.claimWorkflowStart(first.id)));
+  assert.equal(claims.filter(Boolean).length, 1);
+  // While that request is working, a later repeat still can't start a second run.
+  assert.equal(await idem.claimWorkflowStart(first.id), false);
+  await q.query("update quote_requests set workflow_run_id = 'wrun_test' where id = $1", [first.id]);
+  assert.equal(await idem.quoteInitialized(first.id), true);
+  assert.equal(await idem.claimWorkflowStart(first.id), false);
+});
+
+test("a claim that never produced a run goes stale and can be taken again; a recorded failure is final", async () => {
+  const a = await idem.createQuoteOnce(quote("tq1", "key-ffffffffffffffff"));
+  assert.equal(await idem.claimWorkflowStart(a.id), true);
+  await q.query("update quote_requests set workflow_claimed_at = now() - interval '5 minutes' where id = $1", [a.id]);
+  assert.equal(await idem.claimWorkflowStart(a.id), true);
+  const b = await idem.createQuoteOnce(quote("tq1", "key-gggggggggggggggg"));
+  await q.query("update quote_requests set estimate_status = 'failed' where id = $1", [b.id]);
+  assert.equal(await idem.quoteInitialized(b.id), true);
+  assert.equal(await idem.claimWorkflowStart(b.id), false);
+});

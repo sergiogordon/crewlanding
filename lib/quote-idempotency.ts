@@ -31,9 +31,11 @@ export type CreatedQuote = { id: string; token: string; created: boolean };
 
 /**
  * Inserts the quote, or returns the one already saved under the same key.
- * `created` is false for a repeat: the caller must then skip attaching photos and starting
- * the workflow, because the first request already did. The unique index makes this safe even
- * when two identical requests run at the same instant: exactly one insert wins.
+ * `created` is false for a repeat. The first request may still be working, may have finished,
+ * or may have failed after this insert; the caller checks quoteInitialized() and, if the
+ * submission is unfinished, repeats the (idempotent) setup and uses claimWorkflowStart() so
+ * the workflow starts exactly once. The unique index makes the insert itself safe when two
+ * identical requests run at the same instant: exactly one wins.
  */
 export async function createQuoteOnce(q: NewQuote): Promise<CreatedQuote> {
   const id = newId("q");
@@ -51,4 +53,29 @@ export async function createQuoteOnce(q: NewQuote): Promise<CreatedQuote> {
   );
   if (!existing[0]) throw new Error("quote insert conflicted but no saved quote was found");
   return { id: existing[0].id, token: existing[0].token, created: false };
+}
+
+/** True once a submission needs nothing more: its workflow has a run id, or the failed start was recorded. */
+export async function quoteInitialized(quoteId: string): Promise<boolean> {
+  const rows = await query<{ workflow_run_id: string | null; estimate_status: string | null }>(
+    "select workflow_run_id, estimate_status from quote_requests where id = $1", [quoteId]);
+  return Boolean(rows[0]?.workflow_run_id) || rows[0]?.estimate_status === "failed";
+}
+
+/**
+ * Claims the right to start the quote's workflow. Exactly one caller gets `true`, so a repeat
+ * that arrives while the first request is still working, or after it failed part-way, can
+ * safely try to finish the job: whoever holds the claim starts the workflow, everyone else
+ * skips it. A claim that never produced a run id (the request died before start() returned)
+ * can be taken again after `staleSeconds`.
+ */
+export async function claimWorkflowStart(quoteId: string, staleSeconds = 60): Promise<boolean> {
+  const rows = await query(
+    `update quote_requests set workflow_claimed_at = now()
+      where id = $1 and workflow_run_id is null and estimate_status <> 'failed'
+        and (workflow_claimed_at is null or workflow_claimed_at < now() - make_interval(secs => $2))
+      returning id`,
+    [quoteId, staleSeconds],
+  );
+  return rows.length > 0;
 }
