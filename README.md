@@ -19,9 +19,9 @@ Built as the Vercel Solutions Architect take-home. All businesses, people, price
 
 ## Live URLs
 
-- Presentation (customer-facing): https://sites.sergiogordon.us
-- Demo landscaper: https://brazos-valley.sites.sergiogordon.us
-- Agency dashboard: https://app.sites.sergiogordon.us/sign-in. Click **Start a sandbox**; no passcode needed.
+- Presentation (customer-facing): https://crewlanding.sergiogordon.us
+- Demo landscaper: https://brazos-valley.crewlanding.sergiogordon.us
+- Agency dashboard: https://app.crewlanding.sergiogordon.us/sign-in. Click **Start a sandbox**; no passcode needed.
 
 ## Try it in five minutes
 
