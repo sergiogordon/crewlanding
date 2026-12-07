@@ -1,4 +1,4 @@
-import { createHook, sleep, FatalError, RetryableError, getStepMetadata } from "workflow";
+import { createHook, sleep, FatalError } from "workflow";
 import { contactedToken } from "@/lib/tokens";
 import { displayBusinessName } from "@/lib/business-name";
 
@@ -6,8 +6,6 @@ import { displayBusinessName } from "@/lib/business-name";
  * One durable run per lead (Vercel Workflow). This is the product.
  *
  *   lead saved
- *    ├─ sync to the agency CRM ............ runs alongside everything else,
- *    │                                      retries with backoff if the CRM is down
  *    ├─ notify the owner
  *    ├─ instant estimate
  *    │    read the photos (vision)  ->  draw concepts of the customer's own yard
@@ -16,9 +14,8 @@ import { displayBusinessName } from "@/lib/business-name";
  *         -> window passed: mark overdue + nudge the owner -> wait again -> stale
  *
  * Why Workflow and not a queue plus cron: each step's result is recorded, so a
- * crash, a deploy, a slow image model or a CRM outage resumes from the last
- * finished step. The customer never gets two estimates, the CRM never gets two
- * leads, and the wait costs nothing whether it is two minutes or two days.
+ * crash, a deploy, or a slow image model resumes from the last
+ * finished step. The customer never gets two estimates, and the wait costs nothing whether it is two minutes or two days.
  */
 export async function quoteFollowUp(quoteId: string) {
   "use workflow";
@@ -29,10 +26,6 @@ export async function quoteFollowUp(quoteId: string) {
   const contacted = createHook<{ by: string }>({ token: contactedToken(quoteId) });
   const contactedP = contacted.then(() => "contacted" as const);
 
-  // Decision: the CRM sync is NOT awaited here. If the CRM is down it keeps
-  // retrying in the background while the customer still gets their estimate.
-  const crm = syncToCrmStep(quoteId).catch(() => undefined);
-
   await notifyOwnerStep(quoteId);
 
   // Decision: the estimate also runs alongside, not before, the follow-up. A
@@ -42,7 +35,7 @@ export async function quoteFollowUp(quoteId: string) {
   // customer page says the owner will call) and the follow-up carries on.
   const estimate = wantsEstimate ? instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId)) : Promise.resolve();
   // Background work the run finishes before it ends, whichever way it ends.
-  const settle = () => Promise.all([estimate, crm]);
+  const settle = () => Promise.all([estimate]);
 
   await recordWaiting(quoteId, followUpMinutes);
   const first = await Promise.race([contactedP, sleep(`${followUpMinutes}m`).then(() => "timeout" as const)]);
@@ -330,62 +323,6 @@ async function markEstimateFailed(quoteId: string) {
   const rows = await query("update quote_requests set estimate_status = 'failed' where id = $1 and estimate_status <> 'sent' returning id", [quoteId]);
   if (rows.length) await logEventOnce(quoteId, "estimate_failed", "The owner will call with an estimate");
 }
-
-/**
- * CRM delivery as a durable step. Flow per attempt: build the lead -> pushLeadToCrm
- * (sends Idempotency-Key = quoteId) -> synced / retry / failed. Throwing
- * RetryableError makes Workflow re-run only this step after the delay, up to
- * maxRetries (below). The same key on every attempt is what yields one CRM receipt.
- * The lead carries the visitor's name and phone (email and message are not sent). The CRM mock has
- * a public page, so business and service labels are generic and the page masks names and phones.
- */
-async function syncToCrmStep(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { pushLeadToCrm } = await import("@/lib/crm");
-  const { query } = await import("@/lib/db");
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const meta = getStepMetadata();
-  const r = await pushLeadToCrm({
-    quoteId,
-    orgId: q.t.org_id,
-    // The external mock has a public receipt page. Never render user-entered
-    // business names, slugs or service copy there.
-    business: q.t.id === "t_demo_brazos" ? "Brazos Valley (demo)" : q.t.id === "t_demo_cedar" ? "Cedar Creek (demo)" : "Sandbox business (demo)",
-    tenantSlug: q.t.id === "t_demo_brazos" ? "brazos-valley" : q.t.id === "t_demo_cedar" ? "cedar-creek" : "sandbox",
-    name: q.name,
-    phone: q.phone,
-    email: null,
-    service: q.service ? "Sample service" : null,
-    message: null,
-    createdAt: new Date(q.created_at).toISOString(),
-  });
-  if ("skipped" in r) {
-    await query("update quote_requests set crm_status = 'skipped' where id = $1", [quoteId]);
-    await logEvent(quoteId, "crm_skipped");
-    return;
-  }
-  if (r.ok) {
-    await query("update quote_requests set crm_status = 'synced' where id = $1", [quoteId]);
-    await logEvent(
-      quoteId, "crm_synced",
-      `CRM id ${r.crmId}${meta.attempt > 1 ? ` · delivered on attempt ${meta.attempt}, exactly one record` : ""}${r.duplicate ? " · already there, not duplicated" : ""}`,
-    );
-    return;
-  }
-  const lastAttempt = meta.attempt > syncToCrmStep.maxRetries;
-  if (r.retryable && !lastAttempt) {
-    await query("update quote_requests set crm_status = 'retrying' where id = $1", [quoteId]);
-    const waitS = r.retryAfterSeconds ?? Math.min(15 * 2 ** (meta.attempt - 1), 120);
-    await logEvent(quoteId, "crm_retry", `Attempt ${meta.attempt}: CRM returned ${r.status || "no response"}${r.drill ? (r.simulated ? " (outage drill, simulated in the app)" : " (outage drill)") : ""}. Next try in ${waitS}s.`);
-    throw new RetryableError(`CRM returned ${r.status}`, { retryAfter: waitS * 1000 });
-  }
-  // Out of retries or a non-retryable error: keep the lead, flag it, move on.
-  await query("update quote_requests set crm_status = 'failed' where id = $1", [quoteId]);
-  await logEvent(quoteId, "crm_failed", `CRM returned ${r.status || "no response"} after ${meta.attempt} attempts. Lead kept here.`);
-}
-syncToCrmStep.maxRetries = 8;
 
 async function recordWaiting(quoteId: string, minutes: number) {
   "use step";

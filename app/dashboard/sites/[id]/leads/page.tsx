@@ -25,7 +25,7 @@ async function LeadsPageContent({ params }: { params: Promise<{ id: string }> })
   return (
     <div className="space-y-4">
       <WorkHeading title="Lead activity">
-        See which estimates are ready, which requests reached the CRM and who still needs a callback.
+        See which estimates are ready, which requests are saved and who still needs a callback.
       </WorkHeading>
       <LeadsLive tenantId={t.id} initial={await leadFeed(t, s)} siteHref={live ? siteUrl(t.slug) : null} />
     </div>

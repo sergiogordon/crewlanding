@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip } from "@/components/ui/tooltip";
-import { featureLead, markContacted, startCrmDrill } from "@/lib/actions";
+import { featureLead, markContacted } from "@/lib/actions";
 import { EVENT_LABELS } from "@/lib/lead-labels";
 import type { LeadCard, LeadFeed } from "@/lib/lead-feed";
 import { cn, duration, money } from "@/lib/utils";
@@ -73,24 +73,7 @@ function lanes(l: LeadCard, feed: LeadFeed, left: (at: string, s: number) => num
     customer.splice(0, customer.length, ...keep, { key: "failed", icon: AlertTriangle, label: "Estimate failed", state: "warn", note: "owner calls instead" });
   }
 
-  // Lane 2: the external CRM, where retries show.
-  const retries = ev("crm_retry");
-  const synced = last("crm_synced");
-  const crm: Node[] = retries.map((r, i) => ({ key: `r${i}`, icon: CloudOff, label: `Attempt ${i + 1}`, state: "warn" as NodeState, note: r.detail?.match(/returned (\d+)/)?.[0]?.replace("returned ", "HTTP ") ?? "failed" }));
-  if (synced) {
-    crm.push({ key: "ok", icon: Database, label: retries.length ? `Attempt ${retries.length + 1}` : "Sent to CRM", state: "done", note: synced.detail?.match(/crm_\w+/)?.[0] ?? "synced" });
-  } else if (has("crm_failed")) {
-    crm.push({ key: "fail", icon: AlertTriangle, label: "Gave up", state: "warn", note: "lead kept here" });
-  } else if (has("crm_skipped")) {
-    crm.push({ key: "skip", icon: Database, label: "No CRM configured", state: "skip" });
-  } else {
-    const lastRetry = retries.at(-1);
-    const wait = Number(lastRetry?.detail?.match(/Next try in (\d+)s/)?.[1] ?? 0);
-    const s = lastRetry ? left(lastRetry.at, wait) : 0;
-    crm.push({ key: "next", icon: RefreshCw, label: lastRetry ? `Attempt ${retries.length + 1}` : "Sending", state: lastRetry ? "retry" : "active", note: lastRetry ? (s > 0 ? `retrying in ${s}s` : "retrying now") : undefined });
-  }
-
-  // Lane 3: making sure a person follows up.
+  // Lane 2: making sure a person follows up.
   const waiting = last("waiting");
   const contacted = l.status === "contacted";
   const windowLeft = waiting ? left(waiting.at, feed.followUpMinutes * 60) : 0;
@@ -105,7 +88,7 @@ function lanes(l: LeadCard, feed: LeadFeed, left: (at: string, s: number) => num
     ...(has("overdue_nudge") ? [{ key: "nudge", icon: BellRing, label: "Owner nudged", state: "warn" as NodeState }] : []),
     { key: "done", icon: PhoneCall, label: contacted ? "Contacted" : l.status === "stale" ? "Closed as stale" : "Awaiting call", state: contacted ? "done" : l.status === "stale" ? "skip" : "todo", note: contacted && last("contacted") ? time(last("contacted")!.at) : undefined },
   ];
-  return { customer, crm, owner };
+  return { customer, owner };
 }
 
 const STATE: Record<NodeState, string> = {
@@ -182,7 +165,7 @@ function Lead({ l, feed, left, reload }: { reload: () => Promise<void>; l: LeadC
   const [pending, start] = useTransition();
   const [featuring, startFeature] = useTransition();
   const [open, setOpen] = useState(false);
-  const { customer, crm, owner } = lanes(l, feed, left);
+  const { customer, owner } = lanes(l, feed, left);
   const featured = feed.featuredQuoteId === l.id;
   const tone = { new: "info", contacted: "ok", overdue: "warn", stale: "muted" } as const;
   return (
@@ -223,7 +206,6 @@ function Lead({ l, feed, left, reload }: { reload: () => Promise<void>; l: LeadC
       </div>
       <div className="divide-y border-t bg-secondary/40 px-5">
         <Lane title="Customer" icon={UserRound} nodes={customer} />
-        <Lane title="Agency CRM" icon={Database} nodes={crm} />
         <Lane title="Follow-up" icon={PhoneCall} nodes={owner} />
       </div>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between border-t px-5 py-2.5 text-left text-xs font-medium text-muted-foreground hover:bg-secondary/40">
@@ -251,40 +233,20 @@ export function LeadsLive({ tenantId, initial, siteHref }: { tenantId: string; i
   const [pending, start] = useTransition();
   useEffect(() => setFetchedAt(Date.now()), [feed]);
   const left = (at: string, s: number) => secondsLeft(at, s, feed, tick, fetchedAt);
-  const drill = Math.max(0, feed.drillSecondsLeft - Math.round((Date.now() - fetchedAt) / 1000));
 
   return (
     <div className="space-y-4">
-      <Card className={cn("gap-0 py-0 transition-colors", drill > 0 && "border-amber-400 bg-amber-50")}>
+      <Card className="gap-0 py-0">
         <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-          <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", drill > 0 ? "bg-amber-500 text-white" : "bg-emerald-100 text-emerald-700")}>
-            {drill > 0 ? <CloudOff className="size-5" aria-hidden /> : <ShieldCheck className="size-5" aria-hidden />}
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
+            <ShieldCheck className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1 text-sm">
-            {drill > 0 ? (
-              <>
-                <p className="font-semibold text-amber-950">Outage drill: the CRM is rejecting this workspace&apos;s leads for {drill}s</p>
-                <p className="text-amber-900/80">Send an estimate request now. The customer still gets their estimate; the CRM sync retries until the drill ends, then lands exactly once.</p>
-              </>
-            ) : (
-              <>
-                <p className="font-semibold">Agency CRM {feed.crm ? <span className="font-normal text-muted-foreground">· connected</span> : <span className="font-normal text-muted-foreground">· not configured in this environment</span>}</p>
-                <p className="text-muted-foreground">Test delivery during an outage. The CRM pauses for 45 seconds in this workspace only.</p>
-              </>
-            )}
+            <p className="font-semibold">Every request is saved here</p>
+            <p className="text-muted-foreground">Each lead is stored with its photos and estimate, and the owner is notified. The estimate goes out even if a model is slow.</p>
           </div>
           <div className="flex shrink-0 gap-2">
             {siteHref && <Button asChild variant="outline" size="sm"><a href={`${siteHref}#quote`} target="_blank" rel="noreferrer">Open site <ArrowUpRight aria-hidden /></a></Button>}
-            <Button
-              variant={drill > 0 ? "outline" : "default"} size="sm" disabled={pending || !feed.crm}
-              onClick={() => start(async () => {
-                const r = await startCrmDrill(drill === 0);
-                if (r?.error) toast.error(r.error); else toast(drill === 0 ? "Outage drill started for 45 seconds" : "Drill ended");
-                await refresh();
-              })}
-            >
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Zap aria-hidden />} {drill > 0 ? "End drill" : "Start outage drill"}
-            </Button>
           </div>
         </div>
       </Card>
@@ -293,7 +255,7 @@ export function LeadsLive({ tenantId, initial, siteHref }: { tenantId: string; i
         <Card className="items-center gap-2 px-6 py-14 text-center">
           <CircleDashed className="size-8 text-muted-foreground" aria-hidden />
           <p className="font-medium">No leads yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">Requests from the published site will appear here with their estimate, delivery status and callback history.</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Requests from the published site will appear here with their estimate and callback history.</p>
           {siteHref && <Button asChild className="mt-2"><a href={`${siteHref}#quote`} target="_blank" rel="noreferrer">Request an estimate <ArrowUpRight aria-hidden /></a></Button>}
         </Card>
       ) : (

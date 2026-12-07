@@ -124,7 +124,7 @@ export function QuoteIntake(p: IntakeProps) {
 
   // The designer concierge hands its brief (design + sample range) to this form.
   // It only fills the note and opens the details step: the one submit below is
-  // still the only thing that creates a quote, so there is one lead and one CRM receipt.
+  // still the only thing that creates a quote, so there is one lead and one estimate.
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
