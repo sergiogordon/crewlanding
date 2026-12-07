@@ -68,13 +68,13 @@ export function PilotStudy() {
 }
 export async function PilotReceipts() {
   await connection();
-  const [data] = await query<{ leads: number; sent: number; synced: number }>(
-    `select count(*) filter (where token is not null)::int as leads, count(*) filter (where estimate_status='sent')::int as sent, count(*) filter (where crm_status='synced')::int as synced from quote_requests`,
+  const [data] = await query<{ leads: number; sent: number }>(
+    `select count(*) filter (where token is not null)::int as leads, count(*) filter (where estimate_status='sent')::int as sent from quote_requests`,
   ).catch(() => []);
   return data ? (
     <p className="field-note">
       Live demo activity: {data.sent} estimates sent · {data.leads} sample
-      requests · {data.synced} CRM receipts
+      requests saved for the business
     </p>
   ) : null;
 }

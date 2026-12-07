@@ -40,7 +40,6 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "crm-mock"
+    "node_modules"
   ]
 }

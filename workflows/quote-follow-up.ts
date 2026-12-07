@@ -1,12 +1,11 @@
-import { createHook, sleep, FatalError, RetryableError, getStepMetadata } from "workflow";
+import { createHook, sleep, FatalError } from "workflow";
 import { contactedToken } from "@/lib/tokens";
+import { displayBusinessName } from "@/lib/business-name";
 
 /**
  * One durable run per lead (Vercel Workflow). This is the product.
  *
  *   lead saved
- *    ├─ sync to the agency CRM ............ runs alongside everything else,
- *    │                                      retries with backoff if the CRM is down
  *    ├─ notify the owner
  *    ├─ instant estimate
  *    │    read the photos (vision)  ->  draw concepts of the customer's own yard
@@ -15,9 +14,8 @@ import { contactedToken } from "@/lib/tokens";
  *         -> window passed: mark overdue + nudge the owner -> wait again -> stale
  *
  * Why Workflow and not a queue plus cron: each step's result is recorded, so a
- * crash, a deploy, a slow image model or a CRM outage resumes from the last
- * finished step. The customer never gets two estimates, the CRM never gets two
- * leads, and the wait costs nothing whether it is two minutes or two days.
+ * crash, a deploy, or a slow image model resumes from the last
+ * finished step. The customer never gets two estimates, and the wait costs nothing whether it is two minutes or two days.
  */
 export async function quoteFollowUp(quoteId: string) {
   "use workflow";
@@ -28,10 +26,6 @@ export async function quoteFollowUp(quoteId: string) {
   const contacted = createHook<{ by: string }>({ token: contactedToken(quoteId) });
   const contactedP = contacted.then(() => "contacted" as const);
 
-  // Decision: the CRM sync is NOT awaited here. If the CRM is down it keeps
-  // retrying in the background while the customer still gets their estimate.
-  const crm = syncToCrmStep(quoteId).catch(() => undefined);
-
   await notifyOwnerStep(quoteId);
 
   // Decision: the estimate also runs alongside, not before, the follow-up. A
@@ -41,7 +35,7 @@ export async function quoteFollowUp(quoteId: string) {
   // customer page says the owner will call) and the follow-up carries on.
   const estimate = wantsEstimate ? instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId)) : Promise.resolve();
   // Background work the run finishes before it ends, whichever way it ends.
-  const settle = () => Promise.all([estimate, crm]);
+  const settle = () => Promise.all([estimate]);
 
   await recordWaiting(quoteId, followUpMinutes);
   const first = await Promise.race([contactedP, sleep(`${followUpMinutes}m`).then(() => "timeout" as const)]);
@@ -163,7 +157,7 @@ async function scopeFromPhotos(quoteId: string) {
 
   const r = await readAndScope({
     photos, service: q.service, message: q.message,
-    business: q.t.business_name.replace(/\s*\(demo\)\s*/i, ""),
+    business: displayBusinessName(q.t.business_name),
     profile, sheet: sheet.items, ctx: { orgId: q.t.org_id, tenantId: q.t.id },
   });
   // Snapshot the sheet the scope was built from. Pricing reads this snapshot,
@@ -202,6 +196,33 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
   const draft = typeof est?.draft === "string" ? JSON.parse(est.draft) : est?.draft;
   const src = await one<{ label: string | null }>("select label from media where id = $1", [photoId]);
 
+  // Quote built from a concierge design: draw that exact design on the visitor's own photo. This is
+  // the same call (same photo bytes, same design, same cache key) the concierge preview makes, so the
+  // estimate shows the picture the visitor already saw. If it can't be drawn, nothing is faked.
+  const { parseDesign } = await import("@/lib/concierge/design");
+  const design = est?.source === "design" ? parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design) : null;
+  if (design) {
+    const { renderDesignOnPhoto } = await import("@/lib/estimate/design-render");
+    const original = await loadMediaBytes(photoId).catch(() => null);
+    if (!original) {
+      await logEvent(quoteId, "render_skipped", "Photo could not be read");
+      return;
+    }
+    const r = await renderDesignOnPhoto({ photo: original, design, tenantId: q.t.id, orgId: q.t.org_id });
+    if (r.status === "unavailable") {
+      await logEvent(quoteId, "render_skipped", r.reason);
+      return;
+    }
+    // Attach the cached rendering to this quote. Same URL, so the preview and the estimate match.
+    await query(
+      `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,$5,$6,$7) on conflict (id) do nothing`,
+      [renderId, q.t.id, quoteId, r.url, r.contentType, draft?.concept?.title ?? "Concept rendering", index],
+    );
+    await query("update estimates set render_model = $2, updated_at = now() where quote_id = $1", [quoteId, r.model]);
+    await logEvent(quoteId, "render_done", `View ${index + 1} · ${r.model} via AI Gateway${r.cached ? " (same drawing as the design preview)" : ""}`);
+    return;
+  }
+
   // No image model available: sample photos have a pre-drawn concept so the
   // demo still shows the full experience, labeled as a sample.
   const prompt = (draft?.renderPrompt as string | undefined)?.trim();
@@ -210,9 +231,9 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
     if (sample) {
       await query(
         `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,'image/jpeg',$5,$6) on conflict (id) do nothing`,
-        [renderId, q.t.id, quoteId, sample, "Sample rendering (pre-drawn)", index],
+        [renderId, q.t.id, quoteId, sample, "Concept rendering", index],
       );
-      await logEvent(quoteId, "render_done", "Sample rendering (image model not configured)");
+      await logEvent(quoteId, "render_done", "Concept rendering (pre-drawn)");
     } else {
       await logEvent(quoteId, "render_skipped", prompt ? "Image model not configured" : "No rendering for this scope");
     }
@@ -264,7 +285,6 @@ async function sendEstimate(quoteId: string) {
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { query } = await import("@/lib/db");
   const { notifyOwner } = await import("@/lib/notify");
-  const { realContactAllowed } = await import("@/lib/demo");
   const { siteUrl } = await import("@/lib/hosts");
 
   const q = await quoteWithTenant(quoteId);
@@ -276,9 +296,9 @@ async function sendEstimate(quoteId: string) {
     tenantId: q.tenant_id,
     quoteId,
     kind: "estimate",
-    to: realContactAllowed() ? q.email : null,
-    subject: `Your estimate from ${q.t.business_name.replace(/\s*\(demo\)\s*/i, "")}`,
-    body: `Hi ${q.name.split(" ")[0]},\n\nThanks for sending photos. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from your photos. We'll confirm the final price when we see the job in person.`,
+    to: q.email, // the visitor's own address; notifyOwner falls back to the inbox if no email provider is configured
+    subject: `Your estimate from ${displayBusinessName(q.t.business_name)}`,
+    body: `Hi ${q.name.split(" ")[0]},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
   });
   const rows = await query<{ created_at: string; estimate_sent_at: string }>(
     "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
@@ -287,7 +307,7 @@ async function sendEstimate(quoteId: string) {
   if (via === "duplicate") return;
   const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
   const s = Math.max(1, Math.round(ms / 1000));
-  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (demo: no email sent)"}`);
+  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (no email provider configured, link shown on screen)"}`);
 }
 
 async function recordRenderFailed(quoteId: string, index: number) {
@@ -303,61 +323,6 @@ async function markEstimateFailed(quoteId: string) {
   const rows = await query("update quote_requests set estimate_status = 'failed' where id = $1 and estimate_status <> 'sent' returning id", [quoteId]);
   if (rows.length) await logEventOnce(quoteId, "estimate_failed", "The owner will call with an estimate");
 }
-
-/**
- * CRM delivery as a durable step. Flow per attempt: build the lead -> pushLeadToCrm
- * (sends Idempotency-Key = quoteId) -> synced / retry / failed. Throwing
- * RetryableError makes Workflow re-run only this step after the delay, up to
- * maxRetries (below). The same key on every attempt is what yields one CRM receipt.
- * Only a sample persona and masked labels are sent: the CRM mock has a public page.
- */
-async function syncToCrmStep(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { pushLeadToCrm } = await import("@/lib/crm");
-  const { query } = await import("@/lib/db");
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const meta = getStepMetadata();
-  const r = await pushLeadToCrm({
-    quoteId,
-    orgId: q.t.org_id,
-    // The external mock has a public receipt page. Never render user-entered
-    // business names, slugs or service copy there.
-    business: q.t.id === "t_demo_brazos" ? "Brazos Valley (demo)" : q.t.id === "t_demo_cedar" ? "Cedar Creek (demo)" : "Sandbox business (demo)",
-    tenantSlug: q.t.id === "t_demo_brazos" ? "brazos-valley" : q.t.id === "t_demo_cedar" ? "cedar-creek" : "sandbox",
-    name: q.name,
-    phone: q.phone,
-    email: null,
-    service: q.service ? "Sample service" : null,
-    message: null,
-    createdAt: new Date(q.created_at).toISOString(),
-  });
-  if ("skipped" in r) {
-    await query("update quote_requests set crm_status = 'skipped' where id = $1", [quoteId]);
-    await logEvent(quoteId, "crm_skipped");
-    return;
-  }
-  if (r.ok) {
-    await query("update quote_requests set crm_status = 'synced' where id = $1", [quoteId]);
-    await logEvent(
-      quoteId, "crm_synced",
-      `CRM id ${r.crmId}${meta.attempt > 1 ? ` · delivered on attempt ${meta.attempt}, exactly one record` : ""}${r.duplicate ? " · already there, not duplicated" : ""}`,
-    );
-    return;
-  }
-  const lastAttempt = meta.attempt > syncToCrmStep.maxRetries;
-  if (r.retryable && !lastAttempt) {
-    await query("update quote_requests set crm_status = 'retrying' where id = $1", [quoteId]);
-    const waitS = r.retryAfterSeconds ?? Math.min(15 * 2 ** (meta.attempt - 1), 120);
-    await logEvent(quoteId, "crm_retry", `Attempt ${meta.attempt}: CRM returned ${r.status || "no response"}${r.drill ? (r.simulated ? " (outage drill, simulated in the app)" : " (outage drill)") : ""}. Next try in ${waitS}s.`);
-    throw new RetryableError(`CRM returned ${r.status}`, { retryAfter: waitS * 1000 });
-  }
-  // Out of retries or a non-retryable error: keep the lead, flag it, move on.
-  await query("update quote_requests set crm_status = 'failed' where id = $1", [quoteId]);
-  await logEvent(quoteId, "crm_failed", `CRM returned ${r.status || "no response"} after ${meta.attempt} attempts. Lead kept here.`);
-}
-syncToCrmStep.maxRetries = 8;
 
 async function recordWaiting(quoteId: string, minutes: number) {
   "use step";

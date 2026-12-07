@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
 import { ServiceIcon } from "@/components/icon";
-import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
 import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
 import { LandscapeStudio } from "./landscape-studio";
+import { displayBusinessName } from "@/lib/business-name";
 
 /**
  * Every tenant's public site. One component tree for all businesses; the trade
@@ -29,7 +29,7 @@ const HERO: Partial<Record<Treatment, string>> = {
   electrical: "/showcase/electrical-hero.webp",
 };
 
-const nameOf = (t: PublishedSite["tenant"]) => t.business_name.replace(/\s*\(demo\)\s*/i, "");
+const nameOf = (t: PublishedSite["tenant"]) => displayBusinessName(t.business_name);
 const tel = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " CT";
@@ -44,15 +44,9 @@ function QuoteCta({ children, size = "lg", className }: { children: React.ReactN
 
 function Header({ site, treatment, preview }: P) {
   const t = site.tenant;
-  const demo = /\(demo\)/i.test(t.business_name) || t.id.startsWith("t_demo_");
   return (
     <>
       <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
-      {demo && (
-        <div className="bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground/85">
-          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Use sample details for requests.
-        </div>
-      )}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <a href="#top" className="flex min-w-0 items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
@@ -109,7 +103,7 @@ function LandscapeHero({ site, treatment }: P) {
         <figure className="proof-frame">
           <div className="folio-caption"><span>Landscape study</span><span>Fig. 01</span></div>
           <Compare before={sample.src} after={sample.after} alt="A front yard" />
-          <figcaption className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{featured ? "Original photo shared with permission." : "Sample yard."} Illustrative rendering, not completed work. Drag the handle or use the arrow keys.</figcaption>
+          <figcaption className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{featured ? "Original photo shared with permission. " : ""}Illustrative rendering, not completed work. Drag the handle or use the arrow keys.</figcaption>
         </figure>
       </div>
     </section>
@@ -308,7 +302,6 @@ function Quote({ site, preview, treatment, profile }: P) {
               tenantId={t.id} businessName={t.business_name} services={c.services.map((s) => s.name)} treatment={treatment}
               photoAsk={profile.photoAsk} photoHint={profile.photoHint} promise={profile.promise} detailPlaceholder={profile.detailPlaceholder}
               samples={SAMPLE_PHOTOS[treatment].map(({ key, src, label }) => ({ key, src, label }))}
-              contact={SAMPLE_CONTACT} realContact={realContactAllowed()}
             />
           )}
         </div>
@@ -344,6 +337,7 @@ function Footer({ site, preview, treatment }: P) {
           <span className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground"><SiteMark treatment={treatment} className="size-4" /></span>{nameOf(t)}
         </span>
         <span className="text-muted-foreground">{t.service_area}</span>
+        <span className="text-xs text-muted-foreground">Site powered by CrewLanding</span>
         <a href={tel(t.phone)} className="flex items-center gap-1.5 font-medium"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
         {/* Cache proof for the demo: "rendered" only changes when THIS business publishes. */}
         <small className="ml-auto font-mono text-[11px] text-muted-foreground" title="Published version and cache render time">
@@ -364,7 +358,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
         {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions"><QuoteCta>Get an estimate for my yard</QuoteCta><a className="field-link" href={preview ? '#how' : '#design-studio'}>{preview ? 'Our process' : 'Explore design ideas'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
-        {hasDesignStudio(site, preview) && <LandscapeStudio />}
+        {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} tenantId={site.tenant.id} samples={SAMPLE_PHOTOS.landscaping} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
         {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={(site.tenant.featured ?? HERO_SAMPLE).src} after={(site.tenant.featured ?? HERO_SAMPLE).after} alt="A front yard"/></section>}
         <About {...props} />

@@ -57,7 +57,6 @@ create table if not exists quote_requests (
   service text,
   message text,
   status text not null default 'new',
-  crm_status text not null default 'pending',
   workflow_run_id text,
   created_at timestamptz not null default now(),
   contacted_at timestamptz
@@ -131,6 +130,9 @@ alter table quote_requests add column if not exists estimate_sent_at timestamptz
 alter table quote_requests add column if not exists accepted_at timestamptz;
 alter table quote_requests add column if not exists concierge_design jsonb;
 create unique index if not exists quote_requests_token_idx on quote_requests(token);
+alter table quote_requests add column if not exists idempotency_key text;
+alter table quote_requests add column if not exists workflow_claimed_at timestamptz;
+create unique index if not exists quote_requests_idem_idx on quote_requests(tenant_id, idempotency_key) where idempotency_key is not null;
 
 create table if not exists cost_items (
   id text primary key,
@@ -182,9 +184,4 @@ create table if not exists diagnostics (id text primary key, result jsonb, creat
 
 -- The cost sheet as it was when the job was scoped, so pricing uses the same items.
 alter table estimates add column if not exists sheet jsonb;
-
-create table if not exists org_flags (
-  org_id text primary key,
-  crm_drill_until timestamptz
-);
 `;

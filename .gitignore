@@ -7,7 +7,6 @@ node_modules
 .workflow-data
 next-env.d.ts
 *.tsbuildinfo
-crm-mock/node_modules
 /.swc
 
 .claude/settings.local.json

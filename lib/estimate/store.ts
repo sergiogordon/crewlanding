@@ -4,6 +4,7 @@ import type { QuoteRow } from "@/lib/leads";
 import { treatmentFor, tradeProfile } from "@/lib/trades";
 import type { Pricing } from "./pricing";
 import type { EstimateDraft, EstimatePreview, EstimateStage, EstimateView, MediaItem } from "./types";
+import { displayBusinessName } from "@/lib/business-name";
 
 type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; source: "ai" | "template" | "design" | null; model: string | null; render_model: string | null };
 
@@ -63,7 +64,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
     elapsedMs: q.estimate_sent_at ? new Date(q.estimate_sent_at).getTime() - new Date(q.created_at).getTime() : null,
     customer: { name: q.name, service: q.service, message: q.message },
     business: {
-      name: t.business_name.replace(/\s*\(demo\)\s*/i, ""), phone: t.phone, area: t.service_area, trade: t.trade,
+      name: displayBusinessName(t.business_name), phone: t.phone, area: t.service_area, trade: t.trade,
       treatment, visual: profile.visual,
     },
     photos,

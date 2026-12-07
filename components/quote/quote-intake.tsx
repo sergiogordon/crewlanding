@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Images, Trash2, Video,
+  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, MessageSquare, Images, Trash2, Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -13,8 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
-import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
+import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
+import { contactErrors } from "@/lib/contact";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
 export type IntakeProps = {
@@ -28,14 +29,31 @@ export type IntakeProps = {
   promise: string;
   detailPlaceholder: string;
   samples: readonly { key: string; src: string; label: string }[];
-  contact: { name: string; phone: string; email: string; address: string };
-  /** false in the public demo: the server uses the sample contact, whatever is sent. */
-  realContact: boolean;
 };
 
 type Shot = { key: string; preview: string; status: "uploading" | "ready" | "error"; id?: string; label: string };
 const MAX_PHOTOS = 4;
 const STEPS = ["Service", "Photos", "Details"] as const;
+
+// One idempotency key per distinct submission, remembered in sessionStorage so it survives the
+// navigation to /e/<token> and back. Same content -> same key (and, once sent, the same token),
+// so a double-click, a retry after a timeout or a back-button resubmit can't create a second quote.
+type SentRecord = { fingerprint: string; key: string; token?: string };
+const sentKey = (tenantId: string) => `crewlanding:quote:${tenantId}`;
+// Kept in memory as well: where sessionStorage is blocked or full, a retry on the same page must
+// still reuse its key, or it would create a second quote.
+const sentInPage = new Map<string, SentRecord>();
+function readSent(tenantId: string): SentRecord | null {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(sentKey(tenantId)) ?? "null") as SentRecord | null;
+    if (stored) return stored;
+  } catch { /* storage unavailable: fall back to this page's copy */ }
+  return sentInPage.get(tenantId) ?? null;
+}
+function writeSent(tenantId: string, rec: SentRecord | null) {
+  if (rec) sentInPage.set(tenantId, rec); else sentInPage.delete(tenantId);
+  try { if (rec) sessionStorage.setItem(sentKey(tenantId), JSON.stringify(rec)); else sessionStorage.removeItem(sentKey(tenantId)); } catch { /* private mode: the in-page copy above still holds the key */ }
+}
 
 function message(status?: number) {
   if (status === 403) return "We couldn't verify your browser. Refresh the page and try again.";
@@ -57,21 +75,32 @@ export function QuoteIntake(p: IntakeProps) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
+  // Set synchronously on submit. `sending` is React state and only updates on the next render,
+  // so two clicks in the same tick would both pass an `if (sending)` check.
+  const submitting = useRef(false);
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
   // Kept in state, not in the inputs, so going Back to add a photo and
   // returning to Details doesn't wipe what the customer already typed.
   // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
   const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
-  const [details, setDetails] = useState({ message: "", ...p.contact });
+  const [details, setDetails] = useState({ message: "", name: "", phone: "", email: "", address: "" });
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"name" | "phone" | "email" | "address", string>>>({});
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setDetails((d) => ({ ...d, [k]: e.target.value }));
+    { setDetails((d) => ({ ...d, [k]: e.target.value })); setFieldErrors((f) => ({ ...f, [k]: undefined })); }
   const fileInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef(false);
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
   const uploading = shots.some((s) => s.status === "uploading") || busy;
+
+  // Back button restoring this page from the browser's cache would keep the "Sending…" state.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) { submitting.current = false; setSending(false); } };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   useEffect(() => {
     if (!focusNext.current) return;
@@ -103,22 +132,42 @@ export function QuoteIntake(p: IntakeProps) {
 
   // The designer concierge hands its brief (design + sample range) to this form.
   // It only fills the note and opens the details step: the one submit below is
-  // still the only thing that creates a quote, so there is one lead and one CRM receipt.
+  // still the only thing that creates a quote, so there is one lead and one estimate.
+  const studioPhotos = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
-      const { brief, design } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
+      const { brief, design, photos } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
       if (typeof brief !== "string" || !brief) return;
       setConciergeDesign(design ?? null);
+      // The yard photo the visitor added in the concierge is already uploaded: reuse it, so the estimate
+      // draws the design on the same photo (and finds the rendering the preview already made).
+      // Each hand-off replaces the studio's earlier photo (swapped or removed there), and leaves
+      // photos the visitor added in this form alone.
+      const incoming = photos ?? [];
+      const earlier = studioPhotos.current;
+      studioPhotos.current = new Set(incoming.map((ph) => ph.id));
+      setShots((prev) => {
+        const current = new Set(incoming.map((ph) => ph.id));
+        const kept = prev.filter((x) => !(x.id && earlier.has(x.id) && !current.has(x.id)));
+        const have = new Set(kept.map((x) => x.id));
+        const add = incoming.filter((ph) => !have.has(ph.id)).slice(0, Math.max(0, MAX_PHOTOS - kept.length))
+          .map((ph): Shot => ({ key: ph.id, preview: ph.url, status: "ready", id: ph.id, label: ph.label }));
+        return add.length || kept.length !== prev.length ? [...kept, ...add] : prev;
+      });
       setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
-      setService((current) => current ?? "");
+      // Carry the category too: a service the visitor already picked wins; otherwise use the
+      // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".
+      const fromDesign = conciergeService(p.services);
+      setService((current) => (current ? current : fromDesign ?? ""));
       focusNext.current = true;
       setStep(1);
       setError("");
     }
     window.addEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
     return () => window.removeEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
-  }, [p.treatment]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.treatment, p.services]);
 
   function go(next: number) {
     focusNext.current = true;
@@ -204,37 +253,59 @@ export function QuoteIntake(p: IntakeProps) {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step < 2) return go(step + 1);
-    if (sending) return;
+    if (submitting.current || sending) return;
     if (details.message.length > noteLimit) {
       setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
       return;
     }
+    const bad = contactErrors(details);
+    if (bad) {
+      setFieldErrors(bad);
+      setError("Please fix the highlighted details so we know where to send your estimate.");
+      return;
+    }
+    submitting.current = true;
     const fd = new FormData(event.currentTarget);
     setSending(true);
     setError("");
+    const payload = {
+      tenantId: p.tenantId,
+      service: service ?? "",
+      message: designRequestNote(designIdeaId, details.message),
+      name: details.name.trim(),
+      phone: details.phone.trim(),
+      email: details.email.trim(),
+      address: details.address.trim(),
+      mediaIds: ready.map((s) => s.id),
+      ...(conciergeDesign ? { design: conciergeDesign } : {}),
+    };
+    // Same content as a submission already made in this tab: reuse its key, and if it was
+    // accepted, go straight to its estimate instead of sending again.
+    const fingerprint = JSON.stringify(payload);
+    let sent = readSent(p.tenantId);
+    if (sent?.fingerprint !== fingerprint) {
+      sent = { fingerprint, key: crypto.randomUUID() };
+      writeSent(p.tenantId, sent);
+    }
+    if (sent.token) { router.push(`/e/${sent.token}`); return; }
     try {
       const res = await fetch("/api/quote", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tenantId: p.tenantId,
-          service: service ?? "",
-          message: designRequestNote(designIdeaId, details.message),
-          name: details.name,
-          phone: details.phone,
-          email: details.email,
-          address: details.address,
-          mediaIds: ready.map((s) => s.id),
-          ...(conciergeDesign ? { design: conciergeDesign } : {}),
-          company: String(fd.get("company") ?? ""),
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": sent.key },
+        body: JSON.stringify({ ...payload, idempotencyKey: sent.key, company: String(fd.get("company") ?? "") }),
+        signal: AbortSignal.timeout(30_000),
       });
-      if (!res.ok) throw new Error(message(res.status));
+      // A 4xx means nothing was created, so the next try may use a fresh key. A timeout or 5xx is
+      // ambiguous (the quote may exist), so the key is kept and a retry returns that quote.
+      if (!res.ok) { if (res.status < 500) writeSent(p.tenantId, null); throw new Error(message(res.status)); }
       const data = (await res.json()) as { token?: string };
       if (!data.token) throw new Error(message());
+      writeSent(p.tenantId, { ...sent, token: data.token });
       router.push(`/e/${data.token}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : message());
+      const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+      setError(timedOut ? "That's taking longer than expected. Press the button again; it won't send a second request." : err instanceof Error ? err.message : message());
+      submitting.current = false;
       setSending(false);
     }
   }
@@ -336,7 +407,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </Button>
                     {p.samples.length > 0 && (
                       <Button type="button" variant="secondary" size="sm" onClick={addSamples} disabled={uploading || shots.length >= MAX_PHOTOS}>
-                        <Images aria-hidden /> Use sample photos
+                        <Images aria-hidden /> Try with an example yard
                       </Button>
                     )}
                   </div>
@@ -344,7 +415,7 @@ export function QuoteIntake(p: IntakeProps) {
                 </div>
                 <input ref={fileInput} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">No photos handy? Continue without them and we&apos;ll estimate from your description.</p>
+              <p className="mt-3 text-xs text-muted-foreground">No photos handy? Continue without them and we&apos;ll estimate from your description, or try the example yard to see how it works.</p>
             </div>
           )}
 
@@ -361,18 +432,19 @@ export function QuoteIntake(p: IntakeProps) {
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">Where should we send it?</span>
-                  {!p.realContact && <Badge variant="muted"><Lock aria-hidden /> Demo: sample contact</Badge>}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {([["name", "Name", "name"], ["phone", "Mobile", "tel"], ["email", "Email", "email"], ["address", "Property address", "street-address"]] as const).map(([field, label, auto]) => (
                     <div key={field} className="space-y-1.5">
                       <Label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</Label>
-                      <Input id={`${id}-${field}`} name={field} autoComplete={p.realContact ? auto : "off"} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                        value={p.realContact ? details[field] : p.contact[field]} onChange={setDetail(field)} readOnly={!p.realContact} required={p.realContact && field !== "address"} className={cn(!p.realContact && "bg-muted text-muted-foreground")} />
+                      <Input id={`${id}-${field}`} name={field} autoComplete={auto} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+                        value={details[field]} onChange={setDetail(field)} required maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
+                        aria-invalid={Boolean(fieldErrors[field])} aria-describedby={fieldErrors[field] ? `${id}-${field}-err` : undefined} />
+                      {fieldErrors[field] && <p id={`${id}-${field}-err`} className="text-xs text-red-700">{fieldErrors[field]}</p>}
                     </div>
                   ))}
                 </div>
-                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">Sample contact details are used and email is off. Your estimate opens here. Please don’t include personal details in photos or notes.</p>}
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">We use these only to send your estimate and follow up. Your estimate opens here as soon as it&apos;s ready, and we email the link too when email is set up. Please don&apos;t include other people&apos;s details in photos or notes.</p>
               </div>
               <div className="flex items-center gap-3 rounded-lg bg-brand-soft/60 px-3 py-2.5 text-sm">
                 <span className="flex -space-x-2">

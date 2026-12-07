@@ -2,29 +2,32 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { start } from "workflow/api";
-import { query, one, newId } from "@/lib/db";
-import { logEvent } from "@/lib/leads";
-import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
+import { query, one } from "@/lib/db";
+import { logEvent, logEventOnce } from "@/lib/leads";
+import { ContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
+import { claimWorkflowStart, createQuoteOnce, parseIdempotencyKey, quoteInitialized } from "@/lib/quote-idempotency";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
-// WALKTHROUGH: the entry point of quote -> estimate -> CRM.
+// WALKTHROUGH: the entry point of quote -> estimate -> lead saved for the business.
 //   POST /api/quote -> insert quote_requests (id q_..., public estimate token, concierge design)
-//   -> start(quoteFollowUp, [id]) in workflows/quote-follow-up.ts, which fans out to the CRM sync
-//      (lib/crm.ts -> crm-mock/worker.js) and the estimate (priced from the design, no model).
-// The quote id created here is also the CRM's Idempotency-Key, so everything downstream retries safely.
+//   -> start(quoteFollowUp, [id]) in workflows/quote-follow-up.ts, which notifies the owner and builds the
+//      estimate (priced from the design, no model). The lead is saved before anything else runs.
+const MAX_BODY_BYTES = 16_384;
 const QuoteSchema = z.object({
-  tenantId: z.string().min(3).max(40),
+  tenantId: z.string().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/, "Unknown business."),
   service: z.string().trim().max(80).optional(),
   message: z.string().trim().max(800).optional(),
-  name: z.string().trim().max(80).optional(),
-  phone: z.string().trim().max(24).optional(),
-  email: z.string().trim().max(120).optional(),
-  address: z.string().trim().max(160).optional(),
+  // Contact details are the visitor's own and are validated by ContactSchema below.
+  name: z.string().max(200).optional(),
+  phone: z.string().max(80).optional(),
+  email: z.string().max(200).optional(),
+  address: z.string().max(400).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
-  design: z.record(z.string(), z.unknown()).optional(), // designer concierge selections, validated by parseDesign
+  design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12, "Invalid design.").optional(), // designer concierge selections, validated by parseDesign
+  idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
   company: z.string().optional(), // honeypot
 });
 
@@ -35,7 +38,10 @@ const QuoteSchema = z.object({
  * workflow. If the workflow can't start, the lead is still in the dashboard.
  */
 export async function POST(req: Request) {
+  // The form sends well under 4 KB of JSON; refuse anything large before parsing it.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ error: "That request is too large." }, { status: 413 });
   const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "Please check the form." }, { status: 400 });
   const tenantId = typeof body?.tenantId === "string" ? body.tenantId : null;
 
   const verdict = await checkBotId();
@@ -67,51 +73,55 @@ export async function POST(req: Request) {
   );
   const service = live?.content_json?.services?.find((item) => item.name === q.service)?.name ?? null;
 
-  // Public demo: the server substitutes a sample persona, so no real person's
-  // details are stored or pushed to the CRM. See lib/demo.ts.
-  const real = realContactAllowed();
-  const contact = {
-    name: (real && q.name) || SAMPLE_CONTACT.name,
-    phone: (real && q.phone && /^[0-9()+.\-\s]{7,20}$/.test(q.phone) ? q.phone : null) || SAMPLE_CONTACT.phone,
-    email: (real && q.email && z.string().email().safeParse(q.email).success ? q.email : null) || SAMPLE_CONTACT.email,
-    address: (real && q.address) || SAMPLE_CONTACT.address,
-  };
+  // The visitor's own details, validated here whatever the browser checked. Nothing is substituted.
+  const checked = ContactSchema.safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
+  if (!checked.success) return NextResponse.json({ error: checked.error.issues[0]?.message ?? "Please check your contact details." }, { status: 400 });
+  const contact = checked.data;
 
   // Concierge selections: clean them (bad fields fall back to defaults) and only keep
   // them for a landscaping site. The estimate is then priced from these, not re-guessed.
   const design = q.design && treatmentFor(tenant) === "landscaping" ? parseDesign(q.design) : null;
 
-  // The id doubles as the CRM Idempotency-Key (lib/crm.ts). The estimate token is the
+  // The estimate token is the
   // customer's unguessable link to /e/<token>. Design is stored as JSON so the workflow
   // can reprice from it later instead of trusting a number from the browser.
-  const id = newId("q");
+  // A repeat of the same submission (double-click, retry, back button) carries the same key
+  // and gets the first quote back: no second quote, photo attach, workflow run or lead.
   const token = newEstimateToken();
-  await query(
-    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address, concierge_design) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [id, tenant.id, contact.name, contact.phone, contact.email, service, q.message || null, token, contact.address, design ? JSON.stringify(design) : null],
-  );
-  let photos = 0;
+  const saved = await createQuoteOnce({
+    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email, service, message: q.message || null,
+    token, address: contact.address, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
+  });
+  const id = saved.id;
+  const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };
+  // A repeat of a finished submission changes nothing. A repeat of an unfinished one (the first
+  // request hit an error after saving the quote, or is still running) falls through: every step
+  // below is safe to run twice, and only the request that wins the claim starts the workflow.
+  if (!saved.created && (await quoteInitialized(id))) return NextResponse.json(reply);
   if (q.mediaIds?.length) {
-    const attached = await query(
-      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo' returning id",
+    await query(
+      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo'",
       [id, q.mediaIds, tenant.id],
     );
-    photos = attached.length;
     // Keep the order the customer chose; the first photo is the one that gets redrawn.
     await Promise.all(q.mediaIds.map((mid, i) => query("update media set sort = $2 where id = $1 and quote_id = $3", [mid, i, id])));
   }
-  await logEvent(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
+  const attached = await one<{ n: number }>("select count(*)::int as n from media where quote_id = $1 and kind = 'photo'", [id]);
+  const photos = attached?.n ?? 0;
+  await logEventOnce(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
 
   // Saving first, starting second: the workflow does the slow and fallible work
-  // (CRM, estimate), so a failure there must never lose the lead.
-  try {
-    const run = await start(quoteFollowUp, [id]);
-    await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
-  } catch (err) {
-    // The lead is already saved; the dashboard shows it and the owner can still act.
-    // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
-    await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
-    await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
+  // (estimate, notification), so a failure there must never lose the lead.
+  if (await claimWorkflowStart(id)) {
+    try {
+      const run = await start(quoteFollowUp, [id]);
+      await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
+    } catch (err) {
+      // The lead is already saved; the dashboard shows it and the owner can still act.
+      // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
+      await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
+      await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
+    }
   }
-  return NextResponse.json({ ok: true, id, token });
+  return NextResponse.json(reply);
 }

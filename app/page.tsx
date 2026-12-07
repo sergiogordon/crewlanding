@@ -163,7 +163,7 @@ export default function Presentation() {
               ],
               [
                 "Expand",
-                "Review estimate times, CRM receipts and callbacks before moving the rest of the site.",
+                "Review estimate times, saved leads and callbacks before moving the rest of the site.",
               ],
             ].map(([title, body], i) => (
               <li key={title}>
@@ -175,7 +175,7 @@ export default function Presentation() {
           </ol>
           <p className="field-note">
             Pilot targets, not measured results: a first estimate in five
-            minutes, a receipt for every CRM delivery, and a callback within an
+            minutes, every lead saved for the business, and a callback within an
             hour. This demo uses fictional businesses and does not send real
             email.
           </p>
@@ -185,8 +185,8 @@ export default function Presentation() {
           <details className="field-notes">
             <summary>Technical notes & safeguards</summary>
             <p>
-              Requests are saved before the estimate and CRM delivery run
-              independently. AI proposes scope, not prices: code matches
+              Requests are saved before the estimate runs, so a slow model
+              never loses a lead. AI proposes scope, not prices: code matches
               quantities to the owner’s cost sheet. Each business has its own
               published content, costs and leads.
             </p>

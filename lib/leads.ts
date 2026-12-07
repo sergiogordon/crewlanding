@@ -10,7 +10,6 @@ export type QuoteRow = {
   service: string | null;
   message: string | null;
   status: "new" | "contacted" | "overdue" | "stale";
-  crm_status: "pending" | "synced" | "retrying" | "failed" | "skipped";
   workflow_run_id: string | null;
   created_at: string;
   contacted_at: string | null;

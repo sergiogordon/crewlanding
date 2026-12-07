@@ -2,25 +2,55 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEveAgent } from "eve/react";
-import { ArrowUpRight, Send, Sparkles } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Leaf, RotateCcw } from "lucide-react";
 import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from "@ui-sdk/react/scroll-area";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import {
-  applyPatch, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, designBrief, interpret, money, priceDesign, STYLES,
-  type ConciergeBriefDetail, type Design, type Style,
+  applyPatch, AREA_RANGE, areaOf, changedFields, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, edgeOf, designBrief, interpret, money, MULCHES, parseSize, priceDesign, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STONE_LABELS, STONE_SCALES, STYLES,
+  type BriefPhoto, type ConciergeBriefDetail, type Design, type DesignPatch, type Planting, type Style,
 } from "@/lib/concierge/design";
-import { DesignPreview } from "./design-preview";
+import { DesignPreview, type Keynotes } from "./design-preview";
+import { YardRender } from "./yard-render";
 
 type Turn = { id: number; role: "user" | "concierge"; text: string };
 const SUGGESTIONS = ["Black mulch", "Roses instead of hedges", "More color", "Scale up the stones", "Make it modern", "Something artistic"];
 const EVE_TIMEOUT_MS = 15_000;
+const ASSISTANT_COOLDOWN_MS = 60_000;
 
-const GREETING: Turn = { id: 0, role: "concierge", text: "Tell me how you'd like the front bed to change. Try black mulch, roses instead of hedges, more color, bigger stones, or a modern or artistic feel. The picture and the estimate update as we go." };
+const GREETING: Turn = { id: 0, role: "concierge", text: "This is a typical front bed to start from. Tell me what you'd change, in your own words: the mulch, hedges or roses, how much color, the stone, the overall feel, or how big your bed is. I'll redraw the plan and reprice it as we go." };
+
+const STYLE_LABEL: Record<Style, string> = { classic: "Classic", modern: "Modern", artist: "Artistic" };
+const MULCH_LABEL = { hardwood: "Hardwood", cedar: "Cedar", black: "Black" } as const;
+const MULCH_SWATCH = { hardwood: "#8a6238", cedar: "#b5653a", black: "#26211e" } as const;
+const COLOR_LABEL = ["Green only", "A little", "Plenty", "Full color"] as const;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** True when the message states a bed size. A stated size counts as the visitor's own even when it equals the example bed's. */
+const statedSize = (text: string) => { const size = parseSize(text); return size.area !== undefined || size.edge !== undefined; };
+
+/** Eases a number toward its new value so the price visibly moves when the design changes. */
+function useTween(target: number, ms = 480) {
+  const [value, setValue] = useState(target);
+  const current = useRef(target);
+  useEffect(() => {
+    if (current.current === target) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { current.current = target; setValue(target); return; }
+    const from = current.current;
+    const start = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms);
+      current.current = from + (target - from) * (1 - Math.pow(1 - k, 3));
+      setValue(current.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return value;
+}
 
 /**
  * Designer concierge: talk to the Eve agent in plain language and watch the
@@ -29,22 +59,37 @@ const GREETING: Turn = { id: 0, role: "concierge", text: "Tell me how you'd like
  * interpreter so the demo never dead-ends. Both paths end in the same
  * applyPatch(), and the price always comes from priceDesign().
  */
-export function DesignerConcierge() {
+export function DesignerConcierge({ business = "Brazos Valley Landscaping", tenantId, samples = [] }: { business?: string; tenantId?: string; samples?: readonly { key: string; src: string; label: string }[] }) {
   const [design, setDesign] = useState<Design>(DEFAULT_DESIGN);
   const [turns, setTurns] = useState<Turn[]>([GREETING]);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
   const [handedOff, setHandedOff] = useState(false);
+  // The visitor's own yard photo, if they added one here. It goes with the quote so the estimate draws on it too.
+  const yardPhoto = useRef<BriefPhoto | null>(null);
+  // The price below is only for the visitor's own yard once they have said how big it is (typed here,
+  // stated in chat, or by choosing the example bed on purpose). Until then it is the example bed.
+  const [sizeChosen, setSizeChosen] = useState(false);
+  const [areaText, setAreaText] = useState("");
+  const [edgeText, setEdgeText] = useState("");
+  const [sizeError, setSizeError] = useState("");
+  const sized = sizeChosen || design.area !== SAMPLE_AREA || design.edge !== SAMPLE_EDGE;
   const designRef = useRef(design);
   const nextId = useRef(1);
   const token = useRef<{ value: string; at: number } | null>(null);
-  const eveOffline = useRef(false);
+  // Set when the assistant fails; after a cool-down the next message tries it again.
+  const eveOffline = useRef(0);
+  const [failed, setFailed] = useState<{ text: string; before: Design } | null>(null);
   const seenCalls = useRef(new Set<string>());
   const inFlight = useRef<{ before: Design; sentAt: number; messageCount: number; userText: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const inputId = useId();
   const pricing = priceDesign(design);
 
   useEffect(() => { designRef.current = design; }, [design]);
+  // Keep the size boxes in step when the size was stated in chat.
+  useEffect(() => {
+    if (design.area !== SAMPLE_AREA || design.edge !== SAMPLE_EDGE) { setAreaText(String(design.area ?? SAMPLE_AREA)); setEdgeText(String(design.edge ?? SAMPLE_EDGE)); }
+  }, [design.area, design.edge]);
 
   // Eve client hook. `bearer` is called per request; getToken() below mints/caches the short-lived studio token.
   const agent = useEveAgent({
@@ -54,7 +99,7 @@ export function DesignerConcierge() {
   async function getToken() {
     const cached = token.current;
     if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
-    const res = await fetch("/api/concierge/token", { method: "POST" });
+    const res = await fetch("/api/concierge/token", { method: "POST", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return null;
     const data = (await res.json()) as { token?: string };
     if (!data.token) return null;
@@ -69,12 +114,14 @@ export function DesignerConcierge() {
   /** Built-in interpreter: same patch, same pricing, no network. */
   const applyOffline = useCallback((userText: string, note?: string) => {
     const before = designRef.current;
-    const { patch, understood } = interpret(userText, before);
+    const { patch, understood, notes } = interpret(userText, before);
     const after = applyPatch(before, patch);
     setDesign(after);
+    if (statedSize(userText)) setSizeChosen(true);
+    const caps = notes?.length ? ` ${notes.join(". ")}.` : "";
     say("concierge", understood
-      ? `${describeChange(before, after)} The estimate below is updated.${note ? ` (${note})` : ""}`
-      : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, or the style (classic, modern, artistic). What would you like to try?");
+      ? `${describeChange(before, after)}${caps} The estimate below is updated.${note ? ` (${note})` : ""}`
+      : "I can change mulch (black, cedar, hardwood), roses or hedges, how much color, the size of the stones, the style (classic, modern, artistic), or the bed size (like 400 sq ft or 20x20). What would you like to try?");
   }, [say]);
 
   const settle = useCallback((applied: { design: Design; reply: string } | null) => {
@@ -87,9 +134,10 @@ export function DesignerConcierge() {
       setDesign(applied.design);
       say("concierge", applied.reply);
     } else {
-      eveOffline.current = true;
+      eveOffline.current = Date.now();
       void Promise.resolve(agent.cancel()).catch(() => undefined);
-      applyOffline(run.userText, "the design assistant is offline, so I used the built-in helper");
+      setFailed({ text: run.userText, before: run.before });
+      applyOffline(run.userText, "the design assistant didn't answer, so I used the built-in helper");
     }
   }, [agent, applyOffline, say]);
 
@@ -118,22 +166,40 @@ export function DesignerConcierge() {
       }
     }
     if (!sawTool && !words) return;
+    // A size the homeowner stated always reaches the price, even if the model skipped it.
+    const size = parseSize(run.userText);
+    next = applyPatch(next, sizePatch(size));
+    if (statedSize(run.userText)) setSizeChosen(true);
     const changed = describeChange(run.before, next);
-    settle({ design: next, reply: words || `${changed} The estimate below is updated.` });
+    // Apply only what this request changed, on top of the design as it is now, so a material or
+    // bed-size change made while the assistant was answering isn't undone by its reply.
+    const asked: Record<string, unknown> = {};
+    for (const k of changedFields(run.before, next)) asked[k] = next[k];
+    next = applyPatch(designRef.current, asked as DesignPatch);
+    const caps = size.notes.length ? ` ${size.notes.join(". ")}.` : "";
+    // The model's words are shown only if they claim no bed size we didn't price; otherwise use our own.
+    const reply = words && !claimsUnpricedSize(words, next) ? words : `${changed}${caps} The estimate below is updated.`;
+    settle({ design: next, reply });
   }, [agent.messages, agent.status, agent.error, settle]);
 
   // Fallback: if there's no token, the agent errors, or nothing answers in EVE_TIMEOUT_MS, settle(null)
   // switches to the offline interpreter so the demo never dead-ends.
-  async function send(raw: string) {
+  async function send(raw: string, again = false) {
     const userText = raw.trim().slice(0, 300);
     if (!userText || thinking) return;
     setText("");
     setHandedOff(false);
-    say("user", userText);
-    if (eveOffline.current) return applyOffline(userText);
+    setFailed(null);
+    if (!again) say("user", userText);
+    if (eveOffline.current && Date.now() - eveOffline.current < ASSISTANT_COOLDOWN_MS) return applyOffline(userText);
     let ok = false;
     try { ok = Boolean(await getToken()); } catch { ok = false; }
-    if (!ok) { eveOffline.current = true; return applyOffline(userText, "the design assistant is offline, so I used the built-in helper"); }
+    if (!ok) {
+      eveOffline.current = Date.now();
+      setFailed({ text: userText, before: designRef.current });
+      return applyOffline(userText, "the design assistant isn't reachable, so I used the built-in helper");
+    }
+    eveOffline.current = 0;
     setThinking(true);
     const before = designRef.current;
     const timer = setTimeout(() => settle(null), EVE_TIMEOUT_MS);
@@ -146,86 +212,285 @@ export function DesignerConcierge() {
     }
   }
 
-  function setStyle(style: Style) {
+  // The helper already applied that request, so undo it before asking the assistant again;
+  // otherwise a relative ask like "more color" would be applied twice.
+  function retryAssistant() {
+    if (!failed || thinking) return;
+    const { text: again, before } = failed;
+    designRef.current = before;
+    setDesign(before);
+    eveOffline.current = 0;
+    void send(again, true);
+  }
+
+  function applySize(area: number | undefined, edge: number | undefined, chosen = true) {
     const before = designRef.current;
-    if (before.style === style) return;
-    const after = applyPatch(before, { style });
+    const size = { area, edge, notes: [] as string[] };
+    const after = applyPatch(before, sizePatch(size as ReturnType<typeof parseSize>));
+    designRef.current = after;
     setDesign(after);
+    setFailed(null);
+    setSizeChosen(chosen);
+    setAreaText(String(after.area ?? SAMPLE_AREA));
+    setEdgeText(String(after.edge ?? SAMPLE_EDGE));
     say("concierge", `${describeChange(before, after)} The estimate below is updated.`);
+  }
+
+  function submitSize(e: React.FormEvent) {
+    e.preventDefault();
+    const area = Number(areaText.replace(/,/g, ""));
+    const edge = edgeText.trim() ? Number(edgeText.replace(/,/g, "")) : undefined;
+    if (!Number.isFinite(area) || area < AREA_RANGE.min || area > AREA_RANGE.max) { setSizeError(`Enter the bed area, ${AREA_RANGE.min} to ${AREA_RANGE.max.toLocaleString("en-US")} sq ft.`); return; }
+    if (edge !== undefined && (!Number.isFinite(edge) || edge < EDGE_RANGE.min || edge > EDGE_RANGE.max)) { setSizeError(`Edging length should be ${EDGE_RANGE.min} to ${EDGE_RANGE.max} ft, or leave it blank.`); return; }
+    setSizeError("");
+    applySize(Math.round(area), edge === undefined ? undefined : Math.round(edge));
+  }
+
+  // The material board: a direct change to one part of the design. Same patch path as a chat
+  // request, without a chat message, so the conversation stays about what the homeowner asked.
+  function adjust(patch: DesignPatch) {
+    const before = designRef.current;
+    const after = applyPatch(before, patch);
+    if (!changedFields(before, after).length) return;
+    designRef.current = after;
+    setDesign(after);
+    setHandedOff(false);
+    // "Ask the assistant again" rewinds to the design before the failed request; after a
+    // newer edit that would throw the edit away, so the offer is withdrawn.
+    setFailed(null);
   }
 
   // "Get this quote": hands the whole design (not just the price) to the quote form via a window event.
   // The form posts it with the quote so the server prices the same design.
   function requestDesigner() {
-    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design } }));
+    if (!sized) { setSizeError("Tell me your bed size first (or start with a typical bed) so the quote is for your yard."); document.getElementById(`${inputId}-area`)?.focus(); return; }
+    window.dispatchEvent(new CustomEvent<ConciergeBriefDetail>(CONCIERGE_BRIEF_EVENT, { detail: { brief: designBrief(design, pricing), design, ...(yardPhoto.current ? { photos: [yardPhoto.current] } : {}) } }));
     setHandedOff(true);
     document.getElementById("quote")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
+  // Keynote numbers on the plan are the line numbers of the estimate.
+  const lineNo = (...prefixes: string[]) => { const i = pricing.lines.findIndex((l) => prefixes.some((x) => l.sku.startsWith(x))); return i < 0 ? undefined : i + 1; };
+  const keynotes: Keynotes = { mulch: lineNo("MULCH-"), edge: lineNo("EDGE-"), border: lineNo("HEDGE-", "ROSE-"), stone: lineNo("STONE-"), color: lineNo("BLOOM-"), grass: lineNo("GRASS-"), light: lineNo("LIGHT-"), art: lineNo("ART-") };
+
+  // Briefly mark the estimate lines a change touched.
+  const lineKey = pricing.lines.map((l) => `${l.sku}:${l.total}`).join("|");
+  const lastLines = useRef(lineKey);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (lastLines.current === lineKey) return;
+    const before = new Set(lastLines.current.split("|"));
+    lastLines.current = lineKey;
+    setTouched(new Set(lineKey.split("|").filter((k) => !before.has(k)).map((k) => k.split(":")[0])));
+    const t = setTimeout(() => setTouched(new Set()), 1800);
+    return () => clearTimeout(t);
+  }, [lineKey]);
+
+  const low = useTween(pricing.low);
+  const high = useTween(pricing.high);
+  const materialShare = Math.round((pricing.materials / Math.max(1, pricing.materials + pricing.labor)) * 100);
+
+  // Keep the newest message in view, scrolling the conversation only (never the page).
+  const logEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (turns.length < 2 && !thinking) return;
+    let el: HTMLElement | null = logEnd.current;
+    while (el && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement?.closest<HTMLElement>("[data-concierge-log], [data-concierge-log] *") ?? null;
+    el?.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [turns.length, thinking, failed]);
+
+  const plan = <DesignPreview design={design} keynotes={keynotes} />;
+  const sizeLabel = `${areaOf(design).toLocaleString("en-US")} sq ft · ${edgeOf(design)} ft of edge`;
+
   return (
-    <Card className="mt-8 gap-0 overflow-hidden py-0 shadow-sm" data-concierge>
-      <CardHeader className="gap-1 border-b bg-card px-5 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="font-display text-xl"><Sparkles className="mr-1.5 inline size-4 text-brand" aria-hidden />Designer concierge</CardTitle>
-          <Badge variant="secondary">Demo</Badge>
+    <div className="studio mt-12 overflow-hidden rounded-[28px]" data-concierge>
+      <header className="grid gap-x-12 gap-y-4 px-5 pt-8 sm:px-10 sm:pt-11 lg:grid-cols-[1.32fr_1fr] lg:items-end">
+        <div>
+          <p className="studio-eyebrow flex items-center gap-2"><span className="size-1.5 rounded-full bg-[var(--sage)]" aria-hidden /> Designer concierge</p>
+          <h3 className="mt-4 font-display text-[2rem] leading-[1.04] font-medium tracking-[-0.02em] text-balance sm:text-[2.75rem]">Say what you&apos;d change. Watch the plan redraw.</h3>
         </div>
-        <CardDescription>Describe a change in your own words. Sample figures only; a designer confirms any real price on site.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.15fr_1fr]">
-        <div className="p-4 sm:p-6">
-          <DesignPreview design={design} />
-          <div className="mt-4">
-            <p id={`${inputId}-style`} className="mb-1.5 text-xs font-medium text-muted-foreground">Style</p>
-            <SegmentedControl aria-labelledby={`${inputId}-style`} value={design.style} onValueChange={(v) => v && setStyle(v as Style)} className="segmented">
-              <SegmentedControlIndicator />
-              {STYLES.map((s) => <SegmentedControlItem key={s} value={s}>{s === "artist" ? "Artistic" : s[0].toUpperCase() + s.slice(1)}</SegmentedControlItem>)}
-            </SegmentedControl>
-          </div>
+        <p className="max-w-md text-[15px] leading-relaxed text-[var(--cream)]/65">
+          Every change is repriced from {business}&apos;s current price list the moment you make it. A designer confirms the final number on site.
+        </p>
+      </header>
+
+      <div className="grid gap-5 px-5 pt-7 pb-6 sm:px-10 sm:pt-9 sm:pb-8 lg:grid-cols-[1.32fr_1fr]">
+        <div className="studio-sheet">
+          {tenantId
+            ? <YardRender tenantId={tenantId} design={design} samples={samples} onPhoto={(p) => { yardPhoto.current = p; setHandedOff(false); }} fallback={plan} />
+            : plan}
         </div>
 
-        <div className="flex min-h-0 flex-col border-t lg:border-t-0 lg:border-l">
-          <ScrollArea className="relative h-64 lg:h-72">
-            <ScrollAreaViewport role="log" aria-label="Conversation with the designer concierge" aria-live="polite" className="size-full">
-              <ScrollAreaContent className="space-y-3 p-4 sm:p-5">
-                {turns.map((t) => (
-                  <p key={t.id} className={t.role === "user" ? "ml-8 rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground" : "mr-8 rounded-2xl rounded-bl-sm bg-secondary px-3.5 py-2 text-sm"}>
-                    {t.text}
-                  </p>
+        <section aria-label="Conversation with the designer concierge" className="studio-panel flex min-h-0 flex-col">
+          <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3.5 sm:px-5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--sage)] text-[var(--ink)]"><Leaf className="size-4" aria-hidden /></span>
+            <div className="min-w-0">
+              <p className="text-sm leading-tight font-medium">Your concierge</p>
+              <p className="text-xs text-[var(--cream)]/55" role="status">{thinking ? "Redrawing your plan…" : "Ask for anything. The plan and the price follow."}</p>
+            </div>
+          </div>
+
+          <ScrollArea className="relative min-h-64 flex-1 lg:min-h-48" data-concierge-log>
+            <ScrollAreaViewport role="log" aria-label="Messages" aria-live="polite" className="absolute inset-0">
+              <ScrollAreaContent className="space-y-4 p-4 sm:p-5">
+                {turns.map((t) => t.role === "user" ? (
+                  <p key={t.id} className="ml-auto w-fit max-w-[85%] animate-rise rounded-[18px] rounded-br-md bg-[var(--cream)] px-3.5 py-2 text-sm text-[var(--ink)]">{t.text}</p>
+                ) : (
+                  <p key={t.id} className="max-w-[92%] animate-rise border-l-2 border-[var(--sage)]/60 pl-3.5 text-[15px] leading-relaxed text-[var(--cream)]/90">{t.text}</p>
                 ))}
-                {thinking && <p className="mr-8 text-sm text-muted-foreground" role="status">Adjusting the design…</p>}
+                {thinking && (
+                  <p className="flex items-center gap-1.5 pl-4" role="status" aria-label="Adjusting the design">
+                    {[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-[var(--sage)]" style={{ animationDelay: `${i * 140}ms` }} />)}
+                  </p>
+                )}
+                {failed && !thinking && (
+                  <p className="pl-4 text-xs text-[var(--cream)]/55" role="status">
+                    The design assistant is slow right now, so the built-in helper answered.{" "}
+                    <button type="button" className="inline-flex items-center gap-1 font-medium text-[var(--sage)] underline-offset-2 hover:underline" onClick={retryAssistant}><RotateCcw className="size-3" aria-hidden /> Ask the assistant again</button>
+                  </p>
+                )}
+                <div ref={logEnd} />
               </ScrollAreaContent>
             </ScrollAreaViewport>
             <ScrollAreaScrollbar><ScrollAreaThumb /></ScrollAreaScrollbar>
           </ScrollArea>
-          <div className="flex flex-wrap gap-1.5 border-t px-4 pt-3 sm:px-5">
-            {SUGGESTIONS.map((s) => (
-              <Button key={s} type="button" variant="outline" size="sm" className="h-8 rounded-full text-xs" disabled={thinking} onClick={() => void send(s)}>{s}</Button>
+
+          <div className="border-t border-white/10 p-4 sm:p-5">
+            <p className="studio-eyebrow !text-[10px] !text-[var(--cream)]/45">Try saying</p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} type="button" disabled={thinking} onClick={() => void send(s)} className="studio-chip">{s}</button>
+              ))}
+            </div>
+            <form className="studio-composer mt-4" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+              <label htmlFor={inputId} className="sr-only">Describe a change to your landscape design</label>
+              <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Roses instead of hedges, and more color" autoComplete="off" disabled={thinking} />
+              <button type="submit" aria-label="Send" disabled={thinking || !text.trim()}><ArrowUp className="size-4" strokeWidth={2.5} aria-hidden /></button>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      {/* The material board: every part of the design, adjustable directly. */}
+      <div className="grid grid-cols-2 gap-px border-y border-white/10 bg-white/10 lg:grid-cols-[1.3fr_1fr_1.1fr_1fr_1fr]">
+        <Spec label="Style" value={STYLE_LABEL[design.style]} className="col-span-2 lg:col-span-1">
+          <SegmentedControl aria-label="Style" value={design.style} onValueChange={(v) => v && adjust({ style: v as Style })} className="segmented">
+            <SegmentedControlIndicator />
+            {STYLES.map((s) => <SegmentedControlItem key={s} value={s}>{STYLE_LABEL[s]}</SegmentedControlItem>)}
+          </SegmentedControl>
+        </Spec>
+        <Spec label="Mulch" value={MULCH_LABEL[design.mulch]}>
+          <div role="radiogroup" aria-label="Mulch" className="flex gap-2.5">
+            {MULCHES.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={design.mulch === m} aria-label={`${MULCH_LABEL[m]} mulch`} onClick={() => adjust({ mulch: m })} className="studio-swatch" style={{ background: `repeating-linear-gradient(115deg, rgb(255 255 255 / .09) 0 2px, transparent 2px 7px), ${MULCH_SWATCH[m]}` }} />
             ))}
           </div>
-          <form className="flex gap-2 p-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-            <label htmlFor={inputId} className="sr-only">Describe a change to your landscape design</label>
-            <Input id={inputId} value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="e.g. roses instead of hedges, and more color" autoComplete="off" disabled={thinking} />
-            <Button type="submit" size="icon" aria-label="Send" disabled={thinking || !text.trim()}><Send aria-hidden /></Button>
-          </form>
-        </div>
-      </CardContent>
-
-      <Separator />
-      <div className="grid gap-4 bg-secondary/40 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6" aria-live="polite">
-        <div>
-          <p className="font-mono text-[11px] font-semibold tracking-[.14em] text-muted-foreground uppercase">Estimated range · sample figures</p>
-          <p className="mt-1 font-display text-3xl font-semibold tracking-tight" data-concierge-price>{money(pricing.low)} to {money(pricing.high)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {pricing.lines.length} items · materials {money(pricing.materials)} · labor {money(pricing.labor)} · {pricing.laborHours} crew hours
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-            {pricing.lines.slice(0, 4).map((l) => <li key={l.sku}>{l.name}: {money(l.total)}</li>)}
-          </ul>
-        </div>
-        <Button type="button" variant="brand" size="lg" onClick={requestDesigner} data-concierge-request>
-          {handedOff ? "Brief added below" : "Get this quote"} <ArrowUpRight aria-hidden />
-        </Button>
+        </Spec>
+        <Spec label="Border" value={design.planting === "roses" ? "Shrub roses" : "Clipped hedges"}>
+          <SegmentedControl aria-label="Front border planting" value={design.planting} onValueChange={(v) => v && adjust({ planting: v as Planting })} className="segmented">
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="hedge">Hedges</SegmentedControlItem>
+            <SegmentedControlItem value="roses">Roses</SegmentedControlItem>
+          </SegmentedControl>
+        </Spec>
+        <Spec label="Color" value={COLOR_LABEL[design.color]}>
+          <div role="radiogroup" aria-label="Seasonal color" className="flex items-end gap-1.5">
+            {COLOR_LABEL.map((name, level) => (
+              <button key={name} type="button" role="radio" aria-checked={design.color === level} aria-label={name} onClick={() => adjust({ color: level as Design["color"] })} className="studio-step" data-on={level <= design.color || undefined}>
+                <span style={{ height: `${8 + level * 7}px` }} />
+              </button>
+            ))}
+          </div>
+        </Spec>
+        <Spec label="Stone" value={cap(STONE_LABELS[design.stones])}>
+          <div role="radiogroup" aria-label="Stone size" className="flex items-center gap-1.5">
+            {STONE_SCALES.map((scale) => (
+              <button key={scale} type="button" role="radio" aria-checked={design.stones === scale} aria-label={cap(STONE_LABELS[scale])} onClick={() => adjust({ stones: scale })} className="studio-stone">
+                <span style={{ width: `${5 + scale * 5}px`, height: `${4 + scale * 4}px` }} />
+              </button>
+            ))}
+          </div>
+        </Spec>
       </div>
-    </Card>
+
+      {/* The estimate: a paper ticket, numbered to match the plan. */}
+      <div className="p-5 sm:p-10">
+        <div className="studio-ticket grid lg:grid-cols-[minmax(0,.92fr)_minmax(0,1.25fr)]">
+          <div className="flex flex-col p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[11px] font-semibold tracking-[.16em] text-muted-foreground uppercase">Estimated range</p>
+              <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-medium", sized ? "bg-brand-soft text-foreground" : "bg-amber-100 text-amber-900")}>{sized ? `Your bed · ${sizeLabel}` : `Example bed · ${sizeLabel}`}</span>
+            </div>
+            <p className="mt-3 font-display text-[2rem] leading-none font-medium tracking-[-0.02em] whitespace-nowrap tabular-nums min-[420px]:text-[2.5rem] lg:text-[2.35rem] xl:text-[2.75rem]" aria-hidden>
+              {money(low)} <span className="text-[.5em] font-normal text-muted-foreground">to</span> {money(high)}
+            </p>
+            <p className="sr-only" aria-live="polite" data-concierge-price>{money(pricing.low)} to {money(pricing.high)}</p>
+
+            <div className="mt-6 flex h-1.5 overflow-hidden rounded-full bg-[#d9d6c4]" aria-hidden>
+              <span className="bg-[#2f5d43] transition-[width] duration-500" style={{ width: `${materialShare}%` }} />
+            </div>
+            <dl className="mt-2.5 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+              <div className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#2f5d43]" aria-hidden /><dt className="text-muted-foreground">Materials</dt><dd className="font-medium tabular-nums">{money(pricing.materials)}</dd></div>
+              <div className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#d9d6c4]" aria-hidden /><dt className="text-muted-foreground">Labor</dt><dd className="font-medium tabular-nums">{money(pricing.labor)}</dd></div>
+              <div className="flex items-center gap-1.5"><dt className="text-muted-foreground">Crew time</dt><dd className="font-medium tabular-nums">{Math.round(pricing.laborHours)} hours</dd></div>
+            </dl>
+
+            <form className="mt-7 border-t border-dashed pt-5" onSubmit={submitSize} aria-label="Your bed size">
+              <p className="text-sm font-medium">{sized ? "Your bed size" : "How big is your bed?"}</p>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">{sized ? "Change it any time; the estimate follows." : "The numbers above are for a typical bed until you tell us yours."}</p>
+              <div className="mt-3 flex flex-wrap items-end gap-2">
+                <label className="text-xs text-muted-foreground">Area, sq ft
+                  <input id={`${inputId}-area`} inputMode="numeric" className="studio-field mt-1 w-24" value={areaText} onChange={(e) => setAreaText(e.target.value)} placeholder="400" maxLength={5} />
+                </label>
+                <label className="text-xs text-muted-foreground">Edge, ft <span className="opacity-70">(optional)</span>
+                  <input inputMode="numeric" className="studio-field mt-1 w-24" value={edgeText} onChange={(e) => setEdgeText(e.target.value)} placeholder="auto" maxLength={4} />
+                </label>
+                <Button type="submit" variant="outline" className="h-10">Price my bed</Button>
+              </div>
+              {!sized && <button type="button" className="mt-2.5 text-[13px] font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground" onClick={() => applySize(SAMPLE_AREA, SAMPLE_EDGE)}>Not sure? Start with a typical {SAMPLE_AREA} sq ft bed</button>}
+              {sizeError && <p role="alert" className="mt-2 text-[13px] text-red-700">{sizeError}</p>}
+            </form>
+
+            <div className="mt-auto pt-7">
+              <Button type="button" variant="brand" size="lg" className="h-12 w-full text-[15px]" onClick={requestDesigner} data-concierge-request>
+                {handedOff ? "Brief added below" : "Get this quote"} <ArrowUpRight aria-hidden />
+              </Button>
+              <p className="mt-2.5 text-center text-xs text-muted-foreground">Sends this exact design. A designer confirms the price on site.</p>
+            </div>
+          </div>
+
+          <div className="border-t border-dashed p-6 sm:p-8 lg:border-t-0 lg:border-l">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-mono text-[11px] font-semibold tracking-[.16em] text-muted-foreground uppercase">What&apos;s in it</p>
+              <p className="text-xs text-muted-foreground">Numbers match the plan</p>
+            </div>
+            <ol className="mt-4 divide-y divide-dashed">
+              {pricing.lines.map((l, i) => (
+                <li key={l.sku} className={cn("-mx-2 flex items-baseline gap-3 rounded-md px-2 py-2.5 transition-colors duration-700", touched.has(l.sku) && "bg-brand-soft")}>
+                  <span className="grid size-6 shrink-0 translate-y-0.5 place-items-center rounded-full border border-foreground/70 font-mono text-[10px] font-semibold">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm leading-snug font-medium">{l.name}</span>
+                    <span className="block text-xs text-muted-foreground">{l.qty.toLocaleString("en-US")} × {l.unit}{l.why ? ` · ${l.why}` : ""}</span>
+                  </span>
+                  <span className="font-mono text-sm tabular-nums">{money(l.total)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Spec({ label, value, className, children }: { label: string; value: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("flex flex-col gap-3 bg-[var(--ink)] px-5 py-5 sm:px-6", className)}>
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="studio-eyebrow !text-[10px] !text-[var(--cream)]/45">{label}</span>
+        <span className="text-[13px] font-medium text-[var(--cream)]/90">{value}</span>
+      </p>
+      <div className="flex min-h-10 items-center">{children}</div>
+    </div>
   );
 }
