@@ -76,7 +76,7 @@ export type EstimateView = {
   acceptedAt: string | null;
   elapsedMs: number | null;
   customer: { name: string; service: string | null; message: string | null };
-  business: { name: string; phone: string; area: string; trade: string; treatment: string; visual: boolean; demo?: boolean };
+  business: { name: string; phone: string; area: string; trade: string; treatment: string; visual: boolean; storefrontUrl: string | null; demo?: boolean };
   photos: MediaItem[];
   renders: MediaItem[];
   draft: EstimateDraft | null;

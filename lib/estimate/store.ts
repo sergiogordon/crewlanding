@@ -6,6 +6,7 @@ import type { Pricing } from "./pricing";
 import type { EstimateDraft, EstimatePreview, EstimateStage, EstimateView, MediaItem } from "./types";
 import { displayBusinessName } from "@/lib/business-name";
 import { isDemoQuoteTenant } from "@/lib/contact";
+import { siteUrl } from "@/lib/hosts";
 
 type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; source: "ai" | "template" | "design" | null; model: string | null; render_model: string | null };
 
@@ -67,7 +68,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
     customer: { name: q.name, service: q.service, message: q.message },
     business: {
       name: displayBusinessName(t.business_name), phone: t.phone, area: t.service_area, trade: t.trade,
-      treatment, visual: profile.visual, demo: isDemoQuoteTenant(t.id),
+      treatment, visual: profile.visual, storefrontUrl: t.launched_at ? siteUrl(t.slug) : null, demo: isDemoQuoteTenant(t.id),
     },
     photos,
     // Renderings appear as they land; the full itemized estimate waits until it is sent as a whole.

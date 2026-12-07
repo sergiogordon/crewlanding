@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { Plus } from "lucide-react";
 import { EstimateLive } from "@/components/estimate/estimate-live";
 import { SiteMark } from "@/components/site/mark";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { estimateViewFor } from "@/lib/estimate/store";
 import { logEventOnce } from "@/lib/leads";
 import type { Treatment } from "@/lib/trades";
@@ -34,15 +36,27 @@ async function Estimate({ params }: Props) {
   if (!view) notFound();
   if (view.stage === "sent") await logEventOnce(view.quoteId, "estimate_viewed");
   const treatment = view.business.treatment as Treatment;
+  const storefront = view.business.storefrontUrl;
+  const brandClass = "flex min-w-0 items-center gap-2 font-display text-sm leading-tight font-semibold tracking-tight sm:gap-2.5 sm:text-lg";
+  const brand = (
+    <>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground sm:size-9"><SiteMark treatment={treatment} className="size-[18px]" /></span>
+      <span className="min-w-0">{view.business.name}</span>
+    </>
+  );
   return (
     <div data-theme={treatment} className="min-h-dvh bg-background text-foreground">
       <header className="border-b bg-card/70 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <span className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
-            <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"><SiteMark treatment={treatment} className="size-[18px]" /></span>
-            {view.business.name}
-          </span>
-          <span className="hidden text-sm text-muted-foreground sm:block">{view.customer.service ?? "Estimate"} · requested {new Date(view.createdAt).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })} CT</span>
+        <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:gap-4 sm:px-6">
+          {storefront ? (
+            <a href={storefront} referrerPolicy="no-referrer" className={`${brandClass} rounded-md hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring`}>{brand}</a>
+          ) : <span className={brandClass}>{brand}</span>}
+          <span className="hidden min-w-0 truncate text-right text-sm text-muted-foreground lg:block">{view.customer.service ?? "Estimate"} · requested {new Date(view.createdAt).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })} CT</span>
+          {storefront && (
+            <Button asChild variant="outline" size="sm" className="min-h-11">
+              <a href={`${storefront}#quote`} referrerPolicy="no-referrer"><Plus className="hidden sm:block" aria-hidden /> Start new estimate</a>
+            </Button>
+          )}
         </div>
       </header>
       <main id="content"><EstimateLive initial={view} /></main>
