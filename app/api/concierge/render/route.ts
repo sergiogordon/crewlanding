@@ -7,8 +7,9 @@ import { loadMediaBytes } from "@/lib/estimate/media";
 import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
 import { treatmentFor } from "@/lib/trades";
 
-// Two attempts of 50 s at most, plus storing the result.
-export const maxDuration = 120;
+// Worst case: 15 s to load the photo, 15 s for the yard check, two image attempts of 50 s each
+// (130 s), plus storing the result. The page waits a little longer than this (yard-render.tsx).
+export const maxDuration = 150;
 
 const MAX_BODY_BYTES = 2048;
 const Body = z.object({

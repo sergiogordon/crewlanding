@@ -98,7 +98,7 @@ export function YardRender({ tenantId, design, samples, onPhoto, fallback }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenantId, photoId: photo.id, design }),
-        signal: AbortSignal.timeout(130_000),
+        signal: AbortSignal.timeout(160_000), // a little past the route's 150 s limit
       });
       if (!res.ok) throw new Error(res.status === 403 ? "We couldn't verify your browser. Refresh the page and try again." : "");
       const data = (await res.json()) as { status: "ready" | "unavailable"; url?: string; reason?: string; code?: string };
