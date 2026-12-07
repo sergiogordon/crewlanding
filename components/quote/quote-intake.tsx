@@ -133,6 +133,7 @@ export function QuoteIntake(p: IntakeProps) {
   // The designer concierge hands its brief (design + sample range) to this form.
   // It only fills the note and opens the details step: the one submit below is
   // still the only thing that creates a quote, so there is one lead and one estimate.
+  const studioPhotos = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (p.treatment !== "landscaping") return;
     function onBrief(event: Event) {
@@ -141,14 +142,19 @@ export function QuoteIntake(p: IntakeProps) {
       setConciergeDesign(design ?? null);
       // The yard photo the visitor added in the concierge is already uploaded: reuse it, so the estimate
       // draws the design on the same photo (and finds the rendering the preview already made).
-      if (photos?.length) {
-        setShots((prev) => {
-          const have = new Set(prev.map((x) => x.id));
-          const add = photos.filter((ph) => !have.has(ph.id)).slice(0, Math.max(0, MAX_PHOTOS - prev.length))
-            .map((ph): Shot => ({ key: ph.id, preview: ph.url, status: "ready", id: ph.id, label: ph.label }));
-          return add.length ? [...prev, ...add] : prev;
-        });
-      }
+      // Each hand-off replaces the studio's earlier photo (swapped or removed there), and leaves
+      // photos the visitor added in this form alone.
+      const incoming = photos ?? [];
+      const earlier = studioPhotos.current;
+      studioPhotos.current = new Set(incoming.map((ph) => ph.id));
+      setShots((prev) => {
+        const current = new Set(incoming.map((ph) => ph.id));
+        const kept = prev.filter((x) => !(x.id && earlier.has(x.id) && !current.has(x.id)));
+        const have = new Set(kept.map((x) => x.id));
+        const add = incoming.filter((ph) => !have.has(ph.id)).slice(0, Math.max(0, MAX_PHOTOS - kept.length))
+          .map((ph): Shot => ({ key: ph.id, preview: ph.url, status: "ready", id: ph.id, label: ph.label }));
+        return add.length || kept.length !== prev.length ? [...kept, ...add] : prev;
+      });
       setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
       // Carry the category too: a service the visitor already picked wins; otherwise use the
       // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".

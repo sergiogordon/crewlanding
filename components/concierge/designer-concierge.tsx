@@ -166,6 +166,11 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const size = parseSize(run.userText);
     next = applyPatch(next, sizePatch(size));
     const changed = describeChange(run.before, next);
+    // Apply only what this request changed, on top of the design as it is now, so a material or
+    // bed-size change made while the assistant was answering isn't undone by its reply.
+    const asked: Record<string, unknown> = {};
+    for (const k of changedFields(run.before, next)) asked[k] = next[k];
+    next = applyPatch(designRef.current, asked as DesignPatch);
     const caps = size.notes.length ? ` ${size.notes.join(". ")}.` : "";
     // The model's words are shown only if they claim no bed size we didn't price; otherwise use our own.
     const reply = words && !claimsUnpricedSize(words, next) ? words : `${changed}${caps} The estimate below is updated.`;
@@ -217,6 +222,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const before = designRef.current;
     const size = { area, edge, notes: [] as string[] };
     const after = applyPatch(before, sizePatch(size as ReturnType<typeof parseSize>));
+    designRef.current = after;
     setDesign(after);
     setFailed(null);
     setSizeChosen(chosen);
