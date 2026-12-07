@@ -218,6 +218,7 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     const size = { area, edge, notes: [] as string[] };
     const after = applyPatch(before, sizePatch(size as ReturnType<typeof parseSize>));
     setDesign(after);
+    setFailed(null);
     setSizeChosen(chosen);
     setAreaText(String(after.area ?? SAMPLE_AREA));
     setEdgeText(String(after.edge ?? SAMPLE_EDGE));
@@ -243,6 +244,9 @@ export function DesignerConcierge({ business = "Brazos Valley Landscaping", tena
     designRef.current = after;
     setDesign(after);
     setHandedOff(false);
+    // "Ask the assistant again" rewinds to the design before the failed request; after a
+    // newer edit that would throw the edit away, so the offer is withdrawn.
+    setFailed(null);
   }
 
   // "Get this quote": hands the whole design (not just the price) to the quote form via a window event.

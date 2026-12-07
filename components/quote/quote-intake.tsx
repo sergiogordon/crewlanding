@@ -40,11 +40,19 @@ const STEPS = ["Service", "Photos", "Details"] as const;
 // so a double-click, a retry after a timeout or a back-button resubmit can't create a second quote.
 type SentRecord = { fingerprint: string; key: string; token?: string };
 const sentKey = (tenantId: string) => `crewlanding:quote:${tenantId}`;
+// Kept in memory as well: where sessionStorage is blocked or full, a retry on the same page must
+// still reuse its key, or it would create a second quote.
+const sentInPage = new Map<string, SentRecord>();
 function readSent(tenantId: string): SentRecord | null {
-  try { return JSON.parse(sessionStorage.getItem(sentKey(tenantId)) ?? "null") as SentRecord | null; } catch { return null; }
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(sentKey(tenantId)) ?? "null") as SentRecord | null;
+    if (stored) return stored;
+  } catch { /* storage unavailable: fall back to this page's copy */ }
+  return sentInPage.get(tenantId) ?? null;
 }
 function writeSent(tenantId: string, rec: SentRecord | null) {
-  try { if (rec) sessionStorage.setItem(sentKey(tenantId), JSON.stringify(rec)); else sessionStorage.removeItem(sentKey(tenantId)); } catch { /* private mode: the server still dedupes within this page */ }
+  if (rec) sentInPage.set(tenantId, rec); else sentInPage.delete(tenantId);
+  try { if (rec) sessionStorage.setItem(sentKey(tenantId), JSON.stringify(rec)); else sessionStorage.removeItem(sentKey(tenantId)); } catch { /* private mode: the in-page copy above still holds the key */ }
 }
 
 function message(status?: number) {
