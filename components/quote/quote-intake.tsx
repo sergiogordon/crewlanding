@@ -16,6 +16,7 @@ import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
 import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { contactErrors } from "@/lib/contact";
+import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
 export type IntakeProps = {
@@ -68,7 +69,11 @@ export function QuoteIntake(p: IntakeProps) {
   const profile = quoteProfile(p.treatment);
   const options = [...new Set(p.services.filter((s) => s.trim()))];
   const [step, setStep] = useState(0);
-  const [service, setService] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const multiple = p.treatment === "landscaping";
+  const selectedServices = orderedQuoteServices(selection, options);
+  const hasSelection = selectedServices.length > 0 || selection.includes("");
+  const serviceSummary = formatQuoteServices(selectedServices) || "Help me choose";
   const [designIdeaId, setDesignIdeaId] = useState<string | null>(null);
   const designIdea = landscapeIdea(designIdeaId);
   const noteLimit = 800 - (designIdea ? designRequestNote(designIdea.id, "").length + 2 : 0);
@@ -117,18 +122,18 @@ export function QuoteIntake(p: IntakeProps) {
       const idea = p.treatment === "landscaping" ? landscapeIdea(link.dataset.quoteIdea) : undefined;
       if (idea) {
         setDesignIdeaId(idea.id);
-        setService((current) => current ?? "");
+        setSelection((current) => current.length ? current : [""]);
       } else if (wanted !== undefined && p.services.includes(wanted)) {
-        setService(wanted);
+        setSelection((current) => multiple && current.includes(wanted) ? current : toggleQuoteService(current, wanted, multiple));
         setDesignIdeaId(null);
       } else return;
       focusNext.current = true;
-      setStep(1);
+      setStep(multiple && !idea ? 0 : 1);
       setError("");
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [p.services, p.treatment]);
+  }, [p.services, p.treatment, multiple]);
 
   // The designer concierge hands its brief (design + sample range) to this form.
   // It only fills the note and opens the details step: the one submit below is
@@ -159,7 +164,7 @@ export function QuoteIntake(p: IntakeProps) {
       // Carry the category too: a service the visitor already picked wins; otherwise use the
       // site's bed/mulch service, so the summary reads "Flower beds and mulch", not "Help me choose".
       const fromDesign = conciergeService(p.services);
-      setService((current) => (current ? current : fromDesign ?? ""));
+      setSelection((current) => current.some(Boolean) ? current : [fromDesign ?? ""]);
       focusNext.current = true;
       setStep(1);
       setError("");
@@ -252,6 +257,7 @@ export function QuoteIntake(p: IntakeProps) {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step === 0 && !hasSelection) return;
     if (step < 2) return go(step + 1);
     if (submitting.current || sending) return;
     if (details.message.length > noteLimit) {
@@ -270,7 +276,7 @@ export function QuoteIntake(p: IntakeProps) {
     setError("");
     const payload = {
       tenantId: p.tenantId,
-      service: service ?? "",
+      ...(selectedServices.length > 1 ? { services: selectedServices } : { service: selectedServices[0] ?? "" }),
       message: designRequestNote(designIdeaId, details.message),
       name: details.name.trim(),
       phone: details.phone.trim(),
@@ -310,7 +316,7 @@ export function QuoteIntake(p: IntakeProps) {
     }
   }
 
-  const canContinue = step === 0 ? service !== null : step === 1 ? !uploading : true;
+  const canContinue = step === 0 ? hasSelection : step === 1 ? !uploading : true;
 
   return (
     <Card className="quote-sheet gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
@@ -329,7 +335,7 @@ export function QuoteIntake(p: IntakeProps) {
                 <span className={cn("grid size-4 place-items-center rounded-full text-[10px]", i < step ? "bg-brand text-brand-foreground" : i === step ? "bg-foreground text-background" : "bg-border")}>
                   {i < step ? <Check className="size-2.5" strokeWidth={3} aria-hidden /> : i + 1}
                 </span>
-                {label}
+                {i === 0 && multiple ? "Services" : label}
               </span>
             </li>
           ))}
@@ -349,16 +355,16 @@ export function QuoteIntake(p: IntakeProps) {
               <h3 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">{profile.title}</h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{profile.intro}</p>
               <fieldset className="mt-4 grid gap-2 sm:grid-cols-2">
-                <legend className="sr-only">Choose a service</legend>
+                <legend className="sr-only">{multiple ? "Choose one or more services" : "Choose a service"}</legend>
                 {[...options, ""].map((name) => {
                   const o = quoteService(p.treatment, name);
-                  const on = service === name;
+                  const on = selection.includes(name);
                   return (
                     <label key={name || "help"} className={cn(
                       "group flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 transition-all has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40",
                       on ? "border-brand bg-brand-soft/50 shadow-sm" : "hover:border-foreground/25",
                     )}>
-                      <input type="radio" className="sr-only" name={`${id}-service`} value={name} checked={on} onChange={() => setService(name)} />
+                      <input type={multiple ? "checkbox" : "radio"} className="sr-only" name={`${id}-service`} value={name} checked={on} onChange={() => setSelection((current) => toggleQuoteService(current, name, multiple))} />
                       <span className={cn("grid size-9 shrink-0 place-items-center rounded-md transition-colors", on ? "bg-brand text-brand-foreground" : "bg-secondary text-foreground/70")}>
                         <o.Icon className="size-[18px]" aria-hidden />
                       </span>
@@ -366,6 +372,11 @@ export function QuoteIntake(p: IntakeProps) {
                         <span className="block text-sm leading-tight font-medium">{o.label}</span>
                         {o.description && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{o.description}</span>}
                       </span>
+                      {multiple && (
+                        <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-brand bg-brand text-brand-foreground" : "border-input")}>
+                          {on && <Check className="size-3" strokeWidth={3} />}
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -454,10 +465,13 @@ export function QuoteIntake(p: IntakeProps) {
                   ))}
                 </span>
                 <span className="min-w-0 leading-snug">
-                  <strong className="font-medium">{quoteService(p.treatment, service ?? "").label}</strong>
+                  <strong className="font-medium">{serviceSummary}</strong>
                   <span className="text-muted-foreground"> · {ready.length ? `${ready.length} photo${ready.length === 1 ? "" : "s"}` : "no photos"}</span>
                 </span>
               </div>
+              {conciergeDesign && selectedServices.some((service) => service !== conciergeService(options)) && (
+                <p className="text-xs text-muted-foreground">Your instant estimate covers the concierge design. The crew will review any other selected services separately.</p>
+              )}
             </div>
           )}
 

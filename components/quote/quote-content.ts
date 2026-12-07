@@ -10,7 +10,7 @@ const treatments = {
     Icon: Leaf,
     kicker: "LANDSCAPE PROJECT PLANNER",
     title: "What would you like to improve?",
-    intro: "From a quick yard refresh to ongoing care, pick a starting point.",
+    intro: "Select all the services you’d like a quote for.",
     fallbackDescription: "Help me narrow down what my yard needs.",
   },
   plumbing: {

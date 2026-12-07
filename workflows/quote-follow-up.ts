@@ -141,15 +141,23 @@ async function scopeFromPhotos(quoteId: string) {
   // Quote from the designer concierge: the design the customer built IS the scope.
   // Use the concierge's own scope and sheet (one pricing source: priceScope), so the
   // range and line items match what the concierge showed. No model picks SKUs.
-  const { parseDesign, conciergeDraft, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
+  const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
   const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
   if (design) {
+    const { splitQuoteServices } = await import("@/lib/quote-services");
+    const services = splitQuoteServices(q.service);
+    const designService = conciergeService(services);
+    const extras = services.filter((service) => service !== designService);
+    const draft = conciergeDraft(design);
+    if (extras.length) {
+      draft.summary += " This estimate covers the concierge design only. The crew will review the other requested services separately.";
+    }
     await query(
       `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,'design',null,0,$4)
        on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
-      [quoteId, q.t.id, JSON.stringify(conciergeDraft(design)), JSON.stringify(conciergeSheetSnapshot())],
+      [quoteId, q.t.id, JSON.stringify(draft), JSON.stringify(conciergeSheetSnapshot())],
     );
-    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${conciergeDraft(design).scope.length} line items`);
+    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${draft.scope.length} line items`);
     return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
   }
 
