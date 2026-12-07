@@ -107,3 +107,19 @@ test("a landscape revision prompt preserves the selected render and passes the r
   assert.match(prompt, /Apply only the requested local changes/);
   assert.match(prompt, /Add a low stone wall around the flower bed and both trees/);
 });
+
+test("a local quote rendering can resolve its cache alias but not another business or quote", async () => {
+  const { loadMediaBytes } = await import("../lib/estimate/media");
+  const base64 = Buffer.from([1, 7, 23]).toString("base64");
+  await db.query(
+    `insert into media (id, tenant_id, quote_id, kind, url, content_type, data) values
+      ('rd_cache','t_demo_brazos',null,'render','/api/media/rd_cache','image/jpeg',$1),
+      ('rd_private','t_demo_brazos','q_alternate','render','/api/media/rd_private','image/jpeg',$1),
+      ('rd_foreign','t_demo_cedar',null,'render','/api/media/rd_foreign','image/jpeg',$1),
+      ('r_cache','t_demo_brazos','q_rev','render','/api/media/rd_cache','image/jpeg',null),
+      ('r_private','t_demo_brazos','q_rev','render','/api/media/rd_private','image/jpeg',null),
+      ('r_foreign','t_demo_brazos','q_rev','render','/api/media/rd_foreign','image/jpeg',null)`, [base64]);
+  assert.deepEqual(await loadMediaBytes("r_cache"), { bytes: Uint8Array.of(1, 7, 23), contentType: "image/jpeg" });
+  assert.equal(await loadMediaBytes("r_private"), null);
+  assert.equal(await loadMediaBytes("r_foreign"), null);
+});

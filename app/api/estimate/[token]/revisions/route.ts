@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/estimate/concepts";
@@ -6,6 +7,7 @@ import { conceptSource, conceptVersions, finishConceptEdit, reserveConceptEdit }
 import { editConceptImage } from "@/lib/estimate/concept-render";
 import { revisionQuote } from "@/lib/estimate/revisions";
 export const maxDuration = 150;
+const MAX_BODY_BYTES = 4096;
 
 const Body = z.strictObject({
   sourceId: z.string().min(3).max(80).regex(/^[a-z0-9_]+$/),
@@ -21,11 +23,13 @@ export async function GET(_: Request, ctx: Context) {
 }
 
 export async function POST(req: Request, ctx: Context) {
-  if (Number(req.headers.get("content-length") ?? 0) > 4096) return json({ error: "That request is too large." }, 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json({ error: "That request is too large." }, 413);
   const quote = await revisionQuote((await ctx.params).token);
   if (!quote) return notFound();
   if ((await checkBotId()).isBot) return json({ error: "We couldn't verify your browser. Reload and try again." }, 403);
-  const parsed = Body.safeParse(await req.json().catch(() => null));
+  const read = await readBoundedJson(req, MAX_BODY_BYTES);
+  if (read.status === "too_large") return json({ error: "That request is too large." }, 413);
+  const parsed = Body.safeParse(read.status === "ok" ? read.value : null);
   if (!parsed.success) return json({ error: "Choose a rendering and describe the change in a few words." }, 400);
   const { sourceId, instructions } = parsed.data;
   const source = await conceptSource(quote, sourceId);
