@@ -6,8 +6,7 @@ import { query, newId } from "./db";
  * The browser generates one key per submission (see components/quote/quote-intake.tsx) and
  * resends the same key on a double-click, a retry after a timeout, or a back-button resubmit.
  * The server keeps one quote per (tenant, key): repeats get the original quote id and token
- * back and never create a second quote, workflow run or CRM lead. The CRM step is already
- * idempotent per quote id (lib/crm.ts), so this closes the gap in front of it.
+ * back and never create a second quote, workflow run or lead.
  */
 
 /** Accepts 16-64 URL-safe characters (a UUID fits). Anything else is treated as "no key". */

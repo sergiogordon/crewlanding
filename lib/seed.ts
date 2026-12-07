@@ -90,12 +90,12 @@ export async function seedDemo() {
   for (const l of SAMPLE_LEADS) {
     const id = `q_seed_${++n}`;
     await query(
-      `insert into quote_requests (id, tenant_id, name, phone, service, message, status, crm_status, created_at, contacted_at)
-       values ($1,$2,$3,$4,$5,$6,'contacted','synced', now() - make_interval(hours => $7), now() - make_interval(hours => $7) + make_interval(mins => $8))`,
+      `insert into quote_requests (id, tenant_id, name, phone, service, message, status, created_at, contacted_at)
+       values ($1,$2,$3,$4,$5,$6,'contacted', now() - make_interval(hours => $7), now() - make_interval(hours => $7) + make_interval(mins => $8))`,
       [id, l.tenant, l.name, l.phone, l.service, l.message, l.hoursAgo, l.contactedAfterMin],
     );
     const steps: [string, number, string | null][] = [
-      ["received", 0, null], ["workflow_started", 0, null], ["owner_notified", 0, "in-app inbox"], ["crm_synced", 0, "sample lead"], ["waiting", 0, null], ["contacted", l.contactedAfterMin, null],
+      ["received", 0, null], ["workflow_started", 0, null], ["owner_notified", 0, "in-app inbox"], ["waiting", 0, null], ["contacted", l.contactedAfterMin, null],
     ];
     for (const [type, min, detail] of steps) {
       await query(

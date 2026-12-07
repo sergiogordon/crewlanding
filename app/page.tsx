@@ -15,12 +15,12 @@ export const metadata = { title: "CrewLanding | From a yard photo to a first est
 const pilot = [
   ["Shadow", "Keep the current form. Send sample estimates to the owner and compare them to completed site visits."],
   ["Pilot", "Start with one service. The crew confirms the scope and price before accepting any work."],
-  ["Expand", "Compare time to estimate, CRM receipts and callbacks before moving the rest of the site. Keep the old form ready to restore."]
+  ["Expand", "Compare time to estimate, saved leads and callbacks before moving the rest of the site. Keep the old form ready to restore."]
 ];
 const design = [
-  ["Vercel Workflow", "The request is saved first. The estimate and CRM delivery can then finish independently. A retry uses the same operation key; an outage need not delay the customer’s estimate."],
+  ["Vercel Workflow", "The request is saved first. The estimate then finishes on its own, and a retry never creates a second lead or a second estimate. A slow model need not delay the owner’s callback reminder."],
   ["Vercel AI SDK and AI Gateway", "A model scopes the job from the brief. For landscapes, an image model can illustrate a proposed design. Neither model sets the price: code matches items and quantities to the owner's cost sheet. If the model is unavailable, the estimate labels the standard scope."],
-  ["Next.js on Vercel", "Each business has its own content, cost sheet and leads under one deployment. Publishing refreshes only that site. The mock CRM is a separate service. A workspace-local drill simulates a failed delivery and shows the retry without taking that service offline."],
+  ["Next.js on Vercel", "Each business has its own content, cost sheet and leads under one deployment. Publishing refreshes only that site."],
 ];
 export default function Presentation() {
   const sandbox = appUrl("/sign-in");
@@ -50,7 +50,7 @@ export default function Presentation() {
         </section>
         <section className="paper-band"><div className="folio-shell grid gap-8 py-12 md:grid-cols-[.85fr_1.15fr] md:gap-16 md:py-16">
           <div><p className="folio-kicker">01 / The job</p><h2 className="folio-head">Keep the crew in the field.</h2></div>
-          <div className="space-y-4 leading-relaxed text-muted-foreground"><p>I run lead generation for a landscaping business in Godley. A homeowner can fill out the form after dinner, but pricing the request often waits until someone gets back from a job.</p><p>Here the homeowner sends a photo or note. The estimate uses the business’s material costs, markup and crew rate. The owner gets a callback reminder; the existing CRM keeps the lead. The crew still measures the site and confirms the final price.</p></div>
+          <div className="space-y-4 leading-relaxed text-muted-foreground"><p>I run lead generation for a landscaping business in Godley. A homeowner can fill out the form after dinner, but pricing the request often waits until someone gets back from a job.</p><p>Here the homeowner sends a photo or note. The estimate uses the business’s material costs, markup and crew rate. The lead is saved for the business and the owner gets a callback reminder. The crew still measures the site and confirms the final price.</p></div>
         </div></section>
         <section id="examples" className="folio-shell py-14 sm:py-20"><p className="folio-kicker">02 / Working demo</p><h2 className="folio-head">One yard. Two ways to get started.</h2>
           <div className="mt-8 grid gap-7 md:grid-cols-2">
@@ -59,11 +59,11 @@ export default function Presentation() {
               { name:"Explore design ideas", description:"Compare two landscape concepts, then share your favorite with the designer as part of a brief.", href:yard + "#design-studio", img:"/showcase/brazos-hero.webp", label:"Design studio" },
             ].map(x => <a key={x.name} className="site-specimen group" href={x.href}><div className="relative aspect-[2.25/1] overflow-hidden"><Image fill src={x.img} alt="" sizes="(min-width: 768px) 46vw, 94vw" className="specimen-image object-cover" /></div><div className="p-5 sm:p-6"><p className="folio-kicker">{x.label}</p><h3 className="mt-2 flex items-center justify-between gap-4 text-xl font-semibold tracking-tight">{x.name}<ArrowUpRight aria-hidden size={18}/></h3><p className="mt-2 leading-relaxed text-muted-foreground">{x.description}</p></div></a>)}
           </div>
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y py-5"><div><h3 className="font-semibold">Try the owner’s side</h3><p className="mt-1 text-sm text-muted-foreground">Publish a fictional business, change its prices or pause CRM delivery in an isolated workspace.</p></div><Button asChild variant="outline"><a href={sandbox}>Start a sandbox <ArrowUpRight aria-hidden /></a></Button></div>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y py-5"><div><h3 className="font-semibold">Try the owner’s side</h3><p className="mt-1 text-sm text-muted-foreground">Publish a fictional business, or change its prices in an isolated workspace.</p></div><Button asChild variant="outline"><a href={sandbox}>Start a sandbox <ArrowUpRight aria-hidden /></a></Button></div>
         </section>
         <section className="paper-band" id="pilot"><div className="folio-shell py-14 sm:py-20"><p className="folio-kicker">03 / Rollout</p><h2 className="folio-head">One crew. One service. Thirty days.</h2>
           <ol className="folio-steps mt-8 grid gap-6 md:grid-cols-3">{pilot.map(([title,body], i) => <li key={title}><span className="folio-number">0{i+1}</span><h3 className="mt-3 text-xl font-semibold tracking-tight">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p></li>)}</ol>
-          <p className="mt-7 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilot targets, not observed results: a first estimate in five minutes, a receipt for every CRM delivery and a human callback within an hour. The businesses and the cost sheet behind the prices are fictional. Your own contact details are real inputs, used only for your estimate.</p>
+          <p className="mt-7 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilot targets, not observed results: a first estimate in five minutes, every lead saved for the business and a human callback within an hour. The businesses and the cost sheet behind the prices are fictional. Your own contact details are real inputs, used only for your estimate.</p>
           <Suspense fallback={null}><LiveCounters /></Suspense>
         </div></section>
         <section className="folio-shell py-12"><details className="engineering-notes"><summary>Technical notes <span>Architecture &amp; safeguards</span></summary><dl className="space-y-5 py-6">{design.map(([t,d]) => <div key={t}><dt className="font-semibold">{t}</dt><dd className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">{d}</dd></div>)}</dl><a href="https://github.com/sergiogordon/site-builder/blob/main/docs/WALKTHROUGH.md" className="text-link">Architecture walkthrough <ArrowUpRight size={15} aria-hidden /></a></details></section>
@@ -74,18 +74,17 @@ export default function Presentation() {
 }
 async function LiveCounters() {
   await connection();
-  const [d] = await query<{ leads: number; sent: number; median_s: number | null; synced: number; sites: number }>(
+  const [d] = await query<{ leads: number; sent: number; median_s: number | null; sites: number }>(
     `select (select count(*)::int from quote_requests where token is not null) as leads,
             (select count(*)::int from quote_requests where estimate_status = 'sent') as sent,
             (select round(percentile_cont(0.5) within group (order by extract(epoch from (estimate_sent_at - created_at))))::int from quote_requests where estimate_sent_at is not null) as median_s,
-            (select count(*)::int from quote_requests where crm_status = 'synced') as synced,
             (select count(*)::int from tenants) as sites`,
   ).catch(() => []);
   if (!d) return null;
   return (
     <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
       <span className="flex items-center gap-1.5 font-medium"><CircleDot className="size-4 text-brand" aria-hidden /> This demo so far</span>
-      <span className="text-muted-foreground">{d.sites} sites · {d.sent} of {d.leads} sample requests answered with an estimate{d.median_s != null ? ` · median ${d.median_s < 60 ? `${d.median_s}s` : `${Math.floor(d.median_s / 60)}m ${d.median_s % 60}s`} to send` : ""} · {d.synced} leads in the CRM</span>
+      <span className="text-muted-foreground">{d.sites} sites · {d.sent} of {d.leads} sample requests answered with an estimate{d.median_s != null ? ` · median ${d.median_s < 60 ? `${d.median_s}s` : `${Math.floor(d.median_s / 60)}m ${d.median_s % 60}s`} to send` : ""}</span>
       <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 className="size-3.5" aria-hidden /> live from the database</span>
     </p>
   );

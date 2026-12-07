@@ -7,7 +7,7 @@ import { requireSession, type TenantRow } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { siteUrl } from "@/lib/hosts";
 import { accentOf } from "@/lib/content";
-import { LeadBadge, CrmBadge, ago, windowLabel } from "@/components/badges";
+import { LeadBadge, ago, windowLabel } from "@/components/badges";
 import { AutoRefresh } from "@/components/auto-refresh";
 
 export default function DashboardHome() {
@@ -30,8 +30,8 @@ async function DashboardHomeContent() {
          from tenants t where t.org_id = $1 order by t.created_at`,
       [s.orgId],
     ),
-    query<{ id: string; name: string; service: string | null; status: string; crm_status: string; created_at: string; tenant_id: string; business_name: string }>(
-      `select q.id, q.name, q.service, q.status, q.crm_status, q.created_at, q.tenant_id, t.business_name
+    query<{ id: string; name: string; service: string | null; status: string; created_at: string; tenant_id: string; business_name: string }>(
+      `select q.id, q.name, q.service, q.status, q.created_at, q.tenant_id, t.business_name
          from quote_requests q join tenants t on t.id = q.tenant_id
         where t.org_id = $1 order by q.created_at desc limit 8`,
       [s.orgId],
@@ -124,7 +124,6 @@ async function DashboardHomeContent() {
                     <p className="truncate text-sm font-medium">{l.name} <span className="font-normal text-muted-foreground">· {l.service || "General"}</span></p>
                     <p className="truncate text-xs text-muted-foreground">{l.business_name} · {ago(l.created_at)}</p>
                   </div>
-                  <CrmBadge status={l.crm_status} />
                   <LeadBadge status={l.status} />
                 </Link>
               </li>
