@@ -33,7 +33,7 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
   }
 
   // Vercel deployment URLs (production alias and previews) act as the root in path mode.
-  if (host.endsWith(".vercel.app")) return { kind: "root", host };
+  if (host.endsWith(".vercel.app") || host.endsWith(".v0.build")) return { kind: "root", host };
 
   if (root) {
     if (host === root || host === `www.${root}`) return { kind: "root", host };
@@ -57,7 +57,7 @@ export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process
   const roots = [
     rootDomain(),
     ...(env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()),
-    "localhost", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
+    "localhost", "v0.build", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
   ].filter(Boolean);
   if (/^[\d.]+$/.test(host) || host.includes(":")) return true; // IP literals
   return roots.some((r) => host === r || host.endsWith(`.${r}`));
