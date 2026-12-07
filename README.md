@@ -17,11 +17,13 @@ Built for the Vercel Solutions Architect take-home, inspired by a conversation w
 
 | Layer | What it does |
 | --- | --- |
-| Next.js on Vercel | Routes tenant subdomains to their storefronts and caches each storefront separately. |
+| Next.js on Vercel | Serves the Brazos Valley storefront, quote form, and live estimate page where homeowners can compare and revise renderings. |
 | Vercel Workflow | Runs the estimate in durable steps so a homeowner can follow progress without keeping the form open. |
 | AI SDK and AI Gateway | Help scope work from photos and text and produce concept renderings. A deterministic pricing engine uses the crew’s cost sheet. |
 | Vercel Blob and Neon Postgres | Store photos and renderings, and keep estimate records and revision history. |
-| Edge Config and BotID | Resolve tenant routing and protect public intake. |
+| BotID | Helps protect the public quote form from automated submissions. |
+
+The assessment shows one crew. Edge Config supports storefront routing for additional crews; see the [architecture walkthrough](docs/WALKTHROUGH.md).
 
 The optional design studio uses [Vercel Eve](docs/CONCIERGE.md) for a separate, illustrative design experience. Estimate revisions edit the actual concept image rather than opening that studio.
 
