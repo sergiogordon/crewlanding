@@ -1,5 +1,5 @@
 /**
- * CRM mock for the LocalSiteKit demo. Runs on Cloudflare Workers, outside Vercel,
+ * CRM mock for the CrewLanding demo. Runs on Cloudflare Workers, outside Vercel,
  * so quote requests cross a real network and trust boundary.
  *
  * Every API call must carry the site-builder project's Vercel OIDC token.
@@ -76,6 +76,9 @@ export default {
       // watch retries without interrupting anyone else's leads. Checked after
       // auth, so only the verified Vercel project can ask for it.
       if (req.headers.get("x-simulate-outage") === "1") return json({ error: "CRM temporarily unavailable (drill)" }, 503, { "retry-after": "10" });
+      // Idempotency: the lead is stored under its key, so a replay finds it and returns the original id
+      // (200, duplicate) instead of writing a second record. This is what makes retries safe.
+      // Note: KV is eventually consistent, and get-then-put is not atomic; fine for a demo mock.
       const existing = await env.LEADS.get(`lead:${key}`, "json");
       if (existing) return json({ id: existing.id, duplicate: true }, 200);
       let body;
@@ -93,6 +96,7 @@ export default {
         createdAt: String(body.createdAt || ""),
         receivedAt: new Date().toISOString(),
       };
+      // Fields are truncated above: the Worker doesn't trust the caller's sizes even after auth.
       await env.LEADS.put(`lead:${key}`, JSON.stringify(lead), { expirationTtl: 60 * 60 * 24 * 30 });
       return json({ id: lead.id, duplicate: false }, 201);
     }

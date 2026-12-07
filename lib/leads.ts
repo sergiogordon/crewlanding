@@ -19,6 +19,8 @@ export type QuoteRow = {
   estimate_status: "none" | "working" | "sent" | "failed";
   estimate_sent_at: string | null;
   accepted_at: string | null;
+  /** The designer concierge's design selections, when the quote came from it. */
+  concierge_design?: unknown;
 };
 
 export type LeadEvent = { id: number; quote_id: string; type: string; detail: string | null; at: string };

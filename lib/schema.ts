@@ -71,6 +71,8 @@ create table if not exists lead_events (
   detail text,
   at timestamptz not null default now()
 );
+-- Internal operator evidence is separate from the customer-visible event detail.
+alter table lead_events add column if not exists feature_audit jsonb;
 create index if not exists lead_events_quote_idx on lead_events(quote_id, at);
 
 create table if not exists outbox (
@@ -127,6 +129,7 @@ alter table quote_requests add column if not exists address text;
 alter table quote_requests add column if not exists estimate_status text not null default 'none';
 alter table quote_requests add column if not exists estimate_sent_at timestamptz;
 alter table quote_requests add column if not exists accepted_at timestamptz;
+alter table quote_requests add column if not exists concierge_design jsonb;
 create unique index if not exists quote_requests_token_idx on quote_requests(token);
 
 create table if not exists cost_items (

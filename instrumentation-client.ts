@@ -6,5 +6,6 @@ initBotId({
   protect: [
     { path: "/api/quote", method: "POST" },
     { path: "/api/quote/upload", method: "POST" },
+    { path: "/api/concierge/token", method: "POST" },
   ],
 });

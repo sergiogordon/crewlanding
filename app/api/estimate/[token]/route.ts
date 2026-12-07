@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { estimateViewFor } from "@/lib/estimate/store";
 import { logEventOnce } from "@/lib/leads";
 
+// WALKTHROUGH: the customer's estimate page polls this. It reads whatever the workflow has
+// recorded so far (stage: received -> reading -> pricing -> drawing -> sent) and holds no state itself.
 /** Live status + content for the customer's estimate page. The token is the capability. */
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

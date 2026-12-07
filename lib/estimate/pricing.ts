@@ -57,6 +57,13 @@ const MAX_QTY = 400;
 const cents = (n: number) => Math.round(n * 100) / 100;
 const roundTo = (n: number, step: number, dir: "down" | "up") => (dir === "down" ? Math.floor(n / step) : Math.ceil(n / step)) * step;
 
+/**
+ * Scope lines + cost sheet -> priced lines and a customer-facing range.
+ * Steps: (1) drop unknown SKUs and bad quantities, merge duplicates, cap qty;
+ * (2) round qty to quarter units; (3) price each line (materials with markup,
+ * labor from minutes x hourly rate); (4) sum and widen into low/high.
+ * Used by both the photo-based estimate and the concierge (lib/concierge/design.ts).
+ */
 export function priceScope(
   scope: ScopeLine[],
   sheet: CostItem[],
@@ -97,6 +104,7 @@ export function priceScope(
   const subtotal = cents(materials + labor);
   // Photos hide things (soil, access, what's behind the wall), so the customer
   // sees a range. The owner confirms a fixed price on site.
+  // Range: 10% under to 15% over the computed subtotal, rounded outward to $50 (or $25 for small jobs).
   const step = subtotal >= 2000 ? 50 : 25;
   return {
     lines, materials, labor,

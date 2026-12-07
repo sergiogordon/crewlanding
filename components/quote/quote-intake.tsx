@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Sparkles, Trash2, Video,
+  ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, Lock, MessageSquare, Images, Trash2, Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
+import { CONCIERGE_BRIEF_EVENT, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -49,6 +51,9 @@ export function QuoteIntake(p: IntakeProps) {
   const options = [...new Set(p.services.filter((s) => s.trim()))];
   const [step, setStep] = useState(0);
   const [service, setService] = useState<string | null>(null);
+  const [designIdeaId, setDesignIdeaId] = useState<string | null>(null);
+  const designIdea = landscapeIdea(designIdeaId);
+  const noteLimit = 800 - (designIdea ? designRequestNote(designIdea.id, "").length + 2 : 0);
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
@@ -56,6 +61,8 @@ export function QuoteIntake(p: IntakeProps) {
   const [drag, setDrag] = useState(false);
   // Kept in state, not in the inputs, so going Back to add a photo and
   // returning to Details doesn't wipe what the customer already typed.
+  // The concierge's exact selections, sent with the quote so the estimate matches what it showed.
+  const [conciergeDesign, setConciergeDesign] = useState<Design | null>(null);
   const [details, setDetails] = useState({ message: "", ...p.contact });
   const setDetail = (k: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setDetails((d) => ({ ...d, [k]: e.target.value }));
@@ -75,16 +82,43 @@ export function QuoteIntake(p: IntakeProps) {
   // "Request service" links elsewhere on the page preselect that service.
   useEffect(() => {
     function onClick(event: MouseEvent) {
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service]") : null;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-quote-service], a[data-quote-idea]") : null;
       const wanted = link?.dataset.quoteService;
-      if (!link || wanted === undefined || !p.services.includes(wanted)) return;
-      setService(wanted);
+      if (!link) return;
+      const idea = p.treatment === "landscaping" ? landscapeIdea(link.dataset.quoteIdea) : undefined;
+      if (idea) {
+        setDesignIdeaId(idea.id);
+        setService((current) => current ?? "");
+      } else if (wanted !== undefined && p.services.includes(wanted)) {
+        setService(wanted);
+        setDesignIdeaId(null);
+      } else return;
+      focusNext.current = true;
       setStep(1);
       setError("");
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [p.services]);
+  }, [p.services, p.treatment]);
+
+  // The designer concierge hands its brief (design + sample range) to this form.
+  // It only fills the note and opens the details step: the one submit below is
+  // still the only thing that creates a quote, so there is one lead and one CRM receipt.
+  useEffect(() => {
+    if (p.treatment !== "landscaping") return;
+    function onBrief(event: Event) {
+      const { brief, design } = (event as CustomEvent<ConciergeBriefDetail>).detail ?? {};
+      if (typeof brief !== "string" || !brief) return;
+      setConciergeDesign(design ?? null);
+      setDetails((d) => ({ ...d, message: brief.slice(0, 600) }));
+      setService((current) => current ?? "");
+      focusNext.current = true;
+      setStep(1);
+      setError("");
+    }
+    window.addEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
+    return () => window.removeEventListener(CONCIERGE_BRIEF_EVENT, onBrief);
+  }, [p.treatment]);
 
   function go(next: number) {
     focusNext.current = true;
@@ -171,6 +205,10 @@ export function QuoteIntake(p: IntakeProps) {
     event.preventDefault();
     if (step < 2) return go(step + 1);
     if (sending) return;
+    if (details.message.length > noteLimit) {
+      setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
+      return;
+    }
     const fd = new FormData(event.currentTarget);
     setSending(true);
     setError("");
@@ -181,12 +219,13 @@ export function QuoteIntake(p: IntakeProps) {
         body: JSON.stringify({
           tenantId: p.tenantId,
           service: service ?? "",
-          message: details.message,
+          message: designRequestNote(designIdeaId, details.message),
           name: details.name,
           phone: details.phone,
           email: details.email,
           address: details.address,
           mediaIds: ready.map((s) => s.id),
+          ...(conciergeDesign ? { design: conciergeDesign } : {}),
           company: String(fd.get("company") ?? ""),
         }),
       });
@@ -203,13 +242,13 @@ export function QuoteIntake(p: IntakeProps) {
   const canContinue = step === 0 ? service !== null : step === 1 ? !uploading : true;
 
   return (
-    <Card className="gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
+    <Card className="quote-sheet gap-0 overflow-hidden py-0 shadow-xl shadow-black/10">
       <CardHeader className="gap-4 border-b bg-secondary/60 px-5 py-4 sm:px-6">
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             <profile.Icon className="size-4 text-brand" aria-hidden /> {profile.kicker}
           </span>
-          <Badge variant="brand" className="gap-1.5"><Clock3 aria-hidden /> Estimate in about 5 min</Badge>
+          <Badge variant="brand" className="gap-1.5"><Clock3 aria-hidden /> First estimate</Badge>
         </div>
         <ol className="grid grid-cols-3 gap-2" aria-label="Request progress">
           {STEPS.map((label, i) => (
@@ -228,6 +267,12 @@ export function QuoteIntake(p: IntakeProps) {
 
       <form onSubmit={submit} aria-busy={sending}>
         <CardContent className="px-5 py-5 sm:px-6 sm:py-6">
+          {designIdea && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft/55 px-3 py-2 text-sm">
+              <p><span className="text-muted-foreground">Design brief:</span> <strong>{designIdea.title}</strong></p>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setDesignIdeaId(null); setError(""); }}>Remove design direction</Button>
+            </div>
+          )}
           {step === 0 && (
             <div className="animate-rise">
               <h3 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight font-semibold tracking-tight outline-none">{profile.title}</h3>
@@ -276,7 +321,7 @@ export function QuoteIntake(p: IntakeProps) {
                         {s.status === "uploading" && <span className="absolute inset-0 grid place-items-center"><Loader2 className="size-5 animate-spin" aria-label="Uploading" /></span>}
                         {s.status === "error" && <span className="absolute inset-0 grid place-items-center bg-red-600/20"><CircleAlert className="size-5 text-red-700" aria-label="Failed" /></span>}
                         {s.status === "ready" && <span className="absolute bottom-1 left-1 grid size-4 place-items-center rounded-full bg-brand text-brand-foreground"><Check className="size-2.5" strokeWidth={3} aria-hidden /></span>}
-                        <button type="button" onClick={() => remove(s.key)} aria-label={`Remove ${s.label}`} className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/65 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100">
+                        <button type="button" onClick={() => remove(s.key)} aria-label={`Remove ${s.label}`} className="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/65 text-white opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100">
                           <Trash2 className="size-3" aria-hidden />
                         </button>
                       </li>
@@ -291,7 +336,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </Button>
                     {p.samples.length > 0 && (
                       <Button type="button" variant="secondary" size="sm" onClick={addSamples} disabled={uploading || shots.length >= MAX_PHOTOS}>
-                        <Sparkles aria-hidden /> Use sample photos
+                        <Images aria-hidden /> Use sample photos
                       </Button>
                     )}
                   </div>
@@ -311,7 +356,7 @@ export function QuoteIntake(p: IntakeProps) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-message`}><MessageSquare className="size-3.5 text-muted-foreground" aria-hidden /> What would you like done?</Label>
-                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={800} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
+                <Textarea id={`${id}-message`} name="message" rows={3} maxLength={noteLimit} placeholder={p.detailPlaceholder} value={details.message} onChange={setDetail("message")} />
               </div>
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -327,7 +372,7 @@ export function QuoteIntake(p: IntakeProps) {
                     </div>
                   ))}
                 </div>
-                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">This public demo never stores a real person&apos;s details or sends email. Your estimate opens on the next screen.</p>}
+                {!p.realContact && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">Sample contact details are used and email is off. Your estimate opens here. Please don’t include personal details in photos or notes.</p>}
               </div>
               <div className="flex items-center gap-3 rounded-lg bg-brand-soft/60 px-3 py-2.5 text-sm">
                 <span className="flex -space-x-2">
@@ -356,7 +401,7 @@ export function QuoteIntake(p: IntakeProps) {
             {step > 0 && <Button type="button" variant="outline" size="lg" onClick={() => go(step - 1)} disabled={sending}><ArrowLeft aria-hidden /> Back</Button>}
             <Button type="submit" variant="brand" size="lg" className="flex-1" disabled={!canContinue || sending}>
               {sending ? <><Loader2 className="animate-spin" aria-hidden /> Sending…</>
-                : step === 2 ? <>Get my estimate <ArrowRight aria-hidden /></>
+                : step === 2 ? <>{designIdea ? "Send design brief" : "Get my estimate"} <ArrowRight aria-hidden /></>
                 : step === 1 ? <>{uploading ? "Uploading…" : ready.length ? "Continue" : "Continue without photos"} <ArrowRight aria-hidden /></>
                 : <>Continue <ArrowRight aria-hidden /></>}
             </Button>

@@ -2,6 +2,8 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { getSession, tenantForSession } from "@/lib/auth";
 
+// WALKTHROUGH: signed-in dashboard users only (not the public quote flow). The file goes from the browser
+// straight to Vercel Blob; this route only decides who may upload, where, what type and how big.
 /** Issues short-lived client-upload tokens for logos, only to the org that owns the tenant. */
 export async function POST(request: Request) {
   const body = (await request.json()) as HandleUploadBody;

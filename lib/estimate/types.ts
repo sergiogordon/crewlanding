@@ -79,7 +79,7 @@ export type EstimateView = {
   renders: MediaItem[];
   draft: EstimateDraft | null;
   pricing: Pricing | null;
-  source: "ai" | "template" | null;
+  source: "ai" | "template" | "design" | null;
   model: string | null;
   renderModel: string | null;
   steps: { type: string; at: string; detail: string | null }[];

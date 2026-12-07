@@ -5,7 +5,7 @@ import { treatmentFor, tradeProfile } from "@/lib/trades";
 import type { Pricing } from "./pricing";
 import type { EstimateDraft, EstimatePreview, EstimateStage, EstimateView, MediaItem } from "./types";
 
-type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; source: "ai" | "template" | null; model: string | null; render_model: string | null };
+type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; source: "ai" | "template" | "design" | null; model: string | null; render_model: string | null };
 
 const parse = <T,>(v: T | string | null): T | null => (typeof v === "string" ? (JSON.parse(v) as T) : v);
 
