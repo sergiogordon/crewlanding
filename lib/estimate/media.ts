@@ -53,9 +53,23 @@ export async function saveMedia(input: {
 
 /** Bytes for a stored photo, wherever it lives. Used to hand photos to the models. */
 export async function loadMediaBytes(id: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
-  const row = await one<{ url: string | null; data: string | null; content_type: string }>("select url, data, content_type from media where id = $1", [id]);
+  const row = await one<{ url: string | null; data: string | null; content_type: string; tenant_id: string; quote_id: string | null; kind: string }>(
+    "select url, data, content_type, tenant_id, quote_id, kind from media where id = $1", [id],
+  );
   if (!row) return null;
   if (row.data) return { bytes: new Uint8Array(Buffer.from(row.data, "base64")), contentType: row.content_type };
+  // A local quote can reference a cached rendering by its media path. Follow at
+  // most one alias and use only inline bytes from this business and quote scope.
+  const alias = row.kind === "render" ? row.url?.match(/^\/api\/media\/([a-z]+_[A-Za-z0-9_]{1,100})$/)?.[1] : undefined;
+  if (alias && alias !== id) {
+    const target = await one<{ data: string; content_type: string }>(
+      `select data, content_type from media
+       where id = $1 and tenant_id = $2 and kind = 'render'
+         and (quote_id is null or quote_id = $3) and data is not null`,
+      [alias, row.tenant_id, row.quote_id],
+    );
+    return target?.data ? { bytes: new Uint8Array(Buffer.from(target.data, "base64")), contentType: target.content_type } : null;
+  }
   if (row.url?.startsWith("https://")) {
     const res = await fetch(row.url, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;

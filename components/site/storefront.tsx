@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
 import { ServiceIcon } from "@/components/icon";
-import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { BRAZOS_DEMO_PAIR, HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
-import { LandscapeStudio } from "./landscape-studio";
+import { ScrollToHash } from "./scroll-to-hash";
 import { displayBusinessName } from "@/lib/business-name";
 
 /**
@@ -58,7 +58,7 @@ function Header({ site, treatment, preview }: P) {
           <nav aria-label="Main" className="ml-auto hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
             <a className="transition-colors hover:text-foreground" href="#how">How it works</a>
             <a className="transition-colors hover:text-foreground" href="#services">Services</a>
-            {hasDesignStudio(site, preview) ? <a className="transition-colors hover:text-foreground" href="#design-studio">Design ideas</a> : <a className="transition-colors hover:text-foreground" href="#about">About</a>}
+            {hasLandscapePlanner(site, preview) ? <a className="transition-colors hover:text-foreground" href="#quote">Project planner</a> : <a className="transition-colors hover:text-foreground" href="#about">About</a>}
             <a className="transition-colors hover:text-foreground" href="#faq">FAQ</a>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
@@ -222,7 +222,7 @@ function Services({ site, treatment }: P) {
           <div><Kicker>Services</Kicker><h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight sm:text-[2.6rem]">{headline}</h2></div>
           <p className="max-w-sm text-muted-foreground">Choose a service to begin your request.</p>
         </div>
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className={cn("mt-10 grid gap-4 sm:grid-cols-2", site.tenant.id === "t_demo_brazos" && site.content.services.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
           {site.content.services.map((s, i) => (
             <li key={`${s.name}-${i}`}>
               <a href="#quote" data-quote-service={s.name} aria-label={`Start an estimate for ${s.name}`}
@@ -279,6 +279,7 @@ function Quote({ site, preview, treatment, profile }: P) {
   const { tenant: t, content: c } = site;
   return (
     <section id="quote" aria-labelledby="quote-heading" className="scroll-mt-16 bg-primary text-primary-foreground">
+      {hasLandscapePlanner(site, preview) && <><span id="design-studio" className="block scroll-mt-16" /><ScrollToHash id="design-studio" /></>}
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1fr] lg:gap-16 lg:py-24">
         <div className="lg:pt-6">
           <p className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] uppercase opacity-70"><span className="size-1.5 rounded-full bg-current" aria-hidden /> Get started</p>
@@ -348,7 +349,7 @@ function Footer({ site, preview, treatment }: P) {
   );
 }
 
-const hasDesignStudio = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
+const hasLandscapePlanner = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
 
 export function Storefront({ site, preview = false }: { site: PublishedSite; preview?: boolean }) {
   const treatment = treatmentFor(site.tenant);
@@ -357,10 +358,9 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
     <div data-brazos={site.tenant.id === 't_demo_brazos' || undefined} data-theme={treatment} className="trade-site min-h-dvh bg-background text-foreground">
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
-        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions"><QuoteCta>Get an estimate for my yard</QuoteCta><a className="field-link" href={preview ? '#how' : '#design-studio'}>{preview ? 'Our process' : 'Explore design ideas'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
-        {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} tenantId={site.tenant.id} samples={SAMPLE_PHOTOS.landscaping} />}
+        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions"><QuoteCta>Get an estimate for my yard</QuoteCta><a className="field-link" href={preview ? '#how' : '#quote'}>{preview ? 'Our process' : 'Plan with a designer'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
-        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={(site.tenant.featured ?? HERO_SAMPLE).src} after={(site.tenant.featured ?? HERO_SAMPLE).after} alt="A front yard"/></section>}
+        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={BRAZOS_DEMO_PAIR.src} after={BRAZOS_DEMO_PAIR.after} alt="The front yard of a modern home"/></section>}
         <About {...props} />
         <Quote {...props} />
         <Faq {...props} />

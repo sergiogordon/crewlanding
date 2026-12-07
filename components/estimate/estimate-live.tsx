@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, duration, money } from "@/lib/utils";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
+import { EstimateRevisions } from "./estimate-revisions";
 
 function useEstimate(initial: EstimateView) {
   const [view, setView] = useState(initial);
@@ -49,6 +50,7 @@ export function EstimateLive({ initial }: { initial: EstimateView }) {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
       {working ? <Working view={view} elapsed={elapsed} first={first} /> : view.stage === "failed" ? <Failed view={view} /> : <div className="animate-rise"><Ready view={view} setView={setView} first={first} /></div>}
+      {view.stage === "sent" && view.revisionsEnabled && <EstimateRevisions view={view} />}
     </div>
   );
 }
@@ -91,7 +93,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
         <span className="text-sm text-muted-foreground">{done ? "Ready" : "Usually ready in under a minute"}</span>
       </div>
       <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl">
-        {done ? `${first}, here it is.` : `Thanks, ${first}. We’re preparing your estimate.`}
+        {done ? (first ? `${first}, here it is.` : "Here it is.") : first ? `Thanks, ${first}. We’re preparing your estimate.` : "We’re preparing your estimate."}
       </h1>
       <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Estimate progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
         <div className="h-full rounded-full bg-brand transition-[width] duration-1000 ease-out" style={{ width: `${progress}%` }} />
@@ -200,7 +202,7 @@ function Failed({ view }: { view: EstimateView }) {
   return (
     <div className="mx-auto max-w-xl pt-16 text-center">
       <h1 className="font-display text-3xl font-semibold tracking-tight">We have your request.</h1>
-      <p className="mt-3 text-muted-foreground">We couldn&apos;t build an instant estimate this time, so {view.business.name} will call you with one.</p>
+      <p className="mt-3 text-muted-foreground">{view.business.demo ? "We couldn’t build an instant estimate this time. You can go back and try another demo request." : `We couldn’t build an instant estimate this time, so ${view.business.name} will call you with one.`}</p>
       <Button asChild size="lg" className="mt-6"><a href={`tel:${view.business.phone.replace(/[^0-9+]/g, "")}`}><Phone aria-hidden /> {view.business.phone}</a></Button>
     </div>
   );
@@ -242,7 +244,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
         <Badge variant="outline">First estimate · confirmed on site</Badge>
       </div>
       <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.04] font-semibold tracking-tight text-balance sm:text-6xl">
-        {pairs.length ? `${first}, here’s your project estimate.` : `${first}, here’s your estimate.`}
+        {first ? `${first}, here’s your ${pairs.length ? "project " : ""}estimate.` : `Here’s your ${pairs.length ? "project " : ""}estimate.`}
       </h1>
       <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">{draft.summary}</p>
 
@@ -351,7 +353,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
               {view.acceptedAt ? (
                 <div className="flex items-start gap-3 rounded-lg bg-brand-soft/70 p-3 text-sm">
                   <CalendarCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
-                  <span><strong className="font-medium">Site visit requested.</strong> {view.business.name} will call you to pick a time.</span>
+                  <span><strong className="font-medium">Site visit requested.</strong> {view.business.demo ? "This was a demo request; no visit will be scheduled." : `${view.business.name} will call you to pick a time.`}</span>
                 </div>
               ) : (
                 <Button variant="brand" size="lg" className="w-full" onClick={book} disabled={booking}>
@@ -359,6 +361,9 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
                 </Button>
               )}
               {bookingError && <p role="alert" className="text-sm text-destructive">{bookingError}</p>}
+              {view.revisionsEnabled && (
+                <Button asChild variant="outline" size="lg" className="w-full"><a href="#concept-library">Revise this design</a></Button>
+              )}
               <Button asChild variant="outline" size="lg" className="w-full"><a href={tel}><Phone aria-hidden /> Call {view.business.phone}</a></Button>
               <p className="pt-1 text-center text-xs text-muted-foreground">{view.business.name} · {view.business.area}</p>
             </CardContent>

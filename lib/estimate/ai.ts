@@ -3,6 +3,7 @@ import { gateway } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
+import { splitQuoteServices } from "@/lib/quote-services";
 import type { CostItem } from "./pricing";
 import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 
@@ -63,11 +64,12 @@ Rules:
 - Describe only what the photos and the homeowner's note actually show. If something is unclear, say so in assumptions.
 - Pick line items ONLY from the cost sheet below, by SKU. Do not invent SKUs. You never state prices; the system prices each line from the owner's cost sheet.
 - Estimate quantities like a crew lead would from photos: conservative, round numbers, and explain each one in "why" (for example "front bed is about 30 ft x 4 ft, 3 in deep = 1.5 cu yd").
-- Keep the scope to what the homeowner asked for. 3 to 8 lines is typical.
+- Keep the scope to what the homeowner asked for. Account for each requested service, and state which ones need an on-site review instead of guessing. 3 to 8 lines is typical.
 - Plain, warm language a homeowner trusts. No hype, no guarantees, no licenses or warranties, no timelines you can't know.
 - If the photos don't show a ${p.noun} at all, set usable to false and scope only a site visit or the smallest sensible line.
+${p.treatment === "landscaping" ? `- Treat the homeowner's design conversation as the source of intent. The homeowner's own details override the designer's summary, and the newest correction overrides older preferences. Preserve explicitly named features. If a requested feature is not priced by the cost sheet, identify it as concept-only and confirm on site instead of quietly substituting an unrelated item or implying it was priced.` : ""}
 ${p.visual
-    ? `- renderPrompt: write one instruction for an image editor to redraw the FIRST photo as the finished job. Keep the house, camera angle, driveway, sky and lighting exactly the same. Change only the landscaping, and only with things from your scope (name the plants, mulch, stone and edging). Photorealistic, natural, achievable in one install.`
+    ? `- renderPrompt: write one instruction for an image editor to redraw the FIRST photo as an illustrative concept, not a build plan. Keep the house, camera angle, driveway, sky, lighting, and each explicitly preserved feature. Apply the homeowner's specific material, color, placement and layout choices in the correct area. A concept-only aesthetic feature can appear if requested and noted as unpriced in assumptions. Do not invent work, dimensions, or claim structural feasibility. Photorealistic and natural.`
     : `- renderPrompt: leave empty.`}`;
 
 function sheetForPrompt(items: CostItem[]) {
@@ -100,7 +102,7 @@ export async function readAndScope(input: {
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: `Service requested: ${input.service || "not specified"}\nHomeowner's note: ${input.message || "(none)"}\n\nCost sheet (SKU | item | unit):\n${sheetForPrompt(input.sheet)}\n\n${input.photos.length ? `${input.photos.length} photo(s) attached.` : "No photos attached; scope from the note alone and set confidence to low."}` },
+          { type: "text", text: `Requested services: ${input.service || "not specified"}\nHomeowner's note: ${input.message || "(none)"}\n\nCost sheet (SKU | item | unit):\n${sheetForPrompt(input.sheet)}\n\n${input.photos.length ? `${input.photos.length} photo(s) attached.` : "No photos attached; scope from the note alone and set confidence to low."}` },
           ...input.photos.slice(0, 3).map((p) => ({ type: "file" as const, data: p.bytes, mediaType: p.contentType })),
         ],
       }],
@@ -344,11 +346,24 @@ function templateDraft(input: { service: string | null; message: string | null; 
   // specific rule (earlier in the list) for the same kind of job, like a
   // tankless heater under "Water heaters". Unrelated words in the note ("the
   // panel is 25 feet away") can't swap an EV charger for a panel upgrade.
-  const byService = match(input.service);
+  const services = splitQuoteServices(input.service);
+  const isMultiple = services.length > 1;
   const byNote = match(input.message);
-  let scope: Line[] = byService?.lines ?? [];
-  if (!byService) scope = byNote?.lines ?? [];
-  else if (byNote && byService.family && byNote.family === byService.family && byNote.i < byService.i) scope = byNote.lines;
+  const byService = services.map((service) => match(service));
+  const unseen = services.filter((_, i) => !byService[i]);
+  const packageLines = byService.flatMap((picked) =>
+    picked && byNote && picked.family && byNote.family === picked.family && byNote.i < picked.i
+      ? byNote.lines : picked?.lines ?? [],
+  );
+  // Some packages share a visit or haul-off. Use the larger allowance,
+  // rather than automatically charging twice for work that may overlap.
+  const unique = new Map<string, Line>();
+  for (const line of packageLines) {
+    const previous = unique.get(line.sku);
+    if (!previous || line.qty > previous.qty) unique.set(line.sku, line);
+  }
+  let scope = [...unique.values()];
+  if (!scope.length && !isMultiple) scope = byNote?.lines ?? [];
   if (!scope.length) {
     const first = input.sheet.find((i) => /visit|call|inspect|hour/i.test(`${i.name} ${i.unit}`)) ?? input.sheet[0];
     scope = [{ sku: first.sku, qty: 1, why: "Start with a visit to scope the job" }];
@@ -357,13 +372,17 @@ function templateDraft(input: { service: string | null; message: string | null; 
   return {
     usable: true,
     summary: `Thanks for the photos. Here's a standard first scope for ${what.toLowerCase()} so you have real numbers right away. ${input.business} will tighten it up after seeing the ${input.profile.noun} in person.`,
-    observations: ["Photos received and saved with your request", "Scope below is the standard package for this service"],
+    observations: ["Photos received and saved with your request", isMultiple ? "The scope combines standard allowances where available" : "Scope below is the standard package for this service"],
     concept: {
-      title: input.service ? `${input.service}: standard scope` : "Standard first scope",
+      title: isMultiple ? "Standard scope for selected services" : input.service ? `${input.service}: standard scope` : "Standard first scope",
       description: `A typical ${what.toLowerCase()} job for a home in this area, priced line by line from the current cost sheet. Quantities are placeholders until someone has measured.`,
     },
     scope,
-    assumptions: ["Quantities are typical for the service, not measured from your photos", "Final price is confirmed on a site visit"],
+    assumptions: [
+      "Quantities are typical, not measured from your photos",
+      ...(isMultiple && unseen.length ? [`Not priced here; the crew will review: ${unseen.join(", ")}.`] : []),
+      "Final price is confirmed on a site visit",
+    ],
     renderPrompt: "",
     confidence: "low",
   };

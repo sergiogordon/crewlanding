@@ -4,10 +4,11 @@ import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one } from "@/lib/db";
 import { logEvent, logEventOnce } from "@/lib/leads";
-import { ContactSchema } from "@/lib/contact";
+import { quoteContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
+import { formatQuoteServices, MAX_QUOTE_SERVICES, orderedQuoteServices } from "@/lib/quote-services";
 import { claimWorkflowStart, createQuoteOnce, parseIdempotencyKey, quoteInitialized } from "@/lib/quote-idempotency";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
@@ -18,9 +19,10 @@ import { quoteFollowUp } from "@/workflows/quote-follow-up";
 const MAX_BODY_BYTES = 16_384;
 const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/, "Unknown business."),
-  service: z.string().trim().max(80).optional(),
+  service: z.string().trim().max(80).optional(), // older form versions
+  services: z.array(z.string().trim().min(1).max(80)).max(MAX_QUOTE_SERVICES).optional(),
   message: z.string().trim().max(800).optional(),
-  // Contact details are the visitor's own and are validated by ContactSchema below.
+  // Contact details are the visitor's own and are validated against the tenant’s contact rules below.
   name: z.string().max(200).optional(),
   phone: z.string().max(80).optional(),
   email: z.string().max(200).optional(),
@@ -66,21 +68,28 @@ export async function POST(req: Request) {
   );
   if (!tenant) return NextResponse.json({ error: "This business isn't accepting requests yet." }, { status: 404 });
 
-  // Only keep a known published service label.
+  // Only keep known published service labels, in the order shown in the form.
   const live = await one<{ content_json: { services?: { name: string }[] } }>(
     "select content_json from site_versions where tenant_id = $1 and status = 'published' order by published_at desc limit 1",
     [tenant.id],
   );
-  const service = live?.content_json?.services?.find((item) => item.name === q.service)?.name ?? null;
+  const offered = live?.content_json?.services?.map((item) => item.name) ?? [];
+  const requested = q.services ?? (q.service ? [q.service] : []);
+  const allowed = orderedQuoteServices(requested, offered);
+  const treatment = treatmentFor(tenant);
+  if (q.services && allowed.length !== new Set(requested).size) {
+    return NextResponse.json({ error: "A selected service is no longer offered. Refresh and try again." }, { status: 400 });
+  }
+  const service = formatQuoteServices(treatment === "landscaping" ? allowed : allowed.slice(0, 1)) || null;
 
-  // The visitor's own details, validated here whatever the browser checked. Nothing is substituted.
-  const checked = ContactSchema.safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
+  // Only the published demo tenant IDs accept blank or sample details.
+  const checked = quoteContactSchema(tenant.id).safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
   if (!checked.success) return NextResponse.json({ error: checked.error.issues[0]?.message ?? "Please check your contact details." }, { status: 400 });
   const contact = checked.data;
 
   // Concierge selections: clean them (bad fields fall back to defaults) and only keep
   // them for a landscaping site. The estimate is then priced from these, not re-guessed.
-  const design = q.design && treatmentFor(tenant) === "landscaping" ? parseDesign(q.design) : null;
+  const design = q.design && treatment === "landscaping" ? parseDesign(q.design) : null;
 
   // The estimate token is the
   // customer's unguessable link to /e/<token>. Design is stored as JSON so the workflow
@@ -89,8 +98,8 @@ export async function POST(req: Request) {
   // and gets the first quote back: no second quote, photo attach, workflow run or lead.
   const token = newEstimateToken();
   const saved = await createQuoteOnce({
-    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email, service, message: q.message || null,
-    token, address: contact.address, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
+    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email || null, service, message: q.message || null,
+    token, address: contact.address || null, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
   });
   const id = saved.id;
   const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };

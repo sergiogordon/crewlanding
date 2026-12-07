@@ -45,7 +45,7 @@ export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed
       const est = ests.find((e) => e.quote_id === q.id);
       const pricing = typeof est?.pricing === "string" ? JSON.parse(est.pricing) : est?.pricing;
       return {
-        id: q.id, name: q.name, phone: q.phone, service: q.service, message: q.message,
+        id: q.id, name: q.name || "Demo visitor", phone: q.phone, service: q.service, message: q.message,
         status: q.status, estimateStatus: q.estimate_status ?? "none",
         createdAt: iso(q.created_at)!, sentAt: iso(q.estimate_sent_at), acceptedAt: iso(q.accepted_at),
         token: q.token, runId: q.workflow_run_id,

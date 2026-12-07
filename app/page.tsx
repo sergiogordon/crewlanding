@@ -12,7 +12,6 @@ import { appUrl, rootUrl, siteUrl } from "@/lib/hosts";
 import {
   PilotPlate,
   PilotStudy,
-  PilotReceipts,
   MobileSample,
 } from "@/components/site/pilot-study";
 
@@ -82,11 +81,11 @@ export default function Presentation() {
                 clear next step.
               </p>
               <div className="field-actions">
-                <a className="field-button" href="/sample-estimate">
-                  See a sample estimate <ArrowUpRight size={18} />
+                <a className="field-button" href={yard}>
+                  Explore the pilot <ArrowUpRight size={18} />
                 </a>
-                <a className="field-link" href="#pilot">
-                  Explore the pilot <ArrowRight size={17} />
+                <a className="field-link" href="/sample-estimate">
+                  See a sample estimate <ArrowRight size={17} />
                 </a>
               </div>
             </div>
@@ -101,8 +100,8 @@ export default function Presentation() {
             <h2>
               Less desk time. <em>More field time.</em>
             </h2>
-            <a className="field-link" href={yard + "#design-studio"}>
-              Open design studio <ArrowUpRight size={16} />
+            <a className="field-link" href={yard + "#quote"}>
+              Open the project planner <ArrowUpRight size={16} />
             </a>
           </div>
           <ol className="process-cards">
@@ -179,9 +178,6 @@ export default function Presentation() {
             hour. This demo uses fictional businesses and does not send real
             email.
           </p>
-          <Suspense>
-            <PilotReceipts />
-          </Suspense>
           <details className="field-notes">
             <summary>Technical notes & safeguards</summary>
             <p>

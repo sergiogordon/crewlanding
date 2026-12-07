@@ -67,6 +67,8 @@ export type MediaItem = { id: string; kind: "photo" | "render"; url: string; lab
 /** Everything the customer estimate page and the dashboard need, in one shape. */
 export type EstimateView = {
   quoteId: string;
+  revisionsEnabled?: boolean;
+  revisionTenantId?: string;
   token: string;
   stage: EstimateStage;
   createdAt: string;
@@ -74,7 +76,7 @@ export type EstimateView = {
   acceptedAt: string | null;
   elapsedMs: number | null;
   customer: { name: string; service: string | null; message: string | null };
-  business: { name: string; phone: string; area: string; trade: string; treatment: string; visual: boolean };
+  business: { name: string; phone: string; area: string; trade: string; treatment: string; visual: boolean; storefrontUrl: string | null; demo?: boolean };
   photos: MediaItem[];
   renders: MediaItem[];
   draft: EstimateDraft | null;

@@ -20,7 +20,13 @@ import { displayBusinessName } from "@/lib/business-name";
 export async function quoteFollowUp(quoteId: string) {
   "use workflow";
 
-  const { followUpMinutes, wantsEstimate } = await recordStart(quoteId);
+  const { followUpMinutes, wantsEstimate, needsFollowUp } = await recordStart(quoteId);
+
+  if (needsFollowUp === false) {
+    await notifyOwnerStep(quoteId);
+    if (wantsEstimate) await instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId));
+    return { quoteId, outcome: "demo-complete" };
+  }
 
   // Created first so "Mark contacted" resumes this run at any point, even mid-estimate.
   const contacted = createHook<{ by: string }>({ token: contactedToken(quoteId) });
@@ -82,12 +88,14 @@ async function instantEstimate(quoteId: string) {
 async function recordStart(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
+  const { isDemoQuoteTenant } = await import("@/lib/contact");
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
   await logEventOnce(quoteId, "workflow_started");
   return {
     followUpMinutes: Math.max(1, Number(q.t.follow_up_minutes) || 1440),
     wantsEstimate: q.t.instant_estimates !== false && q.estimate_status !== "sent",
+    needsFollowUp: !isDemoQuoteTenant(q.tenant_id) || Boolean(q.phone || q.email),
   };
 }
 
@@ -95,23 +103,26 @@ async function notifyOwnerStep(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { notifyOwner } = await import("@/lib/notify");
+  const { isDemoQuoteTenant } = await import("@/lib/contact");
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
+  const visitor = q.name || "Demo visitor";
+  const demo = isDemoQuoteTenant(q.tenant_id);
   const via = await notifyOwner({
     tenantId: q.tenant_id,
     quoteId,
     kind: "new_quote",
     // Public demo: owner notices stay in the in-app inbox, never a real mailbox.
     to: null,
-    subject: `New lead: ${q.name}${q.service ? `, ${q.service}` : ""}`,
+    subject: `New lead: ${visitor}${q.service ? `, ${q.service}` : ""}`,
     body: [
-      `${q.name} asked for a quote${q.service ? ` (${q.service})` : ""}.`,
-      `Phone: ${q.phone}`,
+      `${visitor} asked for a quote${q.service ? ` (${q.service})` : ""}.`,
+      q.phone ? `Phone: ${q.phone}` : null,
       q.email ? `Email: ${q.email}` : null,
       q.address ? `Address: ${q.address}` : null,
       q.message ? `\n"${q.message}"` : null,
-      q.t.instant_estimates !== false ? `\nAn estimate with ${/landscap|lawn|garden|yard/i.test(q.t.trade) ? "concept renderings" : "a first read of the photos"} is being prepared and will be sent to them automatically.` : null,
-      `\nCall them back within ${q.t.follow_up_minutes} minutes, then mark it contacted in the dashboard.`,
+      demo ? "\nDemo request. No outbound email is sent." : q.t.instant_estimates !== false ? `\nAn estimate with ${/landscap|lawn|garden|yard/i.test(q.t.trade) ? "concept renderings" : "a first read of the photos"} is being prepared and will be sent to them automatically.` : null,
+      demo ? null : `\nCall them back within ${q.t.follow_up_minutes} minutes, then mark it contacted in the dashboard.`,
     ]
       .filter(Boolean)
       .join("\n"),
@@ -141,15 +152,23 @@ async function scopeFromPhotos(quoteId: string) {
   // Quote from the designer concierge: the design the customer built IS the scope.
   // Use the concierge's own scope and sheet (one pricing source: priceScope), so the
   // range and line items match what the concierge showed. No model picks SKUs.
-  const { parseDesign, conciergeDraft, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
+  const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
   const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
   if (design) {
+    const { splitQuoteServices } = await import("@/lib/quote-services");
+    const services = splitQuoteServices(q.service);
+    const designService = conciergeService(services);
+    const extras = services.filter((service) => service !== designService);
+    const draft = conciergeDraft(design);
+    if (extras.length) {
+      draft.summary += " This estimate covers the concierge design only. The crew will review the other requested services separately.";
+    }
     await query(
       `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,'design',null,0,$4)
        on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
-      [quoteId, q.t.id, JSON.stringify(conciergeDraft(design)), JSON.stringify(conciergeSheetSnapshot())],
+      [quoteId, q.t.id, JSON.stringify(draft), JSON.stringify(conciergeSheetSnapshot())],
     );
-    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${conciergeDraft(design).scope.length} line items`);
+    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${draft.scope.length} line items`);
     return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
   }
 
@@ -286,6 +305,7 @@ async function sendEstimate(quoteId: string) {
   const { query } = await import("@/lib/db");
   const { notifyOwner } = await import("@/lib/notify");
   const { siteUrl } = await import("@/lib/hosts");
+  const { estimateEmailRecipient } = await import("@/lib/contact");
 
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
@@ -296,9 +316,9 @@ async function sendEstimate(quoteId: string) {
     tenantId: q.tenant_id,
     quoteId,
     kind: "estimate",
-    to: q.email, // the visitor's own address; notifyOwner falls back to the inbox if no email provider is configured
+    to: estimateEmailRecipient(q.tenant_id, q.email),
     subject: `Your estimate from ${displayBusinessName(q.t.business_name)}`,
-    body: `Hi ${q.name.split(" ")[0]},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
+    body: `Hi ${q.name.split(" ")[0] || "there"},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
   });
   const rows = await query<{ created_at: string; estimate_sent_at: string }>(
     "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
@@ -307,7 +327,7 @@ async function sendEstimate(quoteId: string) {
   if (via === "duplicate") return;
   const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
   const s = Math.max(1, Math.round(ms / 1000));
-  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (no email provider configured, link shown on screen)"}`);
+  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (link shown on screen)"}`);
 }
 
 async function recordRenderFailed(quoteId: string, index: number) {

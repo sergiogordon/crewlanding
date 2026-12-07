@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   // The preview self-test reads one bundled sample photo from disk.
   outputFileTracingIncludes: { "/api/admin/selftest": ["./public/samples/yard-front.jpg"] },
+  async rewrites() {
+    return [{ source: "/deck", destination: "/deck.html" }];
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],
   },

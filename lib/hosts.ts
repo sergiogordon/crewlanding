@@ -15,13 +15,24 @@ export const RESERVED_SLUGS = new Set([
   "app", "www", "api", "admin", "dashboard", "mail", "static", "assets", "s", "status", "help",
 ]);
 
+const CREWLANDING_ROOT = "crewlanding.sergiogordon.us";
+const LEGACY_CREWLANDING_ROOT = "sites.sergiogordon.us";
+
 export function rootDomain() {
-  return (process.env.ROOT_DOMAIN || process.env.NEXT_PUBLIC_ROOT_DOMAIN || "").toLowerCase().replace(/:\d+$/, "");
+  const configured = (process.env.ROOT_DOMAIN || process.env.NEXT_PUBLIC_ROOT_DOMAIN || "")
+    .toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  return configured === LEGACY_CREWLANDING_ROOT ? CREWLANDING_ROOT : configured;
+}
+
+// Keep previously shared URLs and host-only dashboard sessions working during the rename.
+function routingRoots() {
+  const root = rootDomain();
+  if (!root) return [];
+  return root === CREWLANDING_ROOT ? [root, LEGACY_CREWLANDING_ROOT] : [root];
 }
 
 export function classifyHost(rawHost: string | null | undefined): HostInfo {
   const host = (rawHost || "").toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
-  const root = rootDomain();
 
   // Local development: localhost, app.localhost, <slug>.localhost
   if (host === "localhost" || host === "127.0.0.1") return { kind: "root", host };
@@ -35,7 +46,7 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
   // Vercel deployment URLs (production alias and previews) act as the root in path mode.
   if (host.endsWith(".vercel.app") || host.endsWith(".v0.build")) return { kind: "root", host };
 
-  if (root) {
+  for (const root of routingRoots()) {
     if (host === root || host === `www.${root}`) return { kind: "root", host };
     if (host === `app.${root}`) return { kind: "app", host };
     if (host.endsWith(`.${root}`)) {
@@ -55,7 +66,7 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
 export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process.env) {
   const host = rawHost.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
   const roots = [
-    rootDomain(),
+    ...routingRoots(),
     ...(env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()),
     "localhost", "v0.build", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
   ].filter(Boolean);
