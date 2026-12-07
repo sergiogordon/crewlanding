@@ -131,6 +131,8 @@ alter table quote_requests add column if not exists estimate_sent_at timestamptz
 alter table quote_requests add column if not exists accepted_at timestamptz;
 alter table quote_requests add column if not exists concierge_design jsonb;
 create unique index if not exists quote_requests_token_idx on quote_requests(token);
+alter table quote_requests add column if not exists idempotency_key text;
+create unique index if not exists quote_requests_idem_idx on quote_requests(tenant_id, idempotency_key) where idempotency_key is not null;
 
 create table if not exists cost_items (
   id text primary key,

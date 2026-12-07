@@ -1,9 +1,8 @@
 import { STONE_LABELS, describeDesign, type Design } from "@/lib/concierge/design";
 
 /**
- * Live, illustrative drawing of the front bed. It is drawn from the design
- * itself, so it changes the instant the design does (no image model, no wait).
- * Not a rendering of the customer's property.
+ * Instant sketch of the front bed, drawn from the design itself (no image model, no wait).
+ * Shown only until the visitor adds a photo; it is never presented as their property.
  */
 const MULCH_FILL = { hardwood: "#7a5230", cedar: "#a4552f", black: "#1d1b1a" } as const;
 const MULCH_SPECK = { hardwood: "#5d3d22", cedar: "#7e3d1f", black: "#3a3735" } as const;
@@ -78,7 +77,7 @@ export function DesignPreview({ design, className }: { design: Design; className
         )}
       </svg>
       <figcaption className="mt-2 text-xs text-muted-foreground">
-        Illustration only, drawn from your choices ({STONE_LABELS[design.stones]}-scale stone). Not a plan for your property.
+        Quick sketch from your choices ({STONE_LABELS[design.stones]}-scale stone), not your yard. Add a photo below to see the design on your own property.
       </figcaption>
     </figure>
   );

@@ -2,17 +2,19 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { LANDSCAPE_IDEAS } from "@/lib/landscape-ideas";
 import { DesignerConcierge } from "@/components/concierge/designer-concierge";
+import { ScrollToHash } from "./scroll-to-hash";
 
-export function LandscapeStudio() {
+export function LandscapeStudio({ business = "Brazos Valley Landscaping", tenantId, samples }: { business?: string; tenantId?: string; samples?: readonly { key: string; src: string; label: string }[] }) {
   return (
     <section id="design-studio" aria-labelledby="studio-heading" className="scroll-mt-20 border-y bg-secondary/45">
+      <ScrollToHash id="design-studio" />
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <div className="grid items-end gap-4 md:grid-cols-[1fr_.8fr] md:gap-10">
           <div>
             <p className="font-mono text-[11px] font-semibold tracking-[.16em] text-brand uppercase">Brazos Valley design studio</p>
             <h2 id="studio-heading" className="mt-3 font-display text-3xl font-semibold tracking-tight text-balance sm:text-5xl">Find the direction that feels like your yard.</h2>
           </div>
-          <p className="max-w-md leading-relaxed text-muted-foreground">Pick a direction and add a yard photo or start with the sample. Your choice goes with the brief so the designer knows what caught your eye.</p>
+          <p className="max-w-md leading-relaxed text-muted-foreground">Pick a direction and add a yard photo or start with an example yard. Your choice goes with the brief so the designer knows what caught your eye.</p>
         </div>
         <div className="mt-8 grid gap-5 md:grid-cols-2">
           {LANDSCAPE_IDEAS.map((idea, i) => (
@@ -31,8 +33,8 @@ export function LandscapeStudio() {
             </article>
           ))}
         </div>
-        <DesignerConcierge />
-        <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. In this demo, a brief opens a sample estimate; it does not book a consultation or send an email.</p>
+        <DesignerConcierge business={business} tenantId={tenantId} samples={samples} />
+        <p className="mt-5 text-sm text-muted-foreground">Illustrative references, not finished work or plans for your property. Sending a brief opens your estimate, priced from the details you give us; it doesn't book a consultation.</p>
       </div>
     </section>
   );

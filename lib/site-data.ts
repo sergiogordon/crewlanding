@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { query } from "./db";
 import type { TenantRow } from "./auth";
 import type { SiteContent } from "./content";
+import { displayBusinessName } from "./business-name";
 import { parseFeatured, type Featured } from "./featured";
 
 export type PublishedSite = {
@@ -42,7 +43,7 @@ export async function getPublishedSite(key: string): Promise<PublishedSite | nul
   cacheTag(tenantTag(r.id));
   const { content_json, published_at, featured, ...rest } = r;
   return {
-    tenant: { ...rest, featured: parseFeatured(featured) },
+    tenant: { ...rest, business_name: displayBusinessName(rest.business_name), featured: parseFeatured(featured) },
     content: typeof content_json === "string" ? JSON.parse(content_json) : content_json,
     publishedAt: new Date(published_at).toISOString(),
     renderedAt: new Date().toISOString(),
