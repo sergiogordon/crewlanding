@@ -222,7 +222,7 @@ function Services({ site, treatment }: P) {
           <div><Kicker>Services</Kicker><h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight sm:text-[2.6rem]">{headline}</h2></div>
           <p className="max-w-sm text-muted-foreground">Choose a service to begin your request.</p>
         </div>
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className={cn("mt-10 grid gap-4 sm:grid-cols-2", site.tenant.id === "t_demo_brazos" && site.content.services.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
           {site.content.services.map((s, i) => (
             <li key={`${s.name}-${i}`}>
               <a href="#quote" data-quote-service={s.name} aria-label={`Start an estimate for ${s.name}`}
