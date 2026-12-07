@@ -191,6 +191,22 @@ create table if not exists quote_estimate_revisions (
 );
 create index if not exists quote_estimate_revisions_history_idx on quote_estimate_revisions(quote_id, created_at, id);
 
+-- A text-directed edit points at a real prior rendering. It never replaces the estimate or prior assets.
+create table if not exists quote_concept_edits (
+  id text primary key,
+  quote_id text not null references quote_requests(id) on delete cascade,
+  source_key text not null,
+  source_media_id text references media(id) on delete set null,
+  edit_key text not null,
+  instructions text not null,
+  status text not null check (status in ('pending','ready','unavailable')),
+  output_media_id text references media(id) on delete set null,
+  reason text,
+  created_at timestamptz not null default now(),
+  unique (quote_id, edit_key)
+);
+create index if not exists quote_concept_edits_history_idx on quote_concept_edits(quote_id, created_at, id);
+
 alter table outbox add column if not exists delivered_at timestamptz;
 -- Which allowance a model call counts against: 'draft' (site drafting) or 'estimate' (public leads).
 alter table ai_generations add column if not exists feature text not null default 'draft';

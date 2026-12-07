@@ -70,3 +70,40 @@ test("revisions keep the initial estimate and prior rendering, and retries do no
   assert.equal((await db.one<{ url: string }>("select url from media where id = 'r_original'"))?.url, "https://assets.example/original.jpg");
   assert.deepEqual((await db.one<{ pricing: object }>("select pricing from estimates where quote_id = 'q_rev'"))?.pricing, { low: 725, high: 920 });
 });
+
+test("image edits use only a rendering from this quote and chain from the immediately selected version", async () => {
+  const lib = await import("../lib/estimate/concept-store");
+  const quote = (await rev.revisionQuote(rootToken))!;
+  const other = (await rev.revisionQuote(alternateToken))!;
+  assert.equal((await lib.conceptSource(quote, "r_original"))?.id, "r_original");
+  assert.equal(await lib.conceptSource(quote, "m_own"), null, "no fallback to unrendered original photos");
+  assert.equal(await lib.conceptSource(other, "r_original"), null, "same tenant is not enough");
+  const instructions = "Add a low stone wall around both trees.";
+  const concurrent = await Promise.all(Array.from({ length: 3 }, () => lib.reserveConceptEdit(quote, "r_original", "r_original", instructions)));
+  assert.equal(concurrent.filter((x) => x.created).length, 1);
+  const first = concurrent[0].version!;
+  assert.equal(first.sourceId, "r_original");
+  assert.equal(await lib.conceptSource(quote, first.id), null, "an unfinished revision cannot become a source");
+  const rejected = await lib.finishConceptEdit(quote, first.id, { mediaId: "rd_other" });
+  assert.equal(rejected?.status, "pending", "an output from another tenant is not attached");
+  const ready = await lib.finishConceptEdit(quote, first.id, { mediaId: "rd_own" });
+  assert.equal(ready?.status, "ready");
+  const source = (await lib.conceptSource(quote, first.id))!;
+  assert.equal(source.id, "rd_own");
+  const second = await lib.reserveConceptEdit(quote, first.id, source.id, "Make the stone wall a lighter gray.");
+  assert.equal(second.version?.sourceId, first.id);
+  await lib.finishConceptEdit(quote, second.version!.id, { reason: "Render unavailable" });
+  const history = await lib.conceptVersions(quote);
+  assert.equal(history.find((item) => item.id === "r_original")?.url, "https://assets.example/original.jpg");
+  assert.equal(history.find((item) => item.id === first.id)?.url, "https://assets.example/revision.jpg");
+  assert.equal(history.find((item) => item.id === second.version!.id)?.status, "unavailable");
+  assert.equal((await db.one<{ pricing: { low: number } }>("select pricing from estimates where quote_id = 'q_rev'"))?.pricing.low, 725);
+});
+
+test("a landscape revision prompt preserves the selected render and passes the requested localized edit", async () => {
+  const { conceptEditPrompt } = await import("../lib/estimate/concepts");
+  const prompt = conceptEditPrompt("Add a low stone wall around the flower bed and both trees.");
+  assert.match(prompt, /It is the before image/);
+  assert.match(prompt, /Apply only the requested local changes/);
+  assert.match(prompt, /Add a low stone wall around the flower bed and both trees/);
+});
