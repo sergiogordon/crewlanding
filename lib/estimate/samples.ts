@@ -13,6 +13,11 @@
  * with an "after" drawn by the live pipeline (scope, render, price) on preview.
  */
 export const HERO_SAMPLE = { src: "/samples/hero-before.jpg", after: "/samples/hero-after.jpg" } as const;
+/** The exact approved modern-home image pair used on the public assessment deck. */
+export const BRAZOS_DEMO_PAIR = {
+  src: "https://tlwl0ctbwvs6jtq1.public.blob.vercel-storage.com/leads/t_demo_brazos/m_4f3u1u231i4q6w-BdYm3AwV94D8I44dTY2sgKtb5YeDKW.jpg",
+  after: "https://tlwl0ctbwvs6jtq1.public.blob.vercel-storage.com/leads/t_demo_brazos/r_q_0w6a0l5h2t094p_0-uR1V9Y7WtiaMWyIdEGQvC69Na5eoeD.jpg",
+} as const;
 export const SAMPLE_PHOTOS = {
   landscaping: [
     { key: "yard-front", src: "/samples/yard-front.jpg", after: null, label: "Front yard, tired beds" },

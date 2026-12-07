@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
 import { ServiceIcon } from "@/components/icon";
-import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { BRAZOS_DEMO_PAIR, HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
@@ -360,7 +360,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
         {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions"><QuoteCta>Get an estimate for my yard</QuoteCta><a className="field-link" href={preview ? '#how' : '#design-studio'}>{preview ? 'Our process' : 'Explore design ideas'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         {hasDesignStudio(site, preview) && <LandscapeStudio business={nameOf(site.tenant)} tenantId={site.tenant.id} samples={SAMPLE_PHOTOS.landscaping} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
-        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={(site.tenant.featured ?? HERO_SAMPLE).src} after={(site.tenant.featured ?? HERO_SAMPLE).after} alt="A front yard"/></section>}
+        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={BRAZOS_DEMO_PAIR.src} after={BRAZOS_DEMO_PAIR.after} alt="The front yard of a modern home"/></section>}
         <About {...props} />
         <Quote {...props} />
         <Faq {...props} />
