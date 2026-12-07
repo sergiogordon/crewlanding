@@ -4,7 +4,7 @@ import { z } from "zod";
 import { start } from "workflow/api";
 import { query, one } from "@/lib/db";
 import { logEvent, logEventOnce } from "@/lib/leads";
-import { ContactSchema } from "@/lib/contact";
+import { quoteContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
@@ -22,7 +22,7 @@ const QuoteSchema = z.object({
   service: z.string().trim().max(80).optional(), // older form versions
   services: z.array(z.string().trim().min(1).max(80)).max(MAX_QUOTE_SERVICES).optional(),
   message: z.string().trim().max(800).optional(),
-  // Contact details are the visitor's own and are validated by ContactSchema below.
+  // Contact details are the visitor's own and are validated against the tenant’s contact rules below.
   name: z.string().max(200).optional(),
   phone: z.string().max(80).optional(),
   email: z.string().max(200).optional(),
@@ -82,8 +82,8 @@ export async function POST(req: Request) {
   }
   const service = formatQuoteServices(treatment === "landscaping" ? allowed : allowed.slice(0, 1)) || null;
 
-  // The visitor's own details, validated here whatever the browser checked. Nothing is substituted.
-  const checked = ContactSchema.safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
+  // Only the published demo tenant IDs accept blank or sample details.
+  const checked = quoteContactSchema(tenant.id).safeParse({ name: q.name ?? "", phone: q.phone ?? "", email: q.email ?? "", address: q.address ?? "" });
   if (!checked.success) return NextResponse.json({ error: checked.error.issues[0]?.message ?? "Please check your contact details." }, { status: 400 });
   const contact = checked.data;
 
@@ -98,8 +98,8 @@ export async function POST(req: Request) {
   // and gets the first quote back: no second quote, photo attach, workflow run or lead.
   const token = newEstimateToken();
   const saved = await createQuoteOnce({
-    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email, service, message: q.message || null,
-    token, address: contact.address, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
+    tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email || null, service, message: q.message || null,
+    token, address: contact.address || null, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
   });
   const id = saved.id;
   const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };

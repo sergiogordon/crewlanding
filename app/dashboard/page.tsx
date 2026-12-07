@@ -121,7 +121,7 @@ async function DashboardHomeContent() {
               <li key={l.id}>
                 <Link href={`/dashboard/sites/${l.tenant_id}/leads#${l.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-panel">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{l.name} <span className="font-normal text-muted-foreground">· {l.service || "General"}</span></p>
+                    <p className="truncate text-sm font-medium">{l.name || "Demo visitor"} <span className="font-normal text-muted-foreground">· {l.service || "General"}</span></p>
                     <p className="truncate text-xs text-muted-foreground">{l.business_name} · {ago(l.created_at)}</p>
                   </div>
                   <LeadBadge status={l.status} />

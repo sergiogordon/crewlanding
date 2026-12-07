@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { designRequestNote, landscapeIdea } from "@/lib/landscape-ideas";
 import { CONCIERGE_BRIEF_EVENT, conciergeService, type ConciergeBriefDetail, type Design } from "@/lib/concierge/design";
 import { prepareImage, videoFrames } from "@/lib/client/images";
-import { contactErrors } from "@/lib/contact";
+import { contactErrors, isDemoQuoteTenant } from "@/lib/contact";
 import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -66,6 +66,7 @@ function message(status?: number) {
 
 export function QuoteIntake(p: IntakeProps) {
   const router = useRouter();
+  const demo = isDemoQuoteTenant(p.tenantId);
   const profile = quoteProfile(p.treatment);
   const options = [...new Set(p.services.filter((s) => s.trim()))];
   const [step, setStep] = useState(0);
@@ -264,7 +265,7 @@ export function QuoteIntake(p: IntakeProps) {
       setError(`Shorten your notes to ${noteLimit} characters, or remove the design direction.`);
       return;
     }
-    const bad = contactErrors(details);
+    const bad = demo ? null : contactErrors(details);
     if (bad) {
       setFieldErrors(bad);
       setError("Please fix the highlighted details so we know where to send your estimate.");
@@ -442,20 +443,22 @@ export function QuoteIntake(p: IntakeProps) {
               </div>
               <div className="rounded-lg border bg-secondary/40 p-3">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">Where should we send it?</span>
+                  <span className="text-sm font-medium">{demo ? "Contact details (optional)" : "Where should we send it?"}</span>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {([["name", "Name", "name"], ["phone", "Mobile", "tel"], ["email", "Email", "email"], ["address", "Property address", "street-address"]] as const).map(([field, label, auto]) => (
                     <div key={field} className="space-y-1.5">
                       <Label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</Label>
-                      <Input id={`${id}-${field}`} name={field} autoComplete={auto} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                        value={details[field]} onChange={setDetail(field)} required maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
+                      <Input id={`${id}-${field}`} name={field} autoComplete={auto} type={field === "email" && !demo ? "email" : field === "phone" ? "tel" : "text"} inputMode={field === "email" ? "email" : undefined}
+                        value={details[field]} onChange={setDetail(field)} required={!demo} maxLength={field === "address" ? 160 : field === "email" ? 120 : field === "phone" ? 24 : 80}
                         aria-invalid={Boolean(fieldErrors[field])} aria-describedby={fieldErrors[field] ? `${id}-${field}-err` : undefined} />
                       {fieldErrors[field] && <p id={`${id}-${field}-err`} className="text-xs text-red-700">{fieldErrors[field]}</p>}
                     </div>
                   ))}
                 </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">We use these only to send your estimate and follow up. Your estimate opens here as soon as it&apos;s ready, and we email the link too when email is set up. Please don&apos;t include other people&apos;s details in photos or notes.</p>
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{demo
+                  ? "Leave these blank or use sample details. Your estimate opens here, and the demo doesn’t send email."
+                  : "We use these only to send your estimate and follow up. Your estimate opens here as soon as it’s ready, and we email the link too when email is set up. Please don’t include other people’s details in photos or notes."}</p>
               </div>
               <div className="flex items-center gap-3 rounded-lg bg-brand-soft/60 px-3 py-2.5 text-sm">
                 <span className="flex -space-x-2">

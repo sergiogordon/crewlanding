@@ -16,6 +16,28 @@ export const ContactSchema = z.object({
   address: z.string().trim().min(5, "Enter the property address.").max(160, "That address is too long."),
 });
 
+// Only the two seeded showcase tenants get this behavior. A custom domain,
+// form flag, or any other tenant ID cannot opt out of real lead validation.
+export function isDemoQuoteTenant(tenantId: string): boolean {
+  return tenantId === "t_demo_brazos" || tenantId === "t_demo_cedar";
+}
+
+const DemoContactSchema = z.object({
+  name: z.string().trim().max(80).default(""),
+  phone: z.string().trim().max(24).default(""),
+  email: z.string().trim().max(120).default(""),
+  address: z.string().trim().max(160).default(""),
+});
+
+export function quoteContactSchema(tenantId: string) {
+  return isDemoQuoteTenant(tenantId) ? DemoContactSchema : ContactSchema;
+}
+
+/** Demo submissions never send outbound email, even with a supplied address. */
+export function estimateEmailRecipient(tenantId: string, email: string | null) {
+  return isDemoQuoteTenant(tenantId) ? null : email;
+}
+
 export type Contact = z.infer<typeof ContactSchema>;
 
 /** First problem per field, or null when everything is valid. For the form. */
