@@ -12,7 +12,6 @@ import { appUrl, rootUrl, siteUrl } from "@/lib/hosts";
 import {
   PilotPlate,
   PilotStudy,
-  PilotReceipts,
   MobileSample,
 } from "@/components/site/pilot-study";
 
@@ -179,9 +178,6 @@ export default function Presentation() {
             hour. This demo uses fictional businesses and does not send real
             email.
           </p>
-          <Suspense>
-            <PilotReceipts />
-          </Suspense>
           <details className="field-notes">
             <summary>Technical notes & safeguards</summary>
             <p>

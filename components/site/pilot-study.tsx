@@ -1,12 +1,10 @@
 import Image from "next/image";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { ArrowUpRight, ScanLine } from "lucide-react";
 import QRCode from "qrcode";
 import { Compare } from "@/components/estimate/compare";
 import { getPublishedSite } from "@/lib/site-data";
 import { HERO_SAMPLE } from "@/lib/estimate/samples";
-import { query } from "@/lib/db";
 
 export function PilotPlate({ yard }: { yard: string }) {
   return (
@@ -65,18 +63,6 @@ export function PilotStudy() {
       </figcaption>
     </figure>
   );
-}
-export async function PilotReceipts() {
-  await connection();
-  const [data] = await query<{ leads: number; sent: number }>(
-    `select count(*) filter (where token is not null)::int as leads, count(*) filter (where estimate_status='sent')::int as sent from quote_requests`,
-  ).catch(() => []);
-  return data ? (
-    <p className="field-note">
-      Live demo activity: {data.sent} estimates sent · {data.leads} sample
-      requests saved for the business
-    </p>
-  ) : null;
 }
 export async function MobileSample({ url }: { url: string }) {
   if (!/^https?:\/\//.test(url)) return null;
