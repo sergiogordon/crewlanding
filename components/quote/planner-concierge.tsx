@@ -118,7 +118,7 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground"><Leaf className="size-4" aria-hidden /></span>
         <div>
           <h4 className="font-semibold">Designer concierge</h4>
-          <p className="text-xs text-muted-foreground">Talk through the idea. Your answers become the brief for your concept and estimate.</p>
+          <p className="text-xs text-muted-foreground">Talk through what you want to change. Your answers guide your concept and estimate.</p>
         </div>
       </div>
       <div ref={log} role="log" aria-label="Design conversation" className="max-h-64 min-h-20 space-y-3 overflow-y-auto px-4 py-3 text-sm">
@@ -145,12 +145,6 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         </div>
         <p className="mt-2 text-xs text-muted-foreground">Chat is optional. Keep contact details in the fields below.</p>
       </div>
-      {brief && (
-        <div className="border-t bg-secondary/40 px-4 py-3" aria-label="Project brief">
-          <p className="text-xs font-semibold">Project brief</p>
-          <p className="mt-1 whitespace-pre-line break-words text-sm text-muted-foreground">{brief}</p>
-        </div>
-      )}
     </section>
   );
 }

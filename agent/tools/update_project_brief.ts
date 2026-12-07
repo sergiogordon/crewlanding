@@ -7,7 +7,7 @@ const schema = z.object({
 });
 
 export default defineTool({
-  description: "Draft the visitor-visible project brief from the homeowner's confirmed landscaping preferences. This only returns a suggested summary; it never prices, renders, saves a lead, or sends anything.",
+  description: "Draft the internal project brief from the homeowner's confirmed landscaping preferences. This only returns a suggested summary; it never prices, renders, saves a lead, or sends anything.",
   inputSchema: schema,
   outputSchema: schema,
   execute: ({ brief }) => ({ brief }),

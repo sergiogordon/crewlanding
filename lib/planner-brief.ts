@@ -42,5 +42,5 @@ export function plannerQuestion(notes: readonly string[], services: readonly str
     return "Would you rather have color in a particular season, or keep it mostly green year-round?";
   if (!/\b(maintenance|water|budget|cost|easy|drought)\b/i.test(story))
     return "What matters most to you: lower upkeep, more visual impact, or keeping the budget down?";
-  return "I’ve kept those details in your brief. You can add another change or go straight to the estimate.";
+  return "That gives me a direction. Add anything else you want to change, or generate your concept when you’re ready.";
 }
