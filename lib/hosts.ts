@@ -70,9 +70,13 @@ export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process
  */
 const SUBDOMAIN_SLUGS = new Set(["brazos-valley", "cedar-creek"]);
 
+function usePathMode() {
+  return process.env.VERCEL_ENV === "preview" || (process.env.NODE_ENV === "development" && Boolean(process.env.V0_WORKSPACE_ROOT));
+}
+
 export function siteUrl(slug: string, customHost?: string | null) {
   // Reviewer actions stay inside the deployment being reviewed, even with production DNS configured.
-  if (process.env.VERCEL_ENV === "preview") return `/s/${slug}`;
+  if (usePathMode()) return `/s/${slug}`;
   if (customHost) return `https://${customHost}`;
   const root = rootDomain();
   if (root && SUBDOMAIN_SLUGS.has(slug)) return `https://${slug}.${root}`;
@@ -81,13 +85,13 @@ export function siteUrl(slug: string, customHost?: string | null) {
 }
 
 export function appUrl(path = "/dashboard") {
-  if (process.env.VERCEL_ENV === "preview") return path;
+  if (usePathMode()) return path;
   const root = rootDomain();
   return root ? `https://app.${root}${path}` : path;
 }
 
 export function rootUrl(path = "/") {
-  if (process.env.VERCEL_ENV === "preview") return path;
+  if (usePathMode()) return path;
   const root = rootDomain();
   return root ? `https://${root}${path}` : path;
 }
