@@ -1,10 +1,10 @@
 /**
  * Bundled sample photos so anyone can try the estimate flow without a yard of
- * their own. The landscaping samples are a real house (public domain, credited
- * below), so the "after" is always drawn live by the image model. A sample with
+ * their own. The example planner yards are fictional before photos; any new
+ * "after" is drawn by the image model from the visitor’s choices. A sample with
  * a pre-drawn `after` falls back to it only when no image model is configured.
  *
- * yard-front.jpg / yard-side.jpg: "1950s Ranch-style House California" by
+ * Legacy bundled yard-front.jpg / yard-side.jpg: "1950s Ranch-style House California" by
  * Mcheath at English Wikipedia, public domain, via Wikimedia Commons.
  */
 
@@ -20,8 +20,8 @@ export const BRAZOS_DEMO_PAIR = {
 } as const;
 export const SAMPLE_PHOTOS = {
   landscaping: [
-    { key: "yard-front", src: "/samples/yard-front.jpg", after: null, label: "Front yard, tired beds" },
-    { key: "yard-side", src: "/samples/yard-side.jpg", after: null, label: "Side beds, bare dirt edge" },
+    { key: "traditional-front", src: "/samples/traditional-front.jpg", after: null, label: "Traditional brick home" },
+    { key: "modern-front", src: "/samples/modern-front.jpg", after: null, label: "Modern stucco home" },
   ],
   plumbing: [{ key: "water-heater", src: "/samples/water-heater.jpg", after: null, label: "Leaking water heater" }],
   roofing: [{ key: "roof-hail", src: "/samples/roof-hail.jpg", after: null, label: "Missing shingles" }],
@@ -39,5 +39,5 @@ export function sampleAfterFor(label: string | null | undefined): string | null 
 }
 
 export function isSampleKey(key: string) {
-  return ALL.some((s) => s.key === key);
+  return key === "yard-front" || key === "yard-side" || ALL.some((s) => s.key === key);
 }

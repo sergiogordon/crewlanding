@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Clock3, ImagePlus, Loader2, MessageSquare, Images, Trash2, Video,
@@ -32,7 +33,7 @@ export type IntakeProps = {
   samples: readonly { key: string; src: string; label: string }[];
 };
 
-type Shot = { key: string; preview: string; status: "uploading" | "ready" | "error"; id?: string; label: string };
+type Shot = { key: string; preview: string; status: "uploading" | "ready" | "error"; id?: string; label: string; sample?: string };
 const MAX_PHOTOS = 4;
 const STEPS = ["Service", "Photos", "Details"] as const;
 
@@ -80,6 +81,7 @@ export function QuoteIntake(p: IntakeProps) {
   const [chatBlocked, setChatBlocked] = useState(false);
   const [designBrief, setDesignBrief] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
+  const [showExamples, setShowExamples] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   // Set synchronously on submit. `sending` is React state and only updates on the next render,
@@ -98,6 +100,7 @@ export function QuoteIntake(p: IntakeProps) {
   const focusNext = useRef(false);
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
+  const currentExample = ready.find((shot) => shot.sample)?.sample;
   const uploading = shots.some((s) => s.status === "uploading") || busy;
 
   // Back button restoring this page from the browser's cache would keep the "Sending…" state.
@@ -135,10 +138,10 @@ export function QuoteIntake(p: IntakeProps) {
     setStep(next);
   }
 
-  async function upload(blob: Blob, label: string, sample?: string) {
+  async function upload(blob: Blob, label: string, sample?: string, replaceExample = false) {
     const key = crypto.randomUUID();
     const preview = URL.createObjectURL(blob);
-    setShots((prev) => [...prev, { key, preview, status: "uploading", label }]);
+    setShots((prev) => [...prev, { key, preview, status: "uploading", label, sample }]);
     try {
       const fd = new FormData();
       fd.set("tenantId", p.tenantId);
@@ -149,7 +152,11 @@ export function QuoteIntake(p: IntakeProps) {
       const res = await fetch("/api/quote/upload", { method: "POST", body: fd });
       if (!res.ok) throw new Error(message(res.status));
       const data = (await res.json()) as { id: string };
-      setShots((prev) => prev.map((s) => (s.key === key ? { ...s, status: "ready", id: data.id } : s)));
+      setShots((prev) => {
+        const next = prev.filter((shot) => !(replaceExample && shot.sample && shot.key !== key));
+        return next.map((shot) => shot.key === key ? { ...shot, status: "ready", id: data.id } : shot);
+      });
+      if (replaceExample) for (const shot of shots) if (shot.sample) URL.revokeObjectURL(shot.preview);
     } catch (err) {
       setShots((prev) => prev.map((s) => (s.key === key ? { ...s, status: "error" } : s)));
       setError(err instanceof Error ? err.message : message());
@@ -173,6 +180,25 @@ export function QuoteIntake(p: IntakeProps) {
           setError("Add photos or a short video.");
         }
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : message());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseExample(sample: IntakeProps["samples"][number]) {
+    if (uploading || currentExample === sample.key) return;
+    if (shots.filter((shot) => !shot.sample && shot.status !== "error").length >= MAX_PHOTOS) {
+      setError(`Remove a photo first. You can attach up to ${MAX_PHOTOS}.`);
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const response = await fetch(sample.src);
+      if (!response.ok) throw new Error("Couldn't load that example yard.");
+      await upload(await response.blob(), sample.label, sample.key, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : message());
     } finally {
@@ -366,7 +392,7 @@ export function QuoteIntake(p: IntakeProps) {
                       {busy ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {shots.length ? "Add more" : "Add photos or video"}
                     </Button>
                     {p.samples.length > 0 && (
-                      <Button type="button" variant="secondary" size="sm" onClick={addSamples} disabled={uploading || shots.length >= MAX_PHOTOS}>
+                      <Button type="button" variant="secondary" size="sm" onClick={multiple ? () => setShowExamples(!showExamples) : addSamples} aria-expanded={multiple ? showExamples : undefined} aria-controls={multiple ? `${id}-examples` : undefined} disabled={uploading || (!multiple && shots.length >= MAX_PHOTOS)}>
                         <Images aria-hidden /> Try with an example yard
                       </Button>
                     )}
@@ -375,6 +401,25 @@ export function QuoteIntake(p: IntakeProps) {
                 </div>
                 <input ref={fileInput} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </div>
+              {multiple && showExamples && (
+                <section id={`${id}-examples`} aria-label="Example yards" className="mt-4 rounded-xl border bg-card p-3 sm:p-4">
+                  <p className="text-sm font-semibold">Choose an example yard</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Two fictional before photos. Pick one to redesign.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3">
+                    {p.samples.map((sample) => (
+                      <button key={sample.key} type="button" disabled={uploading} aria-pressed={currentExample === sample.key}
+                        onClick={() => void chooseExample(sample)}
+                        className={cn("overflow-hidden rounded-lg border text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", currentExample === sample.key ? "border-brand bg-brand-soft/65" : "bg-card hover:border-brand")}>
+                        <Image src={sample.src} alt="" width={1448} height={1086} sizes="(max-width: 640px) 42vw, 235px"
+                          className="aspect-[4/3] w-full object-cover" />
+                        <span className="flex min-h-11 items-center justify-between gap-1.5 px-2.5 py-2 text-xs font-semibold">
+                          {sample.label}{currentExample === sample.key && <Check className="size-4 shrink-0 text-brand" aria-hidden />}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <p className="mt-3 text-xs text-muted-foreground">No photos handy? Continue without them and we&apos;ll estimate from your description, or try the example yard to see how it works.</p>
             </div>
           )}

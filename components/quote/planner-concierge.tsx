@@ -5,7 +5,7 @@ import { ArrowUp, Leaf, Loader2 } from "lucide-react";
 import { useEveAgent } from "eve/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { plannerBrief, plannerQuestion, PLANNER_SUMMARY_MAX, PLANNER_TURN_MAX } from "@/lib/planner-brief";
+import { plannerBrief, plannerFoundation, plannerQuestion, PLANNER_SUMMARY_MAX, PLANNER_TURN_MAX } from "@/lib/planner-brief";
 
 type Turn = { role: "designer" | "you"; text: string };
 type Pending = { at: number; notes: string[]; timer: ReturnType<typeof setTimeout> };
@@ -40,6 +40,7 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
   }, []);
   const agent = useEveAgent({ auth: { bearer: getToken } });
   const brief = plannerBrief(notes, summary);
+  const foundation = plannerFoundation(notes);
 
   useEffect(() => onBrief(brief), [brief, onBrief]);
   useEffect(() => onBlocked(busy || Boolean(draft.trim())), [busy, draft, onBlocked]);
@@ -63,8 +64,8 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
   const fallback = useCallback((run: Pending) => {
     if (current.current !== run) return;
     offline.current = true;
-    settle(run, plannerQuestion(run.notes, services, photos));
-  }, [settle, services, photos]);
+    settle(run, plannerQuestion(run.notes));
+  }, [settle]);
 
   useEffect(() => {
     const run = current.current;
@@ -81,11 +82,11 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         if (typeof output?.brief === "string") outline = output.brief.slice(0, PLANNER_SUMMARY_MAX);
       }
     }
-    if (words.length || outline) settle(run, words.join(" ").slice(0, 1000) || plannerQuestion(run.notes, services, photos), outline);
-  }, [agent.error, agent.messages, agent.status, fallback, photos, services, settle]);
+    if (words.length || outline) settle(run, words.join(" ").slice(0, 1000) || plannerQuestion(run.notes), outline);
+  }, [agent.error, agent.messages, agent.status, fallback, settle]);
 
-  async function send() {
-    const text = draft.trim();
+  async function send(raw = draft) {
+    const text = raw.trim();
     if (!text || current.current) return;
     const nextNotes = [...notes, text];
     setNotes(nextNotes);
@@ -106,7 +107,10 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
     try {
       await getToken();
       if (current.current !== run) return;
-      await agent.send(text, { clientContext: { surface: "landscape project planner", selectedServices: services, photoCount: photos } });
+      await agent.send(text, { clientContext: {
+        surface: "landscape project planner", selectedServices: services, photoCount: photos,
+        nextFoundationalQuestion: plannerFoundation(nextNotes)?.question ?? null,
+      } });
     } catch {
       fallback(run);
     }
@@ -122,7 +126,7 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         </div>
       </div>
       <div ref={log} role="log" aria-label="Design conversation" className="max-h-64 min-h-20 space-y-3 overflow-y-auto px-4 py-3 text-sm">
-        <p className="mr-5 rounded-lg bg-secondary px-3 py-2.5">{plannerQuestion([], services, photos)}</p>
+        <p className="mr-5 rounded-lg bg-secondary px-3 py-2.5">{plannerQuestion([])}</p>
         {turns.map((turn, i) => (
           <p key={i} className={turn.role === "you" ? "ml-5 break-words rounded-lg bg-brand-soft/80 px-3 py-2.5" : "mr-5 break-words rounded-lg bg-secondary px-3 py-2.5"}>
             <span className="sr-only">{turn.role === "you" ? "You: " : "Designer: "}</span>{turn.text}
@@ -131,6 +135,17 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         {busy && <p aria-live="polite" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> The designer is thinking…</p>}
       </div>
       <div className="border-t px-4 py-3">
+        {!busy && foundation && (
+          <div className="mb-3">
+            <p className="mb-1.5 text-xs font-medium text-muted-foreground">{foundation.label}</p>
+            <div className="flex flex-wrap gap-1.5">
+            {foundation.answers.map((answer) => (
+              <Button key={answer.label} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs"
+                onClick={() => void send(answer.text).finally(() => input.current?.focus({ preventScroll: true }))} disabled={Boolean(draft.trim())}>{answer.label}</Button>
+            ))}
+            </div>
+          </div>
+        )}
         <label htmlFor={id} className="sr-only">Message the designer</label>
         <div className="flex items-end gap-2">
           <Textarea ref={input} rows={2} id={id} value={draft} maxLength={PLANNER_TURN_MAX} placeholder="Tell the designer what you’re picturing…" onChange={(e) => setDraft(e.target.value)}

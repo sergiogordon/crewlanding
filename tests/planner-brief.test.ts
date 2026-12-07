@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { plannerBrief, plannerQuestion, PLANNER_BRIEF_MAX } from "../lib/planner-brief";
+import { plannerBrief, plannerFoundation, plannerQuestion, PLANNER_BRIEF_MAX } from "../lib/planner-brief";
 
 test("the quote keeps the homeowner's exact language and the order of their corrections", () => {
   const before = "Double-tier white stone along the front bed.";
@@ -21,6 +21,12 @@ test("when the estimate field fills up, reserve room for the newest homeowner ch
 });
 
 test("if Eve is offline, tiered stone gets a specific question without a pricing promise", () => {
-  assert.match(plannerQuestion(["I want a double-decker white stone border"], [], 1), /whole garden or just one side/);
-  assert.match(plannerQuestion([], [], 1), /what should stay/);
+  assert.match(plannerQuestion(["I want a double-decker white stone border"]), /whole garden or just one side/);
+  assert.match(plannerQuestion([]), /black mulch.*natural brown mulch/);
+});
+
+test("guidance moves from mulch to plants and skips both when free text already answers them", () => {
+  assert.match(plannerFoundation(["Use black mulch."])?.question ?? "", /seasonal flowers.*native plants/);
+  assert.equal(plannerFoundation(["Keep the existing mulch, please use colorful low-water natives."]), null);
+  assert.match(plannerFoundation(["Please recommend a mulch that fits the yard."])?.question ?? "", /plants/);
 });
