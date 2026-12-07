@@ -7,5 +7,6 @@ initBotId({
     { path: "/api/quote", method: "POST" },
     { path: "/api/quote/upload", method: "POST" },
     { path: "/api/concierge/token", method: "POST" },
+    { path: "/api/concierge/render", method: "POST" },
   ],
 });

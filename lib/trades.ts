@@ -37,7 +37,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
     promise: "Concept renderings of your own yard and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "Front beds are bare and the lawn is patchy. I'd like native plants, less mowing and a stone path to the door.",
     estimateTitle: "Your landscape concept and estimate",
-    laborRate: 55, markupPct: 35, supplier: "Hood County Stone & Soil (sample price list)",
+    laborRate: 55, markupPct: 35, supplier: "Hood County Stone & Soil",
   },
   plumbing: {
     treatment: "plumbing", visual: false, noun: "problem",
@@ -46,7 +46,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
     promise: "A read on what we're looking at and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "The 40 gallon water heater in the garage is leaking from the bottom and the pilot keeps going out.",
     estimateTitle: "What we see and your estimate",
-    laborRate: 125, markupPct: 30, supplier: "Johnson County Pipe & Supply (sample price list)",
+    laborRate: 125, markupPct: 30, supplier: "Johnson County Pipe & Supply",
   },
   roofing: {
     treatment: "roofing", visual: false, noun: "roof",
@@ -55,7 +55,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
     promise: "A first read on the damage and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "Hail last week. A few shingles are missing on the back slope and there's a water stain in the hallway.",
     estimateTitle: "What we see and your estimate",
-    laborRate: 75, markupPct: 30, supplier: "Parker County Roofing Supply (sample price list)",
+    laborRate: 75, markupPct: 30, supplier: "Parker County Roofing Supply",
   },
   electrical: {
     treatment: "electrical", visual: false, noun: "project",
@@ -64,7 +64,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
     promise: "A read on your setup and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "I'd like a Level 2 EV charger in the garage. The panel is on the opposite wall, about 25 feet away.",
     estimateTitle: "What we see and your estimate",
-    laborRate: 110, markupPct: 30, supplier: "Trinity Electrical Wholesale (sample price list)",
+    laborRate: 110, markupPct: 30, supplier: "Trinity Electrical Wholesale",
   },
   general: {
     treatment: "general", visual: false, noun: "project",
@@ -73,7 +73,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
     promise: "A first read on the job and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "Tell us what you'd like done and anything we should know before we visit.",
     estimateTitle: "What we see and your estimate",
-    laborRate: 70, markupPct: 30, supplier: "House price list (sample)",
+    laborRate: 70, markupPct: 30, supplier: "Regional supply house",
   },
 };
 

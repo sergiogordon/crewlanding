@@ -20,7 +20,6 @@ import { siteKeyTag, tenantTag } from "./site-data";
 import { removeClaim } from "./domain-claims";
 import { normalizeHost, projectHasDomain } from "./domains";
 import { newClaimToken } from "./domain-claims";
-import { crmConfigured, setDrill } from "./crm";
 import { COST_SHEET_MAX } from "./estimate/pricing";
 import { defaultSheet } from "./estimate/cost-sheet";
 import { treatmentFor } from "./trades";
@@ -305,20 +304,6 @@ export async function removeDomain(tenantId: string, hostname: string) {
   // Removal, verification and attachment of one hostname are serialized by a per-host lease.
   await removeClaim(t, hostname, isPlatformHost(hostname));
   refresh();
-}
-
-// ---------- CRM (external system on Cloudflare) ----------
-
-/**
- * Outage drill, safe to run in front of an audience: it only affects the
- * signed-in workspace's own leads, and it switches itself off after 45 seconds.
- * See lib/crm.ts for how the failure is produced by the external CRM itself.
- */
-export async function startCrmDrill(on: boolean): Promise<FormState> {
-  const session = await requireSession();
-  if (!crmConfigured()) return { error: "No CRM is configured in this environment." };
-  await setDrill(session.orgId, on);
-  return { ok: on ? "Drill started." : "Drill ended." };
 }
 
 // ---------- cost sheet ----------

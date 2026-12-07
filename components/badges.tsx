@@ -6,21 +6,8 @@ const LEAD: Record<string, string> = {
   overdue: "bg-amber-50 text-amber-800 ring-amber-200",
   stale: "bg-zinc-100 text-zinc-600 ring-zinc-200",
 };
-const CRM: Record<string, string> = {
-  pending: "text-zinc-500",
-  synced: "text-emerald-700",
-  retrying: "text-amber-700",
-  failed: "text-red-700",
-  skipped: "text-zinc-500",
-};
-
 export function LeadBadge({ status }: { status: string }) {
   return <span className={clsx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", LEAD[status] ?? LEAD.stale)}>{status}</span>;
-}
-
-export function CrmBadge({ status }: { status: string }) {
-  const label = { pending: "CRM pending", synced: "In CRM", retrying: "CRM retrying", failed: "CRM failed", skipped: "No CRM" }[status] ?? status;
-  return <span className={clsx("text-xs font-medium", CRM[status])}>{label}</span>;
 }
 
 export function ago(iso: string | Date) {

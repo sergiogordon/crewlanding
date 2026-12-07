@@ -300,3 +300,49 @@
 @media (prefers-reduced-motion: no-preference) { .segmented [data-slot="segmented-control-indicator"] { transition: top .2s, left .2s, width .2s, height .2s; } .segmented [data-slot="segmented-control-indicator"][data-activation-direction="none"] { transition: none; } }
 [data-slot="scroll-area-scrollbar"] { display: flex; width: .5rem; padding: 1px; }
 [data-slot="scroll-area-thumb"] { flex: 1; border-radius: 9999px; background: var(--border); }
+
+/* Design studio: a dark drafting desk with paper on it. The plan sheet and the estimate
+   ticket keep the storefront's light theme; everything else sits on the desk. */
+.studio { --ink: #13221a; --cream: #f3eedd; --sage: #c5dc86; color: var(--cream); background: radial-gradient(80rem 36rem at 8% -12%, #2a4a38 0%, transparent 62%), radial-gradient(50rem 28rem at 104% 108%, #1e3d2e 0%, transparent 58%), var(--ink); box-shadow: 0 40px 90px -40px rgb(19 34 26 / .6); }
+.studio-eyebrow { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--sage); }
+.studio-sheet { border-radius: 18px; background: #faf6ea; color: #24352a; padding: .5rem; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5), 0 30px 60px -30px rgb(0 0 0 / .75); }
+.studio-panel { border-radius: 18px; border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .035); }
+.studio-ticket { border-radius: 18px; background: #faf6ea; color: var(--foreground); box-shadow: 0 30px 60px -30px rgb(0 0 0 / .75); }
+.studio-chip { min-height: 2rem; border-radius: 999px; border: 1px solid rgb(255 255 255 / .16); padding: 0 .8rem; font-size: .8125rem; color: rgb(243 238 221 / .82); transition: background-color .15s, border-color .15s, color .15s; }
+.studio-chip:hover:not(:disabled) { border-color: var(--sage); background: rgb(197 220 134 / .1); color: var(--cream); }
+.studio-chip:disabled { opacity: .45; cursor: not-allowed; }
+.studio-composer { display: flex; align-items: center; gap: .5rem; border-radius: 14px; border: 1px solid rgb(255 255 255 / .16); background: rgb(0 0 0 / .22); padding: .35rem .35rem .35rem 1rem; transition: border-color .15s, box-shadow .15s; }
+.studio-composer:focus-within { border-color: var(--sage); box-shadow: 0 0 0 4px rgb(197 220 134 / .14); }
+.studio-composer input { min-width: 0; flex: 1; background: transparent; font-size: 1rem; color: var(--cream); outline: none; }
+.studio-composer input::placeholder { color: rgb(243 238 221 / .4); }
+.studio-composer button { display: grid; width: 2.5rem; height: 2.5rem; flex: none; place-items: center; border-radius: 10px; background: var(--sage); color: var(--ink); transition: opacity .15s, transform .15s; }
+.studio-composer button:disabled { opacity: .35; }
+.studio-composer button:not(:disabled):active { transform: scale(.94); }
+.studio :is(.studio-chip, .studio-swatch, .studio-step, .studio-stone, .studio-composer button):focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.studio-swatch { width: 2.5rem; height: 2.5rem; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); transition: box-shadow .15s, transform .15s; }
+.studio-swatch:hover { transform: scale(1.06); }
+.studio-swatch[aria-checked="true"] { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 2px var(--ink), 0 0 0 4px var(--sage); }
+.studio-step { display: flex; width: 1.9rem; height: 2.5rem; align-items: flex-end; justify-content: center; border-radius: 8px; padding-bottom: .35rem; }
+.studio-step span { width: .7rem; border-radius: 999px; background: rgb(255 255 255 / .16); transition: background-color .2s; }
+.studio-step[data-on] span { background: var(--sage); }
+.studio-step:hover span { background: rgb(255 255 255 / .34); }
+.studio-step[data-on]:hover span { background: var(--sage); }
+.studio-stone { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; border-radius: 10px; border: 1px solid transparent; transition: border-color .15s, background-color .15s; }
+.studio-stone span { border-radius: 50% 46% 52% 44%; background: rgb(243 238 221 / .5); }
+.studio-stone:hover { background: rgb(255 255 255 / .06); }
+.studio-stone[aria-checked="true"] { border-color: var(--sage); background: rgb(197 220 134 / .12); }
+.studio-stone[aria-checked="true"] span { background: var(--cream); }
+.studio-field { display: block; height: 2.5rem; border-radius: 8px; border: 1px solid var(--input); background: #fffdf5; padding: 0 .7rem; font-size: 1rem; color: var(--foreground); outline: none; }
+.studio-field:focus { border-color: var(--ring); box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 16%, transparent); }
+.studio > div > .segmented, .studio .segmented { border-color: rgb(255 255 255 / .12); background: rgb(0 0 0 / .22); }
+.studio .segmented [data-slot="segmented-control-item"] { min-height: 2.25rem; padding: 0 .8rem; font-size: .8125rem; color: rgb(243 238 221 / .6); }
+.studio .segmented [data-slot="segmented-control-item"][data-checked], .studio .segmented [data-slot="segmented-control-item"][aria-checked="true"] { color: var(--ink); }
+.studio .segmented [data-slot="segmented-control-item"]:focus-visible { outline-color: var(--sage); }
+.studio .segmented [data-slot="segmented-control-indicator"] { background: var(--cream); box-shadow: none; }
+.studio-sheet .segmented { border-color: var(--border); background: #efead9; }
+.studio-sheet .segmented [data-slot="segmented-control-item"] { color: var(--muted-foreground); }
+.studio-sheet .segmented [data-slot="segmented-control-item"][data-checked], .studio-sheet .segmented [data-slot="segmented-control-item"][aria-checked="true"] { color: var(--foreground); }
+.studio-sheet .segmented [data-slot="segmented-control-indicator"] { background: #fffdf5; box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.plan-in { animation: plan-in .5s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes plan-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .plan-in { animation: none; } }
