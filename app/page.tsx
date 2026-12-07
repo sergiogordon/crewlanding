@@ -81,11 +81,11 @@ export default function Presentation() {
                 clear next step.
               </p>
               <div className="field-actions">
-                <a className="field-button" href="/sample-estimate">
-                  See a sample estimate <ArrowUpRight size={18} />
+                <a className="field-button" href={yard}>
+                  Explore the pilot <ArrowUpRight size={18} />
                 </a>
-                <a className="field-link" href="#pilot">
-                  Explore the pilot <ArrowRight size={17} />
+                <a className="field-link" href="/sample-estimate">
+                  See a sample estimate <ArrowRight size={17} />
                 </a>
               </div>
             </div>
