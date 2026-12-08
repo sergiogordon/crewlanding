@@ -25,24 +25,17 @@ How CrewLanding is put together, where things live, and why. The presentation is
 
 ```mermaid
 flowchart TD
-  H[Homeowner] --> P["Planner: Services → Photos → Design"]
-  P -->|photos via upload| B[(Vercel Blob)]
-  P <-->|chat and internal brief| V[Vercel Eve]
+  P["Services → Photos → Design"] <-->|conversation and brief| V[Vercel Eve]
   P -->|homeowner submits| Q["POST /api/quote"]
-  Q -->|save lead first| DB[(Neon Postgres)]
-  DB -->|lead and status reads| D[CrewLanding Leads dashboard]
-  Q -->|start| W[Durable quote workflow]
-  W --> S["1. Scope with AI Gateway"]
-  S --> C["2. Price from the owner's cost sheet"]
-  C -->|save priced estimate| DB
-  C --> I["3. Render concept with AI Gateway"]
-  I --> B
-  E["Estimate page"] -->|poll for progress and price| API["GET /api/estimate/:token"]
+  Q -->|save lead before workflow starts| DB[(Neon Postgres)]
+  DB --> D[CrewLanding Leads dashboard]
+  Q -->|start| W["Workflow: scope → price → render"]
+  W -->|save priced estimate| DB
+  W -->|save concept images| B[(Vercel Blob)]
+  Q -->|return estimate link| E[Estimate page]
+  E -->|poll for progress and price| API["GET /api/estimate/:token"]
   API --> DB
-  B -->|concept images| E
   E -->|visual-only edit| R[Saved concept revisions]
-  D -->|Mark contacted| F[Follow-up lane]
-  W -->|when follow-up is enabled| F
 ```
 
 ### The lead and estimate run
