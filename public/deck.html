@@ -281,10 +281,10 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
       <path class="wire" marker-end="url(#ah)" d="M313 148 V214"/><path class="wire" marker-end="url(#ah)" d="M565 148 V214"/><path class="wire" marker-end="url(#ah)" d="M740 148 V214"/>
       <path class="wire r" marker-end="url(#ahr)" d="M812 104 H890"/><path class="wire" marker-end="url(#ah)" d="M890 258 H814"/>
     </svg>
-    <div class="node" style="left:0;top:60px;width:154px"><b>Homeowner</b><span>yard photos or a short note</span></div>
-    <div class="node" style="left:202px;top:60px;width:222px"><b>Landscaper's site</b><span>Next.js 16 · quote form · Eve concierge</span></div>
-    <div class="node hot" style="left:494px;top:60px;width:318px"><b>Estimate run · Workflow</b><span>scope, price, render, show, remind</span></div>
-    <div class="node" style="left:202px;top:214px;width:222px"><b>Data</b><span>Neon Postgres · Vercel Blob</span></div>
+    <div class="node" style="left:0;top:60px;width:154px"><b>Homeowner</b><span>services, photos, design chat</span></div>
+    <div class="node" style="left:202px;top:60px;width:222px"><b>Landscaper's site</b><span>Next.js 16 · Eve in the quote form</span></div>
+    <div class="node hot" style="left:494px;top:60px;width:318px"><b>Estimate run · Workflow</b><span>scope → price → render</span></div>
+    <div class="node" style="left:202px;top:214px;width:222px"><b>Postgres → Leads dashboard</b><span>Vercel Blob for photos and renders</span></div>
     <div class="node" style="left:494px;top:214px;width:150px"><b>AI Gateway</b><span>vision, image, fallbacks</span></div>
     <div class="node" style="left:664px;top:214px;width:150px"><b>Pricing</b><span>plain code, cost sheet</span></div>
     <div class="node rust" style="left:890px;top:60px;width:240px"><b>Site visit + final price</b><span>the crew measures and confirms</span></div>
@@ -292,7 +292,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
   </div>
   <div class="three">
     <div class="rv" style="--i:4"><div class="label">Replace</div><p>The page-builder site, the inbox-only form and hand-typed first estimates.</p></div>
-    <div class="rv" style="--i:5"><div class="label">Connect</div><p>The supplier's price list, as a cost sheet the owner edits. Leads are saved for the owner.</p></div>
+    <div class="rv" style="--i:5"><div class="label">Connect</div><p>The supplier's price list becomes the owner's cost sheet. Leads are saved in Postgres and shown in the CrewLanding dashboard.</p></div>
     <div class="rv" style="--i:6"><div class="label rust">Stays outside</div><p>The site visit and the final price, plus DNS, Google Business Profile and ads.</p></div>
   </div>
   <div class="foot"><span>CREWLANDING</span><span>3</span></div>
@@ -303,8 +303,8 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
   <div class="eyebrow rv">Vercel choices</div>
   <h1 class="rv" style="--i:1">Three picks, each removing work we'd otherwise build</h1>
   <div class="picks">
-    <div class="card rv" style="--i:2"><div class="label">01 · Eve + AI Gateway</div><h3>A concierge with one tool</h3><p>The Eve agent turns "black mulch" into a validated design change through a single tool. AI Gateway routes it and the photo models, with fallbacks.</p><p class="rep">Replaces: a hand-built agent loop, provider keys and failover code.</p></div>
-    <div class="card rv" style="--i:3"><div class="label">02 · Workflow</div><h3>Estimates that finish</h3><p>Each request is one durable run: scope, price, draw and show the estimate, then remind the owner to follow up. Each AI call is its own step.</p><p class="rep">Replaces: a queue, a cron and a hand-built state machine.</p></div>
+    <div class="card rv" style="--i:2"><div class="label">01 · Eve + AI Gateway</div><h3>A concierge with one tool</h3><p>Eve gathers design intent in the quote form. Its briefing tool captures “black mulch.” The homeowner submits. AI Gateway routes the model calls.</p><p class="rep">Replaces: a hand-built agent loop, provider keys and failover code.</p></div>
+    <div class="card rv" style="--i:3"><div class="label">02 · Workflow</div><h3>Estimates that finish</h3><p>Each quote runs in durable steps: scope, price, then render. The estimate page polls and can show the range before the image is ready.</p><p class="rep">Replaces: a queue, a cron and a hand-built state machine.</p></div>
     <div class="card rv" style="--i:4"><div class="label">03 · Next.js 16 on Vercel</div><h3>A fast, editable site</h3><p>The storefront is cached with 'use cache' and refreshed on Publish with updateTag. Preview Deployments let us check changes before release.</p><p class="rep">Replaces: the page-builder site and its release process.</p></div>
   </div>
   <div class="band night rv" style="--i:5;margin-top:22px"><span class="label">The rule</span>The model scopes the job. Code prices it from the owner's cost sheet, so the owner can defend every dollar.</div>
@@ -346,7 +346,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
     <div class="card rv" style="--i:4"><div class="label">Pilot target</div><strong>&lt; 1 hr</strong><span>Human callback after an estimate</span></div>
   </div>
   <div class="band night rv" style="--i:5;margin-top:32px"><span class="label">The crew decides</span>Concepts aren’t construction plans. The crew confirms the final price on site.</div>
-  <p class="fine rv" style="--i:6">These are pilot targets, not measured results.</p>
+  <p class="fine rv" style="--i:6">Targets, not measured results. Proposed rollout control: hold high-value estimates for owner approval.</p>
   <div class="foot"><span>CREWLANDING</span><span>6</span></div>
 </section>
 
@@ -378,7 +378,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
       <div class="links">
         <a class="rv" style="--i:2" href="https://crewlanding.sergiogordon.us" target="_blank" rel="noopener"><div class="label">Landing page</div><span>crewlanding.sergiogordon.us</span></a>
         <a class="rv" style="--i:3" href="https://brazos-valley.crewlanding.sergiogordon.us/#quote" target="_blank" rel="noopener"><div class="label">Demo landscaper</div><span>brazos-valley.crewlanding.sergiogordon.us</span></a>
-        <a class="rv" style="--i:4" href="https://github.com/sergiogordon/site-builder" target="_blank" rel="noopener"><div class="label">Repo</div><span>github.com/sergiogordon/site-builder</span></a>
+        <a class="rv" style="--i:4" href="https://github.com/sergiogordon/crewlanding" target="_blank" rel="noopener"><div class="label">Repo</div><span>github.com/sergiogordon/crewlanding</span></a>
       </div>
     </div>
     <div class="steps" style="margin-top:24px">
@@ -405,7 +405,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
     <div class="l rv" style="--i:3">
       <b>LIVE</b><a href="https://crewlanding.sergiogordon.us" target="_blank" rel="noopener">crewlanding.sergiogordon.us</a>
       <b>DEMO</b><a href="https://brazos-valley.crewlanding.sergiogordon.us/#quote" target="_blank" rel="noopener">brazos-valley.crewlanding.sergiogordon.us</a>
-      <b>REPO</b><a href="https://github.com/sergiogordon/site-builder" target="_blank" rel="noopener">github.com/sergiogordon/site-builder</a>
+      <b>REPO</b><a href="https://github.com/sergiogordon/crewlanding" target="_blank" rel="noopener">github.com/sergiogordon/crewlanding</a>
     </div>
   </div>
   <div class="by"><span></span><span style="color:var(--leaf)">SERGIO GORDON</span></div>

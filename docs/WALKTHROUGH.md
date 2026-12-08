@@ -1,6 +1,6 @@
 # Walkthrough
 
-How CrewLanding is put together, where things live, and why. The customer-facing version of this story is the presentation page at the app's root (`app/page.tsx`).
+How CrewLanding is put together, where things live, and why. The presentation is the [public deck](https://crewlanding.sergiogordon.us/deck), served from [`public/deck.html`](../public/deck.html).
 
 ## 1. Customer, problem, current stack
 
@@ -24,39 +24,30 @@ How CrewLanding is put together, where things live, and why. The customer-facing
 ## 2. Architecture
 
 ```mermaid
-flowchart LR
-  H[Homeowner] -->|photos + note| S[Tenant site]
-  S -->|resized in browser, BotID| U[/api/quote/upload/]
-  U --> B[(Blob)]
-  S -->|fetch + BotID| Q[/api/quote/]
-  Q -->|lead saved first| DB[(Neon Postgres)]
-  Q -->|start| W[Workflow: one run per lead]
-  W -->|vision: typed scope| G[AI Gateway]
-  W -->|image edit: concept| G
-  W -->|price in code| CS[Cost sheet rows]
-  W -->|estimate ready| E[/e/token estimate page/]
-  W -->|sleep, hook, nudge| O[Owner]
-  A[Agency] --> D[Dashboard]
-  D -->|five answers, streamed| G
-  D -->|Publish: updateTag tenant:id| S
-  D -->|Mark contacted: resumeHook| W
-  V[Visitor] -->|host| P[proxy.ts] -->|rewrite /s/id| S
+flowchart TD
+  P["Services → Photos → Design"] <-->|conversation and brief| V[Vercel Eve]
+  P -->|homeowner submits| Q["POST /api/quote"]
+  Q -->|save lead before workflow starts| DB[(Neon Postgres)]
+  DB --> D[CrewLanding Leads dashboard]
+  Q -->|start| W["Workflow: scope → price → render"]
+  W -->|save priced estimate| DB
+  W -->|save concept images| B[(Vercel Blob)]
+  Q -->|return estimate link| E[Estimate page]
+  E -->|poll for progress and price| API["GET /api/estimate/:token"]
+  API --> DB
+  E -->|visual-only edit| R[Saved concept revisions]
 ```
 
-### The lead run (`workflows/quote-follow-up.ts`)
+### The lead and estimate run
 
-`app/api/quote/route.ts` checks BotID, validates, saves the lead and attaches its photos, then calls `start(quoteFollowUp, [id])`. If the workflow can't start, the lead is still in the dashboard.
+1. **Gather design intent.** In [Services → Photos → Design](../components/quote/quote-intake.tsx), Eve asks follow-up questions. The [planner](../components/quote/planner-concierge.tsx) uses `update_project_brief` to capture intent and combines the internal summary with the visitor’s notes. Eve neither submits the form nor sets the price.
+2. **Save and start.** The homeowner submits the quote. [`POST /api/quote`](../app/api/quote/route.ts) validates it with BotID and the form schema, saves the lead in Postgres, attaches the photos, then starts [the Workflow run](../workflows/quote-follow-up.ts). The lead is already available to the [CrewLanding dashboard](../lib/lead-feed.ts) if starting the workflow fails. There’s no external CRM handoff in the assessment.
+3. **Scope.** [`readAndScope()`](../lib/estimate/ai.ts) uses the note and up to three photos. The model sees allowed SKUs, units and item descriptions, not prices, and returns a typed scope with quantities and assumptions.
+4. **Price, then render.** [`priceScope()`](../lib/estimate/pricing.ts) prices each line from the cost-sheet snapshot. Materials use quantity × unit cost × (1 + markup); labor uses quantity × minutes per unit ÷ 60 × crew rate. The workflow saves pricing before drawing concepts in parallel. A failed rendering is skipped and doesn’t remove the priced estimate.
+5. **Show progress and allow edits.** The [estimate page](../components/estimate/estimate-live.tsx) polls its status endpoint and can show the price range during rendering and the line items when the estimate is ready. A [visual revision](../app/api/estimate/%5Btoken%5D/revisions/route.ts) edits the selected concept image and saves a version. It leaves the itemized price unchanged. The public demo shows the estimate on-screen and never sends a customer email.
+6. **Follow up when enabled.** This runs alongside the estimate, not after rendering. The owner can mark the lead contacted in the dashboard. If the configured window elapses first, the workflow marks it overdue and nudges the owner, then can close it as stale. The workflow records lead events in Postgres for the dashboard timeline.
 
-The run:
-
-0. **Notify the owner.** One outbox row per `(quote, kind)`, so a retried step can't notify twice.
-2. **Scope from photos.** `readAndScope()` (`lib/estimate/ai.ts`) sends up to three photos to a vision model with the owner's cost sheet (SKU, item, unit, no prices). `Output.object` with a Zod schema whose `sku` field is an enum of that sheet's SKUs. The result is what the model sees, a plan, line items with quantities and a reason for each, and assumptions.
-3. **Draw the concept** (landscaping). `renderConcept()` hands the customer's own photo and the scope to an image model that edits it in place. One step per photo, in parallel. A rendering that fails is skipped; it never blocks the estimate.
-4. **Price from the cost sheet.** `priceScope()` (`lib/estimate/pricing.ts`) is a pure function: `materials = qty × unit cost × (1 + markup)`, `labor = qty × minutes per unit ÷ 60 × crew rate`. Unknown SKUs are dropped, quantities are capped, and the customer sees a range.
-5. **Send.** The estimate page (`/e/<token>`) flips from live progress to the estimate; with real contacts enabled it is also emailed.
-6. **Wait** for whichever comes first: the owner pressing **Mark contacted** (`resumeHook`) or the follow-up window (`sleep`). If the window passes, mark overdue, nudge the owner once, wait again, then close as stale.
-
-Every step writes a `lead_events` row. The Leads tab (`components/dashboard/leads-live.tsx`) renders those rows as two lanes: customer and follow-up.
+Vercel OIDC is separate from lead handling: the [Eve channel](../agent/channels/eve.ts) accepts it for service-to-service authentication, and [AI Gateway availability](../lib/estimate/ai.ts) supports Vercel-provided identity. The homeowner’s planner uses a short-lived token instead.
 
 ### Onboarding (`app/api/draft/route.ts`)
 
@@ -91,23 +82,23 @@ Postgres is the source of truth. The schema is applied idempotently on first que
 - **Photos are resized in the browser; videos become three still frames.** Small uploads on a weak signal, small model input, and video never leaves the device.
 - **One shared app, not a project per client.** Clients differ in content, theme and cost sheet, not code.
 - **Routing identifies, it doesn't authorize.** Every dashboard read and write takes the org from the signed session (`tenantForSession`).
-- **Sample contact in the public demo.** The server substitutes it , so a public form never stores a stranger's details or sends email. `DEMO_REAL_CONTACT=true` turns on real contacts for a private rehearsal.
+- **Optional contact in the public demo.** The two seeded showcase tenants let visitors leave contact fields blank, and demo submissions never send outbound email. Other tenants validate required contact fields. See [the contact rules](../lib/contact.ts).
 - **Demo sign-in instead of an identity provider.** The session boundary is one module (`lib/auth.ts`).
 
 ## 5. Rollout plan
 
 1. **Preview:** every branch gets a Preview Deployment; validate with the two demo businesses.
 2. **Shadow:** run the new form beside the current site. Estimates go to the owner only, who grades scope and price.
-3. **Canary:** send estimates to real customers for one service, with a price cap above which the estimate is held for the owner.
+3. **Canary:** open one service to real customers. Holding high-value estimates for owner approval is a proposed rollout control, not implemented in the assessment.
 4. **Cut over:** point the domain at Vercel; add further clients in batches.
 5. **Roll back:** repoint DNS. Every lead was saved in Postgres throughout.
 
 ## 6. Success measures
 
-- **Business:** median lead-to-estimate under five minutes; every lead saved with its estimate; callback inside the follow-up window; estimate-to-site-visit rate.
+- **Pilot targets, not measured results:** a first estimate in under five minutes and a human callback in under one hour after the estimate. Also track saved leads and the estimate-to-site-visit rate.
 - **Technical:** estimate still sent when a model is slow or down; exactly one lead per submission after retries; publish refreshes one tenant only; AI cost per tenant visible in Gateway tags.
 
-The presentation page labels its dollar figure as a scenario and its targets as targets.
+The [deck](https://crewlanding.sergiogordon.us/deck) presents these as pilot targets, not guarantees. The callback target is a measure of the crew’s response, not a promise that the demo places a call.
 
 ## 7. Limitations and risks
 
@@ -124,5 +115,5 @@ The presentation page labels its dollar figure as a scenario and its targets as 
 - Built with AI coding agents (Claude Code, and Codex for an earlier design pass), checked against the installed Next.js 16.5, AI SDK 7 and Workflow docs in `node_modules`.
 - Every model response is parsed with a Zod schema; the scope schema's SKU field is an enum of the tenant's own cost sheet, so the model cannot return an item that doesn't exist.
 - Pricing is deterministic code with no model in the loop.
-- `AI_FORCE_FALLBACK=1` exercises the template paths; 
+- `AI_FORCE_FALLBACK=1` exercises the template paths.
 - Verified locally in a browser: quote with sample photos to estimate, streamed onboarding to publish, cost sheet edit.
