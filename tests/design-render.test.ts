@@ -192,3 +192,20 @@ test("no business name shown to visitors carries '(demo)'", async () => {
   assert.match(rows[0].business_name, /demo/);
   assert.equal(displayBusinessName(rows[0].business_name), "Old Name");
 });
+
+test("explicit model choice cannot reuse another model’s cached image or silently call a fallback", async () => {
+  const request = { ...input("tr1"), design: design({ mulch: "black", color: 3, area: 390 }) };
+  const gpt = deps(async () => RESULT);
+  const first = await dr.renderDesignOnPhoto({ ...request, imageModel: "openai/gpt-image-2.6-flare" as const }, gpt.deps);
+  assert.equal(first.status, "ready");
+  assert.deepEqual(gpt.calls, ["openai/gpt-image-2.6-flare"]);
+
+  const grok = deps(async () => null);
+  const failed = await dr.renderDesignOnPhoto({ ...request, imageModel: "spacexai/grok-imagine-image-2.0" as const }, grok.deps);
+  assert.equal(failed.status, "unavailable");
+  assert.deepEqual(grok.calls, ["spacexai/grok-imagine-image-2.0"]);
+  const repeat = deps(async () => { throw new Error("cache should win"); });
+  const cached = await dr.renderDesignOnPhoto({ ...request, imageModel: "openai/gpt-image-2.6-flare" as const }, repeat.deps);
+  assert.ok(cached.status === "ready" && cached.cached);
+  assert.deepEqual(repeat.calls, []);
+});

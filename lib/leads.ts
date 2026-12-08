@@ -20,6 +20,7 @@ export type QuoteRow = {
   accepted_at: string | null;
   /** The designer concierge's design selections, when the quote came from it. */
   concierge_design?: unknown;
+  requested_image_model?: string | null;
 };
 
 export type LeadEvent = { id: number; quote_id: string; type: string; detail: string | null; at: string };

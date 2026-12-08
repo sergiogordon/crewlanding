@@ -123,3 +123,17 @@ test("a local quote rendering can resolve its cache alias but not another busine
   assert.equal(await loadMediaBytes("r_private"), null);
   assert.equal(await loadMediaBytes("r_foreign"), null);
 });
+
+test("same-image same-text retries coalesce, but changing models makes a different revision", async () => {
+  const lib = await import("../lib/estimate/concept-store");
+  const quote = (await rev.revisionQuote(rootToken))!;
+  const instructions = "Add yellow flowers beside the path.";
+  const first = await lib.reserveConceptEdit(quote, "r_original", "r_original", instructions, "openai/gpt-image-2.6-flare");
+  assert.ok(first.created && first.version);
+  const repeat = await lib.reserveConceptEdit(quote, "r_original", "r_original", instructions, "openai/gpt-image-2.6-flare");
+  assert.equal(repeat.version?.id, first.version.id);
+  await lib.finishConceptEdit(quote, first.version.id, { reason: "No image from the selected model." });
+  const alternate = await lib.reserveConceptEdit(quote, "r_original", "r_original", instructions, "google/gemini-nano-banana-3");
+  assert.ok(alternate.created && alternate.version);
+  assert.notEqual(alternate.version.id, first.version.id);
+});

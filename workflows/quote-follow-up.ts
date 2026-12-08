@@ -204,9 +204,11 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
   const { renderConcept, gatewayAvailable } = await import("@/lib/estimate/ai");
   const { loadMediaBytes, saveMedia } = await import("@/lib/estimate/media");
   const { sampleAfterFor } = await import("@/lib/estimate/samples");
+  const { isImageModel } = await import("@/lib/estimate/image-models");
 
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
+  const imageModel = isImageModel(q.requested_image_model) ? q.requested_image_model : undefined;
   const renderId = `r_${quoteId}_${index}`; // stable: a retried step overwrites, never duplicates
   if (await one("select 1 from media where id = $1", [renderId])) return;
 
@@ -227,7 +229,7 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
       await logEvent(quoteId, "render_skipped", "Photo could not be read");
       return;
     }
-    const r = await renderDesignOnPhoto({ photo: original, design, tenantId: q.t.id, orgId: q.t.org_id });
+    const r = await renderDesignOnPhoto({ photo: original, design, tenantId: q.t.id, orgId: q.t.org_id, imageModel });
     if (r.status === "unavailable") {
       await logEvent(quoteId, "render_skipped", r.reason);
       return;
@@ -246,7 +248,7 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
   // demo still shows the full experience, labeled as a sample.
   const prompt = (draft?.renderPrompt as string | undefined)?.trim();
   if (!gatewayAvailable() || !prompt) {
-    const sample = sampleAfterFor(src?.label);
+    const sample = imageModel ? null : sampleAfterFor(src?.label);
     if (sample) {
       await query(
         `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,'image/jpeg',$5,$6) on conflict (id) do nothing`,
@@ -264,7 +266,7 @@ async function drawConcept(quoteId: string, photoId: string, index: number) {
     await logEvent(quoteId, "render_skipped", "Photo could not be read");
     return;
   }
-  const r = await renderConcept({ photo, prompt, ctx: { orgId: q.t.org_id, tenantId: q.t.id } });
+  const r = await renderConcept({ photo, prompt, imageModel, ctx: { orgId: q.t.org_id, tenantId: q.t.id } });
   if ("error" in r) {
     await logEvent(quoteId, "render_skipped", r.error);
     return;

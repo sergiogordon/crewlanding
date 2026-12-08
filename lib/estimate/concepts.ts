@@ -4,6 +4,7 @@ export type ConceptVersion = {
   createdAt: string;
   sourceId: string | null;
   instructions: string | null;
+  imageModel?: string | null;
   url: string | null;
   status: "pending" | "ready" | "unavailable";
   reason: string | null;

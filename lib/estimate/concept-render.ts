@@ -2,9 +2,10 @@ import { conceptEditPrompt } from "./concepts";
 import { FRESH_PREVIEW_CAP_PER_HOUR } from "./design-render";
 import { loadMediaBytes, saveMedia } from "./media";
 import { one } from "@/lib/db";
+import { imageModelChain, type ImageModel } from "./image-models";
 import type { RevisionQuote } from "./revisions";
 
-export async function editConceptImage(quote: RevisionQuote, versionId: string, sourceMediaId: string, instructions: string): Promise<{ mediaId: string } | { reason: string }> {
+export async function editConceptImage(quote: RevisionQuote, versionId: string, sourceMediaId: string, instructions: string, imageModel?: ImageModel): Promise<{ mediaId: string } | { reason: string }> {
   const ai = await import("./ai");
   if (!ai.gatewayAvailable()) return { reason: "Image editing is not available right now." };
   if ((await ai.estimateBudgetLeft(quote.org_id)) <= 0) return { reason: "Today's rendering allowance has been used." };
@@ -19,11 +20,11 @@ export async function editConceptImage(quote: RevisionQuote, versionId: string, 
   // Only the exact selected rendering is passed in. Same model chain as the
   // original estimate, one primary attempt and one fallback, no automatic retries.
   const ctx = { orgId: quote.org_id, tenantId: quote.tenant_id };
-  for (const model of [ai.RENDER_MODEL(), ...ai.RENDER_FALLBACKS().slice(0, 1)]) {
+  for (const model of imageModelChain(imageModel, [ai.RENDER_MODEL(), ...ai.RENDER_FALLBACKS().slice(0, 1)])) {
     const image = await ai.editWithModel(model, source, prompt, ctx, { timeoutMs: 50_000, retries: 0 }).catch(() => null);
     if (!image) continue;
     const saved = await saveMedia({ id: `concept_${versionId}`, tenantId: quote.tenant_id, quoteId: null, kind: "render", bytes: image.bytes, contentType: image.contentType, label: model });
     return { mediaId: saved.id };
   }
-  return { reason: "The rendering service couldn't make that edit. Your original and earlier versions are still saved." };
+  return { reason: imageModel ? "The selected image model couldn’t make that edit. Try another model. Your earlier versions are still saved." : "The rendering service couldn't make that edit. Your original and earlier versions are still saved." };
 }

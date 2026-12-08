@@ -1,4 +1,5 @@
 import { query, newId } from "./db";
+import type { ImageModel } from "./estimate/image-models";
 
 /**
  * Request-level idempotency for POST /api/quote.
@@ -25,6 +26,7 @@ export type NewQuote = {
   address: string | null;
   design: unknown | null;
   idempotencyKey: string | null;
+  imageModel?: ImageModel;
 };
 
 export type CreatedQuote = { id: string; token: string; created: boolean };
@@ -40,11 +42,11 @@ export type CreatedQuote = { id: string; token: string; created: boolean };
 export async function createQuoteOnce(q: NewQuote): Promise<CreatedQuote> {
   const id = newId("q");
   const rows = await query<{ id: string; token: string }>(
-    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address, concierge_design, idempotency_key)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    `insert into quote_requests (id, tenant_id, name, phone, email, service, message, token, address, concierge_design, idempotency_key, requested_image_model)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      on conflict (tenant_id, idempotency_key) where idempotency_key is not null do nothing
      returning id, token`,
-    [id, q.tenantId, q.name, q.phone, q.email, q.service, q.message, q.token, q.address, q.design ? JSON.stringify(q.design) : null, q.idempotencyKey],
+    [id, q.tenantId, q.name, q.phone, q.email, q.service, q.message, q.token, q.address, q.design ? JSON.stringify(q.design) : null, q.idempotencyKey, q.imageModel ?? null],
   );
   if (rows[0]) return { id: rows[0].id, token: rows[0].token, created: true };
   const existing = await query<{ id: string; token: string }>(
