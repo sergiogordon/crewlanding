@@ -129,6 +129,7 @@ alter table quote_requests add column if not exists estimate_status text not nul
 alter table quote_requests add column if not exists estimate_sent_at timestamptz;
 alter table quote_requests add column if not exists accepted_at timestamptz;
 alter table quote_requests add column if not exists concierge_design jsonb;
+alter table quote_requests add column if not exists requested_image_model text;
 create unique index if not exists quote_requests_token_idx on quote_requests(token);
 alter table quote_requests add column if not exists idempotency_key text;
 alter table quote_requests add column if not exists workflow_claimed_at timestamptz;

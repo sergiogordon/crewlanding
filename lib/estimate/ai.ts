@@ -5,6 +5,7 @@ import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
 import { splitQuoteServices } from "@/lib/quote-services";
 import type { CostItem } from "./pricing";
+import { DEFAULT_IMAGE_MODEL, imageModelChain, type ImageModel } from "./image-models";
 import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 
 /**
@@ -26,7 +27,7 @@ export const VISION_MODEL = () => process.env.AI_VISION_MODEL || "google/gemini-
 export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "openai/gpt-5-mini").split(",").map((s) => s.trim()).filter(Boolean);
 // Nano Banana 3 edits the source photo through the Gemini chat-image path.
 // Keep the existing Gemini fallbacks and allow an explicit model override.
-export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-nano-banana-3";
+export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || DEFAULT_IMAGE_MODEL;
 export const RENDER_FALLBACKS = () =>
   (process.env.AI_RENDER_FALLBACK_MODELS || "google/gemini-3.1-flash-image,google/gemini-2.5-flash-image").split(",").map((m) => m.trim()).filter(Boolean);
 /** Gemini returns images from a chat-style call; everything else is a dedicated image model. */
@@ -203,20 +204,20 @@ export async function checkYardPhoto(photo: Photo, ctx: { orgId: string; tenantI
 }
 
 /** Redraws the customer's own photo with the plan applied. One retry on a second model. */
-export async function renderConcept(input: { photo: Photo; prompt: string; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
+export async function renderConcept(input: { photo: Photo; prompt: string; imageModel?: ImageModel; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
   if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
   if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
   const instruction = `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.`;
-  for (const model of [RENDER_MODEL(), ...RENDER_FALLBACKS()]) {
+  for (const model of imageModelChain(input.imageModel, [RENDER_MODEL(), ...RENDER_FALLBACKS()])) {
     try {
-      const out = await editWithModel(model, input.photo, instruction, input.ctx);
+      const out = await editWithModel(model, input.photo, instruction, input.ctx, input.imageModel ? { retries: 0 } : undefined);
       if (out) return { ...out, model };
     } catch (err) {
       last = err instanceof Error ? err.message.slice(0, 200) : "image model error";
     }
   }
-  return { error: last };
+  return { error: input.imageModel ? "The selected image model could not create a rendering." : last };
 }
 
 /** Image models return multi-megabyte PNGs. Re-encode for the web; if sharp isn't available, keep the original. */

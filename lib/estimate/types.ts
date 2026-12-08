@@ -84,6 +84,7 @@ export type EstimateView = {
   source: "ai" | "template" | "design" | null;
   model: string | null;
   renderModel: string | null;
+  requestedImageModel?: string | null;
   steps: { type: string; at: string; detail: string | null }[];
   /** Partial results as each step finishes; null before the scope exists or if the estimate failed. */
   preview: EstimatePreview | null;

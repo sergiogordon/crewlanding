@@ -84,3 +84,11 @@ test("a claim that never produced a run goes stale and can be taken again; a rec
   assert.equal(await idem.quoteInitialized(b.id), true);
   assert.equal(await idem.claimWorkflowStart(b.id), false);
 });
+
+test("a quote retry cannot overwrite the image model chosen for the original workflow", async () => {
+  const key = "key-image-model-test";
+  const first = await idem.createQuoteOnce({ ...quote("tq1", key), imageModel: "openai/gpt-image-2.6-flare" });
+  const repeat = await idem.createQuoteOnce({ ...quote("tq1", key), imageModel: "google/gemini-nano-banana-3" });
+  assert.equal(repeat.id, first.id);
+  assert.equal((await q.one<{ requested_image_model: string }>("select requested_image_model from quote_requests where id = $1", [first.id]))?.requested_image_model, "openai/gpt-image-2.6-flare");
+});

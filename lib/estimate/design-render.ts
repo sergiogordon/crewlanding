@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { one } from "@/lib/db";
 import { buildRenderPrompt, renderSignature, RENDER_PROMPT_VERSION, type Design } from "@/lib/concierge/design";
 import { saveMedia } from "./media";
+import { imageModelChain, type ImageModel } from "./image-models";
 
 /**
  * The one place a concierge design becomes a picture of the visitor's own yard.
@@ -57,9 +58,9 @@ async function defaultDeps(): Promise<RenderDeps> {
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 
 /** Stable id for "this design drawn on this photo, for this business". */
-export function renderCacheKey(input: { tenantId: string; photoBytes: Uint8Array; design: Design }) {
+export function renderCacheKey(input: { tenantId: string; photoBytes: Uint8Array; design: Design; imageModel?: ImageModel }) {
   const sig = JSON.stringify(renderSignature(input.design));
-  return sha256(`v${RENDER_PROMPT_VERSION}|${input.tenantId}|${sha256(input.photoBytes)}|${sig}`).slice(0, 40);
+  return sha256(`v${RENDER_PROMPT_VERSION}|${input.tenantId}|${sha256(input.photoBytes)}|${sig}${input.imageModel ? `|model:${input.imageModel}` : ""}`).slice(0, 40);
 }
 export const cacheMediaId = (key: string) => `rd_${key}`;
 
@@ -82,10 +83,10 @@ const verdicts = new Map<string, "yard" | "not_yard">();
 const inFlight = new Map<string, Promise<DesignRender>>();
 
 export async function renderDesignOnPhoto(
-  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; /** Refuse to spend on a fresh drawing past the per-hour cap. */ capFresh?: boolean },
+  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; imageModel?: ImageModel; /** Refuse to spend on a fresh drawing past the per-hour cap. */ capFresh?: boolean },
   depsOverride?: Partial<RenderDeps>,
 ): Promise<DesignRender> {
-  const key = renderCacheKey({ tenantId: input.tenantId, photoBytes: input.photo.bytes, design: input.design });
+  const key = renderCacheKey({ tenantId: input.tenantId, photoBytes: input.photo.bytes, design: input.design, imageModel: input.imageModel });
   const pending = inFlight.get(key);
   if (pending) return pending; // two callers asking for the same drawing share one model call
   const run = draw(key, input, depsOverride).finally(() => inFlight.delete(key));
@@ -95,7 +96,7 @@ export async function renderDesignOnPhoto(
 
 async function draw(
   key: string,
-  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; capFresh?: boolean },
+  input: { photo: { bytes: Uint8Array; contentType: string }; design: Design; tenantId: string; orgId: string; imageModel?: ImageModel; capFresh?: boolean },
   depsOverride?: Partial<RenderDeps>,
 ): Promise<DesignRender> {
   const mediaId = cacheMediaId(key);
@@ -125,7 +126,7 @@ async function draw(
   if (verdict === "not_yard") return { status: "unavailable", reason: NOT_A_YARD_REASON, code: "not_a_yard" };
   const prompt = editInstruction(input.design);
   let reason = "The model returned no image.";
-  for (const model of deps.models().slice(0, 2)) {
+  for (const model of imageModelChain(input.imageModel, deps.models().slice(0, 2))) {
     try {
       const out = await deps.edit(model, photo, prompt, ctx, { timeoutMs: deps.timeoutMs, retries: 0 });
       if (!out) { reason = "The model returned no image."; continue; }

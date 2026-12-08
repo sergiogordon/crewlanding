@@ -10,6 +10,7 @@ import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/concierge/design";
 import { formatQuoteServices, MAX_QUOTE_SERVICES, orderedQuoteServices } from "@/lib/quote-services";
 import { claimWorkflowStart, createQuoteOnce, parseIdempotencyKey, quoteInitialized } from "@/lib/quote-idempotency";
+import { IMAGE_MODEL_IDS, hasImageModelPicker } from "@/lib/estimate/image-models";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 // WALKTHROUGH: the entry point of quote -> estimate -> lead saved for the business.
@@ -29,6 +30,7 @@ const QuoteSchema = z.object({
   address: z.string().max(400).optional(),
   mediaIds: z.array(z.string().regex(/^m_[a-z0-9]+$/)).max(4).optional(),
   design: z.record(z.string().max(20), z.unknown()).refine((o) => Object.keys(o).length <= 12, "Invalid design.").optional(), // designer concierge selections, validated by parseDesign
+  imageModel: z.enum(IMAGE_MODEL_IDS, { error: "Choose an image model from the list." }).optional(),
   idempotencyKey: z.string().optional(), // one per submission; repeats return the first quote (lib/quote-idempotency.ts)
   company: z.string().optional(), // honeypot
 });
@@ -91,6 +93,10 @@ export async function POST(req: Request) {
   // them for a landscaping site. The estimate is then priced from these, not re-guessed.
   const design = q.design && treatment === "landscaping" ? parseDesign(q.design) : null;
 
+  if (q.imageModel && (!hasImageModelPicker(tenant.id) || treatment !== "landscaping" || !q.mediaIds?.length)) {
+    return NextResponse.json({ error: "Image model selection is only available with a photo in the landscaping demo." }, { status: 400 });
+  }
+
   // The estimate token is the
   // customer's unguessable link to /e/<token>. Design is stored as JSON so the workflow
   // can reprice from it later instead of trusting a number from the browser.
@@ -99,7 +105,7 @@ export async function POST(req: Request) {
   const token = newEstimateToken();
   const saved = await createQuoteOnce({
     tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email || null, service, message: q.message || null,
-    token, address: contact.address || null, design, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
+    token, address: contact.address || null, design, imageModel: q.imageModel, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
   });
   const id = saved.id;
   const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };

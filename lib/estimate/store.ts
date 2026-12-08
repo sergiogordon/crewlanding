@@ -79,6 +79,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
     source: est?.source ?? null,
     model: est?.model ?? null,
     renderModel: est?.render_model ?? null,
+    requestedImageModel: q.requested_image_model ?? null,
     steps: events.map((e) => ({ type: e.type, at: new Date(e.at).toISOString(), detail: e.detail })),
   };
 }

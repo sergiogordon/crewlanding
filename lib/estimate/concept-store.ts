@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { newId, one, query, transaction } from "@/lib/db";
+import type { ImageModel } from "./image-models";
 import type { ConceptVersion } from "./concepts";
 import type { RevisionQuote } from "./revisions";
 
@@ -11,7 +12,7 @@ const asVersion = ({ created_at, source_id, ...rest }: VersionRow): ConceptVersi
 });
 
 const EDITS = `select x.id, 'edit' as kind, x.created_at, x.source_key as source_id, x.instructions,
-  m.url, case when x.status = 'pending' and x.created_at <= now() - interval '3 minutes' then 'unavailable'
+  m.url, m.label as "imageModel", case when x.status = 'pending' and x.created_at <= now() - interval '3 minutes' then 'unavailable'
     when x.status = 'ready' and m.url is null then 'unavailable' else x.status end as status,
   case when x.status = 'pending' and x.created_at <= now() - interval '3 minutes'
     then 'The edit timed out. The source rendering is still saved.' else x.reason end as reason
@@ -52,8 +53,8 @@ async function editBy(quote: RevisionQuote, clause: "edit_key" | "id", value: st
   return row ? asVersion(row) : null;
 }
 
-export async function reserveConceptEdit(quote: RevisionQuote, sourceKey: string, sourceMedia: string, instructions: string) {
-  const key = createHash("sha256").update(JSON.stringify([sourceKey, instructions.trim()])).digest("hex");
+export async function reserveConceptEdit(quote: RevisionQuote, sourceKey: string, sourceMedia: string, instructions: string, imageModel?: ImageModel) {
+  const key = createHash("sha256").update(JSON.stringify([sourceKey, instructions.trim(), ...(imageModel ? [imageModel] : [])])).digest("hex");
   const id = newId("edit");
   const [, reserved] = await transaction([
     { text: "select id from quote_requests where id = $1 for update", params: [quote.id] },
