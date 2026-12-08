@@ -24,11 +24,9 @@ import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 // from AI_PRIMARY_MODEL (site drafting) on purpose.
 export const VISION_MODEL = () => process.env.AI_VISION_MODEL || "google/gemini-2.5-flash";
 export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "openai/gpt-5-mini").split(",").map((s) => s.trim()).filter(Boolean);
-// Decision: GPT Image 2.6 Flare draws the "after" (sharper materials and
-// plants than Gemini on the same photo), and the Gemini image models follow
-// it. Gemini is served under zero data retention and is the only option if a
-// team requires ZDR, so it stays in the chain as the fallback.
-export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "openai/gpt-image-2.6-flare";
+// Nano Banana 3 edits the source photo through the Gemini chat-image path.
+// Keep the existing Gemini fallbacks and allow an explicit model override.
+export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-nano-banana-3";
 export const RENDER_FALLBACKS = () =>
   (process.env.AI_RENDER_FALLBACK_MODELS || "google/gemini-3.1-flash-image,google/gemini-2.5-flash-image").split(",").map((m) => m.trim()).filter(Boolean);
 /** Gemini returns images from a chat-style call; everything else is a dedicated image model. */
