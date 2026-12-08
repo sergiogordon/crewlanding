@@ -119,6 +119,48 @@ h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin-top:12px;font-we
 
 
 /* Technical trace and pilot boundaries */
+/* 3 request trace (interactive) */
+.tr{margin-top:20px}
+.tr-head{display:flex;justify-content:space-between;align-items:center}
+.tr-play{font:700 12px var(--mono);letter-spacing:.06em;color:#fff;background:var(--green);border:0;border-radius:999px;padding:9px 16px;cursor:pointer;transition:background .2s,transform .2s}
+.tr-play:hover{background:var(--forest);transform:translateY(-1px)}
+.tr-play:focus-visible,.tr-st:focus-visible,.tr-file:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.tr-track{position:relative;display:grid;grid-template-columns:repeat(5,1fr);margin-top:14px}
+.tr-rail{position:absolute;left:10%;right:10%;top:21px;height:4px;border-radius:2px;background:var(--mist)}
+.tr-rail span{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:var(--green);transition:width .6s cubic-bezier(.4,0,.2,1)}
+.tr-rail em{position:absolute;top:50%;left:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 5px rgba(156,194,126,.35);transition:left .6s cubic-bezier(.4,0,.2,1)}
+.slide.active .tr-rail em{animation:trpulse 1.4s ease-in-out infinite}
+@keyframes trpulse{50%{box-shadow:0 0 0 10px rgba(156,194,126,.12)}}
+.tr-st{position:relative;z-index:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0 6px;font-family:var(--sans);color:var(--gray)}
+.tr-st i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:700 14px var(--mono);font-style:normal;background:#fff;border:2px solid var(--mist);color:var(--gray);transition:all .3s ease}
+.tr-st b{font-size:15px;color:var(--slate);margin-top:3px;transition:color .3s}
+.tr-st code{font:600 11px var(--mono);color:var(--gray)}
+.tr-st:hover i{border-color:var(--green);color:var(--green)}
+.tr-st.done i{background:var(--paper);border-color:var(--green);color:var(--green)}
+.tr-st.on i{background:var(--green);border-color:var(--green);color:#fff;transform:scale(1.14);box-shadow:0 6px 18px rgba(47,107,63,.35)}
+.tr-st.on b{color:var(--ink)} .tr-st.on code{color:var(--green)}
+.tr-panel{display:none;grid-template-columns:1.15fr 1fr;gap:34px;margin-top:16px;background:var(--paper);border-radius:13px;padding:24px 28px;min-height:292px}
+.tr-panel.on{display:grid;animation:trin .4s ease}
+@keyframes trin{from{opacity:0;transform:translateY(8px)}}
+.tr-main h2{font-size:27px;letter-spacing:-.01em;margin:8px 0 8px}
+.tr-main p{font-size:15px;line-height:1.45;color:var(--slate)}
+.tr-main p code{font:650 13px var(--mono);color:var(--ink)}
+.tr-ticks{list-style:none;margin-top:12px}
+.tr-ticks li{font-size:14.5px;color:var(--ink);padding:4px 0 4px 28px;position:relative;opacity:0}
+.tr-ticks li:before{content:"✓";position:absolute;left:0;top:4px;width:19px;height:19px;border-radius:50%;background:var(--green);color:#fff;font:700 11px/19px var(--sans);text-align:center}
+.tr-panel.on .tr-ticks li{animation:trtick .4s ease forwards;animation-delay:calc(var(--k) * 380ms + 350ms)}
+@keyframes trtick{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.tr-punch{margin-top:12px;font-size:15px;font-weight:700;color:var(--green)}
+.tr-files{display:flex;flex-direction:column;gap:10px}
+.tr-files .label{font-size:10px;color:var(--gray);margin-bottom:2px}
+.tr-file{position:relative;display:block;text-decoration:none;background:#fff;border:1px solid var(--mist);border-radius:10px;padding:12px 40px 12px 16px;transition:border-color .2s,transform .2s,box-shadow .2s}
+.tr-file:hover{border-color:var(--green);transform:translateX(4px);box-shadow:0 6px 16px rgba(20,33,26,.08)}
+.tr-file code{display:block;font:700 14px var(--mono);color:var(--green);overflow-wrap:anywhere}
+.tr-file span{display:block;font:12px var(--mono);color:var(--gray);margin-top:4px}
+.tr-file i{position:absolute;right:15px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--green);font-size:16px}
+#architecture .route-boundary{margin-top:14px}
+@media (prefers-reduced-motion: reduce){.tr-ticks li{opacity:1!important}}
+@media print{.tr-panel{display:grid!important;min-height:0;margin-top:8px;padding:12px 18px}.tr-ticks li{opacity:1!important}.tr-play{display:none}}
 .route-flow{margin-top:26px;padding:18px 18px 16px;background:var(--paper);border-radius:13px}
 .route-track{display:grid;grid-template-columns:1fr 1.13fr 1.15fr 1.1fr;gap:23px;list-style:none;margin-top:13px}
 .route-step,.route-side{min-width:0;background:#fff;border:1px solid var(--mist);border-radius:9px;padding:14px 15px;position:relative}
@@ -244,6 +286,17 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
 #hud button:hover{background:rgba(255,255,255,.18)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}.rv,.chip,.est .row{opacity:1!important;transform:none!important}.meter i{width:100%!important}.leaf path{stroke-dashoffset:0!important}}
 @media print{html,body{overflow:visible;background:#fff}#hud,#bar{display:none!important}#stage{position:static;transform:none!important;box-shadow:none;height:auto;overflow:visible}.slide{position:relative;height:720px;opacity:1;visibility:visible;page-break-after:always}.rv,.chip,.est .row{opacity:1!important;transform:none!important}@page{size:1280px 720px;margin:0}}
+
+.rollout-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:33px}
+.rollout-card{min-height:350px;border:1px solid var(--mist);border-radius:14px;padding:24px 26px 26px;background:var(--paper);display:flex;flex-direction:column}
+.rollout-card .label{display:flex;align-items:center;gap:10px;color:var(--green);line-height:1.4}
+.rollout-card .label span{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:7px;background:var(--mist)}
+.rollout-card h2{font-size:28px;line-height:1.1;letter-spacing:-.025em;margin:29px 0 15px}
+.rollout-card p{font-size:17px;line-height:1.55;color:var(--slate);margin:0}
+.rollout-owner{background:var(--forest);border-color:var(--forest);color:var(--white)}
+.rollout-owner .label{color:var(--leaf)}
+.rollout-owner .label span{background:#283c2b}
+.rollout-owner p{color:#e2e9de}
 </style>
 </head>
 <body>
@@ -304,48 +357,74 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
 <section class="slide" id="architecture">
   <div class="eyebrow rv">Where Vercel fits · request trace</div>
   <h1 class="rv" style="--i:1">The model scopes the job. Your price sheet sets the price</h1>
-  <div class="route-flow rv" style="--i:2">
-    <div class="label">On Vercel · follow one homeowner request</div>
-    <ol class="route-track">
-      <li class="route-step">
-        <div class="label">01 · Browser</div><h2>Choose services, photos, design</h2>
-        <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/quote/upload/route.ts#L16-L18" target="_blank" rel="noopener noreferrer"><code>POST /api/quote/upload</code></a>
-        <p>Eve gathers the brief. The homeowner submits the quote.</p>
-      </li>
-      <li class="route-step emph">
-        <div class="label">02 · Next.js route</div><h2>Save the lead, then start</h2>
-        <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/quote/route.ts#L94-L132" target="_blank" rel="noopener noreferrer"><code>POST /api/quote</code></a>
-        <p><code>createQuoteOnce()</code> writes to Postgres. <code>start(quoteFollowUp, [id])</code> starts the run and the route returns an estimate token.</p>
-      </li>
-      <li class="route-step">
-        <div class="label">03 · Vercel Workflow</div><h2>Scope → price → render</h2>
-        <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/workflows/quote-follow-up.ts#L74-L86" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code></a>
-        <p><a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/estimate/ai.ts#L81-L114" target="_blank" rel="noopener noreferrer">AI Gateway for scope</a> · <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/estimate/pricing.ts#L67" target="_blank" rel="noopener noreferrer">crew cost sheet for price</a> · Blob stores images.</p>
-      </li>
-      <li class="route-step">
-        <div class="label">04 · Homeowner view</div><h2>See the estimate update</h2>
-        <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/estimate/%5Btoken%5D/route.ts#L8" target="_blank" rel="noopener noreferrer"><code>GET /api/estimate/:token</code></a>
-        <p><a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/components/estimate/estimate-live.tsx#L17-L31" target="_blank" rel="noopener noreferrer">The estimate page polls</a>. Price can appear while the concept renders.</p>
-      </li>
-    </ol>
-    <div class="route-branch">
-      <div class="route-side">
-        <div class="label">Branch from step 02 · operator view</div>
-        <h2>Neon Postgres → CrewLanding Leads dashboard</h2>
-        <a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/dashboard/leads/route.ts#L5-L11" target="_blank" rel="noopener noreferrer"><code>GET /api/dashboard/leads?tenant=…</code></a>
-        <p><a href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/lead-feed.ts#L31" target="_blank" rel="noopener noreferrer"><code>lead-feed.ts</code></a> reads leads for the signed-in crew; saved leads stay visible even if the estimate fails.</p>
+  <div class="tr rv" style="--i:2" id="trace" data-step="1">
+    <div class="tr-head">
+      <div class="label">On Vercel · follow one homeowner request</div>
+      <button type="button" class="tr-play" id="trPlay">▶ Play the request</button>
+    </div>
+    <div class="tr-track" role="tablist" aria-label="Request stages">
+      <div class="tr-rail"><span id="trFill"></span><em id="trDot"></em></div>
+      <button type="button" class="tr-st" data-step="1" aria-controls="trPanel1"><i>01</i><b>Browser</b><code>POST /api/quote/upload</code></button>
+      <button type="button" class="tr-st" data-step="2" aria-controls="trPanel2"><i>02</i><b>Next.js route</b><code>POST /api/quote</code></button>
+      <button type="button" class="tr-st" data-step="3" aria-controls="trPanel3"><i>03</i><b>Vercel Workflow</b><code>quote-follow-up.ts</code></button>
+      <button type="button" class="tr-st" data-step="4" aria-controls="trPanel4"><i>04</i><b>Homeowner view</b><code>GET /api/estimate/:token</code></button>
+      <button type="button" class="tr-st" data-step="5" aria-controls="trPanel5"><i>05</i><b>Crew dashboard</b><code>GET /api/dashboard/leads</code></button>
+    </div>
+    <div class="tr-panel" id="trPanel1" data-step="1">
+      <div class="tr-main">
+        <div class="label">01 · Browser</div>
+        <h2>Choose services, photos, design</h2>
+        <p>The homeowner picks services, adds a yard photo and talks to the Eve designer, which gathers the brief. Then they submit the quote.</p>
+        <ul class="tr-ticks"><li style="--k:0">Photo uploaded</li><li style="--k:1">Eve gathers the design brief</li><li style="--k:2">Homeowner submits the quote</li></ul>
+        <div class="tr-punch">Eve gathers the brief. The homeowner submits.</div>
       </div>
-      <div class="route-side outside">
-        <div class="label rust">What stays with the business</div>
-        <h2>The crew owns the final quote</h2>
-        <p>The supplier list becomes the crew's cost sheet. The crew measures on site and confirms the final price.</p>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/quote/upload/route.ts#L16-L18" target="_blank" rel="noopener noreferrer"><code>POST /api/quote/upload</code><span>app/api/quote/upload/route.ts</span><i aria-hidden="true">↗</i></a></div>
+    </div>
+    <div class="tr-panel" id="trPanel2" data-step="2">
+      <div class="tr-main">
+        <div class="label">02 · Next.js route</div>
+        <h2>Save the lead, then start</h2>
+        <p><code>createQuoteOnce()</code> writes the lead to Postgres. <code>start(quoteFollowUp, [id])</code> starts the run, and the route returns an estimate token.</p>
+        <ul class="tr-ticks"><li style="--k:0">Lead saved in Neon Postgres</li><li style="--k:1">Workflow run started</li><li style="--k:2">Estimate token returned to the browser</li></ul>
+        <div class="tr-punch">If the workflow doesn't start, the lead is still there.</div>
       </div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/quote/route.ts#L94-L132" target="_blank" rel="noopener noreferrer"><code>POST /api/quote</code><span>app/api/quote/route.ts</span><i aria-hidden="true">↗</i></a></div>
+    </div>
+    <div class="tr-panel" id="trPanel3" data-step="3">
+      <div class="tr-main">
+        <div class="label">03 · Vercel Workflow</div>
+        <h2>Scope → price → render</h2>
+        <p>One durable run does the work in order: AI Gateway scopes the job, the crew's cost sheet prices it, and the concept image renders last. Blob stores the images.</p>
+        <ul class="tr-ticks"><li style="--k:0">Scope: AI Gateway reads the photos</li><li style="--k:1">Price: code applies the crew's cost sheet</li><li style="--k:2">Render: concept image saved to Blob</li></ul>
+        <div class="tr-punch">The model scopes the job. The crew's rates set the price.</div>
+      </div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/workflows/quote-follow-up.ts#L74-L86" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code><span>workflows/ · the run</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/estimate/ai.ts#L81-L114" target="_blank" rel="noopener noreferrer"><code>ai.ts</code><span>lib/estimate/ · AI Gateway for scope</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/estimate/pricing.ts#L67" target="_blank" rel="noopener noreferrer"><code>pricing.ts</code><span>lib/estimate/ · crew cost sheet for price</span><i aria-hidden="true">↗</i></a></div>
+    </div>
+    <div class="tr-panel" id="trPanel4" data-step="4">
+      <div class="tr-main">
+        <div class="label">04 · Homeowner view</div>
+        <h2>See the estimate update</h2>
+        <p>The estimate page polls for progress, so the homeowner watches it fill in instead of waiting on a spinner.</p>
+        <ul class="tr-ticks"><li style="--k:0">Estimate page polls with its token</li><li style="--k:1">The price range appears</li><li style="--k:2">The concept rendering follows</li></ul>
+        <div class="tr-punch">Price can appear while the concept renders.</div>
+      </div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/estimate/%5Btoken%5D/route.ts#L8" target="_blank" rel="noopener noreferrer"><code>GET /api/estimate/:token</code><span>app/api/estimate/[token]/route.ts</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/components/estimate/estimate-live.tsx#L17-L31" target="_blank" rel="noopener noreferrer"><code>estimate-live.tsx</code><span>components/estimate/ · the page that polls</span><i aria-hidden="true">↗</i></a></div>
+    </div>
+    <div class="tr-panel" id="trPanel5" data-step="5">
+      <div class="tr-main">
+        <div class="label">05 · Crew dashboard</div>
+        <h2>The crew sees the lead</h2>
+        <p>A branch from step 02. Neon Postgres feeds the CrewLanding Leads dashboard, which reads the same records for the signed-in crew.</p>
+        <ul class="tr-ticks"><li style="--k:0">Dashboard polls the same Postgres records</li><li style="--k:1">leadFeed returns leads for the signed-in crew</li><li style="--k:2">The crew calls back and confirms on site</li></ul>
+        <div class="tr-punch">Saved leads stay visible even if the estimate fails.</div>
+      </div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/app/api/dashboard/leads/route.ts#L5-L11" target="_blank" rel="noopener noreferrer"><code>GET /api/dashboard/leads?tenant=…</code><span>app/api/dashboard/leads/route.ts</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/93c6ddfa7dce194d0796230a730189d26da7c815/lib/lead-feed.ts#L31" target="_blank" rel="noopener noreferrer"><code>lead-feed.ts</code><span>lib/ · reads leads for the crew</span><i aria-hidden="true">↗</i></a></div>
     </div>
   </div>
   <div class="route-boundary rv" style="--i:3">
     <div><div class="label">Replace</div><p>The inbox-only form and hand-typed first estimates.</p></div>
-    <div><div class="label">Connect</div><p>The supplier price list. No external CRM sync in this pilot.</p></div>
-    <div><div class="label rust">Stays outside</div><p>Site visits, final pricing, Google Business Profile and ads.</p></div>
+    <div><div class="label">Connect</div><p>The supplier price list, as the crew's cost sheet. No external CRM sync in this pilot.</p></div>
+    <div><div class="label rust">Stays with the business</div><p>The crew measures on site and confirms the final price. Google Business Profile and ads stay put.</p></div>
   </div>
   <div class="foot"><span>CREWLANDING</span><span>3</span></div>
 </section>
@@ -404,22 +483,25 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
 
 <!-- 7 -->
 <section class="slide" id="tradeoffs">
-  <div class="eyebrow rv">Pilot boundaries · builder feedback</div>
+  <div class="eyebrow rv">Proposed rollout</div>
   <h1 class="rv" style="--i:1">What I’d change before taking real leads</h1>
-  <div class="trade-layout">
-    <div class="trade-column rv" style="--i:2">
-      <article class="trade-card"><div class="label">01 · Photo access</div><h2>Make homeowner photos private</h2><p>Demo images are public by link. Use Private Blob, verify access to the estimate, and issue short-lived presigned URLs.</p></article>
-      <article class="trade-card"><div class="label">02 · Final price</div><h2>Keep the crew in charge of the quote</h2><p>Photos miss slope, access and prep work. The first range helps qualify the job; the crew measures before committing.</p></article>
-      <article class="trade-card"><div class="label">03 · Lead ownership</div><h2>Add CRM sync only after the handoff is clear</h2><p>Postgres and the Leads dashboard work today. External CRM sync is out of scope; define the owner and prevent duplicate leads before connecting it.</p></article>
-    </div>
-    <aside class="feedback-board rv" style="--i:3" aria-label="Builder feedback and questions">
-      <div class="label">What I hit building it</div>
-      <article class="feedback"><div class="label">AI Gateway</div><h2>Will this image model actually run?</h2><p>U.S. pinning rejected the renderers I first tried. Show the models that meet region, image-editing and retention requirements together, before I run the request.</p></article>
-      <article class="feedback"><div class="label">Workflow</div><h2>Can I jump from a lead to its run?</h2><p>I saved the run ID and built a lead-event view. Is there a supported deep link from my app to the run and its failed step for an operator?</p></article>
-      <article class="feedback"><div class="label">BotID</div><h2>What’s the right pre-deploy test?</h2><p>Local <code>next dev</code> worked, but <code>next start</code> off Vercel complained about the missing platform header. Make the intended test path clearer.</p></article>
-    </aside>
+  <div class="rollout-grid">
+    <article class="rollout-card rv" style="--i:2">
+      <div class="label"><span>01</span> Photo privacy</div>
+      <h2>Protect homeowner photos</h2>
+      <p>Demo images are public by link. Move homeowner photos and renderings to Private Blob, verify access, and issue short-lived signed links.</p>
+    </article>
+    <article class="rollout-card rv" style="--i:3">
+      <div class="label"><span>02</span> CRM handoff</div>
+      <h2>Connect estimates to the crew’s CRM</h2>
+      <p>Leads already land in Postgres and the crew dashboard. Sync them to the CRM with a clear owner for follow-up and retries that don’t create duplicates.</p>
+    </article>
+    <article class="rollout-card rollout-owner rv" style="--i:4">
+      <div class="label"><span>03</span> Homeowner dashboard</div>
+      <h2>Give homeowners a place to keep planning</h2>
+      <p>Keep the first estimate sign-in free. Let returning homeowners sign in to see their current yard and saved concepts, try new design ideas, and update their requested services.</p>
+    </article>
   </div>
-  <div class="band night trade-close rv" style="--i:4"><span class="label">If rendering is unavailable</span>Keep the lead and priced estimate. Skip the image rather than relax a required data policy.</div>
   <div class="foot"><span>CREWLANDING</span><span>7</span></div>
 </section>
 
@@ -516,12 +598,46 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   }
   setBA(62);
 
+
+  // slide 3: step through one request. Right/left arrows walk the stages before leaving the slide.
+  var trace=(function(){
+    var root=document.getElementById('trace'); if(!root)return null;
+    var sts=[].slice.call(root.querySelectorAll('.tr-st')), pans=[].slice.call(root.querySelectorAll('.tr-panel'));
+    var fill=document.getElementById('trFill'), dot=document.getElementById('trDot'), play=document.getElementById('trPlay');
+    var step=1, timer=null, N=sts.length;
+    function stop(){clearInterval(timer);timer=null;play.textContent='\u25B6 Play the request';}
+    function set(n){
+      step=Math.max(1,Math.min(N,n)); root.setAttribute('data-step',step);
+      sts.forEach(function(b,i){b.classList.toggle('on',i===step-1);b.classList.toggle('done',i<step-1);b.setAttribute('aria-selected',i===step-1?'true':'false');});
+      pans.forEach(function(p,i){p.classList.toggle('on',i===step-1);});
+      var pct=(step-1)/(N-1)*100; fill.style.width=pct+'%'; dot.style.left=pct+'%';
+    }
+    sts.forEach(function(b,i){b.setAttribute('role','tab');b.addEventListener('click',function(){stop();set(i+1);b.blur();});});
+    play.addEventListener('click',function(){
+      if(timer){stop();return;}
+      set(1); play.textContent='\u23F8 Pause';
+      timer=setInterval(function(){if(step>=N){stop();return;}set(step+1);},2600);
+      play.blur();
+    });
+    set(1);
+    return {
+      enter:function(){stop();set(1);},
+      key:function(e){
+        if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){if(step<N){stop();set(step+1);e.preventDefault();return true;}}
+        else if(e.key==='ArrowLeft'||e.key==='PageUp'){if(step>1){stop();set(step-1);e.preventDefault();return true;}}
+        else if(/^[1-9]$/.test(e.key)&&+e.key<=N){stop();set(+e.key);return true;}
+        return false;
+      }
+    };
+  })();
+
   function go(n,skipHash){
     n=Math.max(0,Math.min(slides.length-1,n));
     slides.forEach(function(s,i){s.classList.toggle('active',i===n);s.setAttribute('aria-hidden',i===n?'false':'true');});
     cur=n; bar.style.width=((n+1)/slides.length*100)+'%'; count.textContent=(n+1)+' / '+slides.length;
     if(!skipHash)history.replaceState(null,'','#'+(n+1));
     if(n===0)hero();
+    if(trace&&slides[n].id==='architecture')trace.enter();
   }
   document.getElementById('prev').onclick=function(){go(cur-1)};
   document.getElementById('next').onclick=function(){go(cur+1)};
@@ -529,6 +645,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   document.getElementById('fbtn').onclick=fs;
   addEventListener('keydown',function(e){
     if(e.target&&e.target.tagName==='INPUT')return;
+    if(trace&&slides[cur].id==='architecture'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&trace.key(e))return;
     if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();go(cur+1);}
     else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1);}
     else if(e.key==='Home')go(0); else if(e.key==='End')go(slides.length-1);
