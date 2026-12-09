@@ -37,3 +37,8 @@ test("edits made in chat with Eve compare to the first photo", () => {
   const second = item("edit_eve_2", "edit", first.id);
   assert.equal(originalPhotoForConcept(second, [first, second], view), photoA);
 });
+
+test("edits made in chat with Eve compare to the photo Eve drew on", () => {
+  const edit = item("edit_eve_3", "edit", "eve:side");
+  assert.equal(originalPhotoForConcept(edit, [edit], view), photoB);
+});

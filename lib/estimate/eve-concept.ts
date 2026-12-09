@@ -103,7 +103,7 @@ export async function attachEveConcepts(estimateToken: string, editTokens: reado
     const rows = await query<{ id: string }>(
       `insert into quote_concept_edits (id, quote_id, source_key, source_media_id, edit_key, instructions, status, output_media_id)
        select $1, $2,
-         coalesce((select x.id from quote_concept_edits x where x.quote_id = $2 and x.output_media_id = $5 and x.status = 'ready' limit 1), 'eve'),
+         coalesce((select x.id from quote_concept_edits x where x.quote_id = $2 and x.output_media_id = $5 and x.status = 'ready' limit 1), 'eve:m_' || md5($2 || ':' || $8::text)),
          (select m.id from media m where m.id = $5 and m.tenant_id = $3 and m.kind = 'render'),
          $6, $7, 'ready', $4
        where exists (select 1 from media c where c.id = 'm_' || md5($2 || ':' || $8::text) and c.quote_id = $2 and c.kind = 'photo')

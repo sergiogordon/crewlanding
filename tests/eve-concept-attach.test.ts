@@ -51,7 +51,7 @@ test("in-chat image edits are saved on the estimate in order, once", async () =>
     ["/api/media/concept_eve_one", "Add a stone border", "ready"],
     ["/api/media/concept_eve_two", "Make the mulch darker", "ready"],
   ]);
-  assert.equal(edits[0].sourceId, "eve");
+  assert.match(edits[0].sourceId ?? "", /^eve:m_[0-9a-f]{32}$/);
   assert.equal(edits[1].sourceId, edits[0].id, "the second edit chains from the first");
 });
 

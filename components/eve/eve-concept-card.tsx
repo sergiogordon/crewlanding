@@ -22,6 +22,8 @@ export function eveDownloadUrl(src: string): string {
   }
 }
 
+const MAX_EVE_VERSIONS = 8;
+
 export type ConceptEditor = { selected: number | null; editing: boolean; instructions: string; pending: boolean; error: string | null };
 export const INITIAL_CONCEPT_EDITOR: ConceptEditor = { selected: null, editing: false, instructions: "", pending: false, error: null };
 
@@ -39,6 +41,8 @@ export function EveConceptCard({ initial, revisions, editor, onEditorChange, onR
   const fieldId = useId();
   const index = selected ?? versions.length - 1;
   const concept = versions[index];
+  // An estimate keeps up to 8 saved edits; stop before spending on images it can't keep.
+  const atLimit = versions.length >= MAX_EVE_VERSIONS;
 
   useEffect(() => {
     if (editing) field.current?.focus();
@@ -81,7 +85,7 @@ export function EveConceptCard({ initial, revisions, editor, onEditorChange, onR
           )}
         </div>
         <div className="flex items-center gap-2">
-          {concept.editToken && <Button type="button" size="sm" variant="brand" className="h-9" aria-expanded={editing} disabled={pending}
+          {concept.editToken && !atLimit && <Button type="button" size="sm" variant="brand" className="h-9" aria-expanded={editing} disabled={pending}
             onClick={() => onEditorChange({ editing: !editing, error: null })}><Pencil aria-hidden /> Edit image</Button>}
           <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger asChild>
@@ -104,7 +108,7 @@ export function EveConceptCard({ initial, revisions, editor, onEditorChange, onR
         beforeLabel="Your photo" afterLabel={index === 0 ? "Eve's concept" : "Revised concept"} fit="contain"
         className="aspect-[3/2] max-h-[48dvh] border bg-muted-foreground/10 sm:aspect-[3/2]" />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className="text-xs text-muted-foreground">Illustrative concept</p>
+        <p className="text-xs text-muted-foreground">{atLimit ? "Illustrative concept. That's the most revisions for one concept; ask Eve to draw a new one to keep editing." : "Illustrative concept"}</p>
         {onChangeDesign && <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-sm text-xs font-medium text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           onClick={onChangeDesign}>Change design and price <ArrowUpRight className="size-3.5" aria-hidden /></button>}
       </div>
