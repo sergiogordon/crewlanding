@@ -114,6 +114,30 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     if (log.current && stickToLatest.current) log.current.scrollTop = log.current.scrollHeight;
   }, [agent.messages, busy, open, notice, viewingConcept, wide]);
 
+  // Image edits made in chat go onto the latest estimate Eve sent, so its page shows them too.
+  // The server only accepts edits of photos that are on that quote, and repeats change nothing.
+  const latestEstimate = agent.messages.flatMap((message) => message.parts.flatMap((part) => {
+    const out = part.type === "tool" && part.name === "submit_quote" && part.state === "completed"
+      ? part.output as { ok?: boolean; estimateUrl?: string } | undefined : undefined;
+    const token = out?.ok ? out.estimateUrl?.match(/^\/e\/([a-z0-9]+)$/)?.[1] : undefined;
+    return token ? [token] : [];
+  })).at(-1);
+  const editTokens = rendered.flatMap((concept) => (revisions[concept.callId] ?? []).flatMap((version) => version.editToken ? [version.editToken] : [])).slice(-8);
+  const editKey = latestEstimate && editTokens.length ? `${latestEstimate}|${editTokens.join(",")}` : null;
+  const savedEdits = useRef<string | null>(null);
+  useEffect(() => {
+    if (!editKey || savedEdits.current === editKey) return;
+    savedEdits.current = editKey;
+    const [estimateToken] = editKey.split("|");
+    void fetch("/api/eve/concept/attach", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ estimateToken, editTokens }),
+    }).then((response) => { if (!response.ok) savedEdits.current = null; }).catch(() => { savedEdits.current = null; });
+  // editTokens is captured by editKey.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editKey]);
+
   async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
     if (!text) return;

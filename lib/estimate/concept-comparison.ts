@@ -18,7 +18,10 @@ export function originalPhotoForConcept(
     }
     // Legacy design revisions used the first photo, not another rendering.
     if (current.kind === "earlier") return photos.find((photo) => photo.index === 0 && photo.url);
-    current = current.sourceId ? byId.get(current.sourceId) : undefined;
+    const next: ConceptVersion | undefined = current.sourceId ? byId.get(current.sourceId) : undefined;
+    // Edits made in chat with Eve start from a drawing the quote doesn't list; Eve draws on the first photo.
+    if (!next && current.kind === "edit" && current.sourceId === "eve") return photos.find((photo) => photo.index === 0 && photo.url);
+    current = next;
   }
   return undefined;
 }

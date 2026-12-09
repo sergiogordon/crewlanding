@@ -31,3 +31,9 @@ test("a legacy design that used the first photo keeps that baseline through late
   const edit = item("edit", "edit", original.id);
   assert.equal(originalPhotoForConcept(edit, [original, edit], view), photoA);
 });
+
+test("edits made in chat with Eve compare to the first photo", () => {
+  const first = item("edit_eve_1", "edit", "eve");
+  const second = item("edit_eve_2", "edit", first.id);
+  assert.equal(originalPhotoForConcept(second, [first, second], view), photoA);
+});

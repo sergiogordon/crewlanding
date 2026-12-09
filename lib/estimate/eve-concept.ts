@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { one } from "@/lib/db";
+import { one, query } from "@/lib/db";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { authSecret } from "@/lib/secrets";
 import { editConceptImage } from "./concept-render";
@@ -9,7 +9,8 @@ const ISSUER = "crewlanding-eve-concept";
 const AUDIENCE = "eve-image-editor";
 const signingKey = (secret: string) => new TextEncoder().encode(secret);
 
-type ConceptSource = { tenant: string; visitor: string; photoId: string; mediaId: string };
+/** fromMediaId and instructions are set on revisions, so a submitted quote can keep the edit history. */
+type ConceptSource = { tenant: string; visitor: string; photoId: string; mediaId: string; fromMediaId?: string; instructions?: string };
 export type EveConcept = { url: string; beforeUrl: string; editToken?: string };
 
 /** A cached rendering can be shared by quotes, so authorize editing through the browser's source photo. */
@@ -28,7 +29,12 @@ export async function verifyEveConcept(token: string, visitor: string, secret?: 
     const { tenant, photoId, mediaId } = payload;
     if (payload.visitor !== visitor || typeof tenant !== "string" || !EVE_POPUP_TENANTS.includes(tenant)) return null;
     if (typeof photoId !== "string" || typeof mediaId !== "string") return null;
-    return { tenant, visitor, photoId, mediaId };
+    const { fromMediaId, instructions } = payload;
+    return {
+      tenant, visitor, photoId, mediaId,
+      ...(typeof fromMediaId === "string" ? { fromMediaId } : {}),
+      ...(typeof instructions === "string" ? { instructions } : {}),
+    };
   } catch {
     return null;
   }
@@ -72,5 +78,42 @@ async function renderRevision(source: ConceptSource, versionId: string, instruct
     result = await lookup();
   }
   if (!result) return { error: "The revised image could not be loaded. Try again.", status: 503 };
-  return { concept: { url: result.url, beforeUrl: image.before_url, editToken: await signEveConcept({ ...source, mediaId }) } };
+  return { concept: { url: result.url, beforeUrl: image.before_url, editToken: await signEveConcept({ tenant: source.tenant, visitor: source.visitor, photoId: source.photoId, mediaId, fromMediaId: source.mediaId, instructions }) } };
+}
+
+const EDIT_LIMIT = 8;
+
+/**
+ * Copy the homeowner's in-chat image edits onto the estimate Eve just sent, as saved concept edits,
+ * so the estimate page shows them. Each edit token is checked against this browser, and the quote
+ * must hold a copy of the very photo the concept was drawn on (lib/quote-submit.ts names those
+ * copies m_<md5(quote:photo)>), so a browser can only add images to its own quotes.
+ */
+export async function attachEveConcepts(estimateToken: string, editTokens: readonly string[], visitor: string): Promise<{ attached: number } | null> {
+  const quote = await one<{ id: string; tenant_id: string }>(
+    "select id, tenant_id from quote_requests where token = $1",
+    [estimateToken],
+  );
+  if (!quote) return null;
+  const sources = (await Promise.all(editTokens.map((token) => verifyEveConcept(token, visitor))))
+    .filter((source): source is ConceptSource & { fromMediaId: string } => Boolean(source?.fromMediaId) && source?.tenant === quote.tenant_id);
+  let attached = 0;
+  for (const source of sources) {
+    const id = `edit_eve_${createHash("sha256").update(`${quote.id}:${source.mediaId}`).digest("hex").slice(0, 24)}`;
+    const rows = await query<{ id: string }>(
+      `insert into quote_concept_edits (id, quote_id, source_key, source_media_id, edit_key, instructions, status, output_media_id)
+       select $1, $2,
+         coalesce((select x.id from quote_concept_edits x where x.quote_id = $2 and x.output_media_id = $5 and x.status = 'ready' limit 1), 'eve'),
+         (select m.id from media m where m.id = $5 and m.tenant_id = $3 and m.kind = 'render'),
+         $6, $7, 'ready', $4
+       where exists (select 1 from media c where c.id = 'm_' || md5($2 || ':' || $8::text) and c.quote_id = $2 and c.kind = 'photo')
+         and exists (select 1 from media r where r.id = $4 and r.tenant_id = $3 and r.kind = 'render' and r.quote_id is null and r.url is not null)
+         and (select count(*) from quote_concept_edits where quote_id = $2) < $9
+       on conflict do nothing returning id`,
+      [id, quote.id, quote.tenant_id, source.mediaId, source.fromMediaId, `eve:${source.mediaId}`,
+        source.instructions?.trim() || "Edited in chat with Eve", source.photoId, EDIT_LIMIT],
+    );
+    attached += rows.length;
+  }
+  return { attached };
 }
