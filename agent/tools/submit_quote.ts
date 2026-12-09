@@ -31,7 +31,6 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     },
   },
   async execute({ photoIds = [], note }, toolCtx) {
-    if (!toolCtx.approval) return { ok: false as const, error: "Please approve the estimate request in chat first." };
     const claims = popupActionClaims(toolCtx.session.auth.current, toolCtx.session.id);
     const design = popupDesign.get();
     const ids = [...new Set(photoIds)];
