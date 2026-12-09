@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { QuoteIntake } from "@/components/quote/quote-intake";
+import { EvePopup } from "@/components/eve/eve-popup";
+import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { ServiceIcon } from "@/components/icon";
 import { BRAZOS_DEMO_PAIR, HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
@@ -366,6 +368,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
         <Faq {...props} />
       </main>
       <Footer {...props} />
+      {!preview && EVE_POPUP_TENANTS.includes(site.tenant.id) && <EvePopup tenantId={site.tenant.id} business={nameOf(site.tenant)} />}
     </div>
   );
 }

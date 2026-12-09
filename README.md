@@ -18,7 +18,7 @@ Built for the Vercel Solutions Architect take-home, inspired by a conversation w
 | Layer | What it does |
 | --- | --- |
 | Next.js on Vercel | Serves the Brazos Valley storefront, quote form, and live estimate page where homeowners can compare and revise renderings. |
-| Vercel Eve | Guides the homeowner through design choices in the quote form and uses `update_project_brief` to keep an internal brief. The homeowner, not Eve, starts the estimate by submitting the form. |
+| Vercel Eve | Guides the homeowner through design choices in the quote form and uses `update_project_brief` to keep an internal brief. The homeowner, not Eve, starts the estimate by submitting the form. The storefront's "Ask Eve" popup runs the whole flow in chat: Eve changes the design (code re-prices it), draws it on the homeowner's photo, and sends the quote once they approve. |
 | Vercel Workflow | Runs the estimate in durable steps so a homeowner can follow progress without keeping the form open. |
 | AI SDK and AI Gateway | Help scope work from photos and text and produce concept renderings. A deterministic pricing engine uses the crew’s cost sheet. |
 | Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history; CrewLanding’s Leads dashboard reads from Postgres. |

@@ -74,6 +74,16 @@ flowchart TD
 
 Vercel OIDC is separate from lead handling: the [Eve channel](../agent/channels/eve.ts) accepts it for service-to-service authentication, and [AI Gateway availability](../lib/estimate/ai.ts) supports Vercel-provided identity. The homeowner’s planner uses a short-lived token instead.
 
+### Eve popup: the whole quote in chat
+
+The "Ask Eve" button on the storefront opens a chat that runs the full flow: what the homeowner wants, a photo, a concept on that photo, and an estimate, then a new estimate whenever the design changes. Eve takes actions, but every number and every side effect stays in code the business controls.
+
+1. [Popup token](../app/api/concierge/token/route.ts): the popup asks for a token with signed `surface` and `tenant` claims. The inline planner's token has neither, so it never sees the tools below.
+2. [Popup scope](../agent/lib/popup.ts): tools and [instructions](../agent/instructions/popup.ts) appear only when those claims are present, and the design lives in per-session Eve state.
+3. [update_design](../agent/tools/update_design.ts): the model sends a patch (black mulch, roses, 400 sq ft). Code re-prices it with `priceDesign`, the same function the estimate uses, and the popup shows the new range and lines.
+4. [render_concept](../agent/tools/render_concept.ts) and [submit_quote](../agent/tools/submit_quote.ts): the agent runs as its own service, so these call [/api/eve/actions](../app/api/eve/actions/route.ts) with a two-minute token. That route uses the same render path as the studio and the same [quote path](../lib/quote-submit.ts) as the form: lead saved, workflow started.
+5. `submit_quote` always waits for the homeowner to press approve. The same design returns the same estimate; a changed design creates a new one.
+
 ### Onboarding (`app/api/draft/route.ts`)
 
 `beginSite` creates the business, then `/api/draft` calls `streamText` with `Output.object({ schema: SiteContentSchema })` and the browser renders the partial object with `useObject` as fields arrive. On finish the server validates the JSON with the same schema and saves the draft; anything invalid, or a model error, becomes the template draft. `finishSite` guarantees a draft exists before the editor opens.

@@ -44,7 +44,7 @@ export type Design = {
 };
 export type DesignPatch = Partial<Design>;
 
-// The starting bed. It matches the starting design stated in agent/instructions.md.
+// The starting bed. It matches the starting design stated in agent/instructions/popup.ts.
 export const DEFAULT_DESIGN: Design = { mulch: "hardwood", planting: "hedge", color: 1, stones: 2, style: "classic", area: SAMPLE_AREA, edge: SAMPLE_EDGE };
 
 /** The sizes a design is priced at. */
