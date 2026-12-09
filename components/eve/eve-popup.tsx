@@ -8,12 +8,13 @@
 // The token it gets from /api/concierge/token carries signed popup + business claims; without
 // them the agent shows none of these tools (agent/lib/popup.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Camera, CheckCircle2, Download, ExternalLink, Loader2, Maximize2, MessageCircle, Minimize2, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Camera, CheckCircle2, Download, ExternalLink, Loader2, Maximize2, MessageCircle, Minimize2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useEveAgent, type EveMessage, type EveToolPart } from "eve/react";
+import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DesignerReply } from "@/components/quote/designer-reply";
-import { EveConceptCard, eveDownloadUrl } from "./eve-concept-card";
+import { EveConceptCard, eveDownloadUrl, INITIAL_CONCEPT_EDITOR, type ConceptEditor } from "./eve-concept-card";
 import { prepareImage } from "@/lib/client/images";
 import { EVE_POPUP_SURFACE } from "@/lib/concierge/token";
 import type { EveConcept } from "@/lib/estimate/eve-concept";
@@ -22,7 +23,7 @@ import { cn } from "@/lib/utils";
 type Photo = { id: string; url: string; label: string };
 type ConceptControls = {
   revisions: Record<string, EveConcept[]>;
-  onRevision: (callId: string, concept: EveConcept) => void;
+  onView: (callId: string, trigger: HTMLButtonElement) => void;
   onChangeDesign?: (photoId?: string) => void;
 };
 const MAX_PHOTOS = 4;
@@ -33,9 +34,13 @@ const STARTERS = ["Refresh my front bed", "I want a low-water, modern look", "Mo
 export function EvePopup({ tenantId, business }: { tenantId: string; business: string }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [revisions, setRevisions] = useState<Record<string, EveConcept[]>>({});
+  const [conceptEditors, setConceptEditors] = useState<Record<string, ConceptEditor>>({});
+  const [conceptOpen, setConceptOpen] = useState(false);
+  const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
   const [designRevision, setDesignRevision] = useState<{ photoId?: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -43,8 +48,15 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const [notice, setNotice] = useState<string | null>(null);
   const token = useRef<{ value: string; at: number } | null>(null);
   const log = useRef<HTMLDivElement>(null);
+  const stickToLatest = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const sizeButton = useRef<HTMLButtonElement>(null);
+  const conceptBack = useRef<HTMLButtonElement>(null);
+  const conceptTrigger = useRef<HTMLButtonElement>(null);
+  const conceptPane = useRef<HTMLDivElement>(null);
+  const dialogTitle = useRef<HTMLHeadingElement>(null);
 
   const getToken = useCallback(async () => {
     const cached = token.current;
@@ -64,33 +76,40 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const approvalOpen = waitingOnApproval(agent.messages);
   const toolStatusVisible = agent.messages.some((message) => message.parts.some((part) => part.type === "tool" && toolStatus(part)));
   const inputDisabled = busy || uploading || sending || answering || approvalOpen;
-  const conceptShown = agent.messages.some((m) => m.parts.some((p) =>
-    p.type === "tool" && p.name === "render_concept" && p.state === "completed" &&
-    (p.output as { status?: string } | undefined)?.status === "ready",
-  ));
+  const rendered = agent.messages.flatMap((message) => message.parts.flatMap((part) => {
+    const concept = part.type === "tool" ? completedConcept(part) : null;
+    return part.type === "tool" && concept ? [{ callId: part.callId, ...concept }] : [];
+  }));
+  const activeConcept = rendered.find((concept) => concept.callId === selectedConceptId) ?? rendered.at(-1);
   const wide = open && expanded;
+  const viewingConcept = Boolean(conceptOpen && activeConcept);
   const concepts: ConceptControls = {
     revisions,
-    onRevision(callId, concept) {
-      setRevisions((current) => {
-        const versions = current[callId] ?? [];
-        if (versions.some((version) => version.url === concept.url)) return current;
-        return { ...current, [callId]: [...versions, concept] };
+    onView(callId, trigger) {
+      conceptTrigger.current = trigger;
+      setSelectedConceptId(callId);
+      setConceptOpen(true);
+      requestAnimationFrame(() => {
+        conceptPane.current?.scrollTo({ top: 0 });
+        if (conceptBack.current?.getClientRects().length) conceptBack.current.focus();
+        else conceptPane.current?.focus();
       });
     },
     onChangeDesign: inputDisabled ? undefined : (photoId) => {
       setDesignRevision({ photoId });
-      input.current?.focus({ preventScroll: true });
+      setConceptOpen(false);
+      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
     },
   };
 
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [agent.messages, busy, open, notice]);
+    if (log.current && stickToLatest.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [agent.messages, busy, open, notice, viewingConcept, wide]);
 
   async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
     if (!text) return;
+    stickToLatest.current = true;
     if (fromComposer) setDraft("");
     setSending(true);
     setNotice(null);
@@ -101,7 +120,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           surface: "eve popup",
           business,
           photos: photoList.map((p) => ({ photoId: p.id, label: p.label })),
-          conceptShown,
+          conceptShown: rendered.length > 0,
           ...(fromComposer && designRevision ? { designRevision } : {}),
         },
       });
@@ -157,86 +176,170 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     setDraft("");
     setPhotos([]);
     setRevisions({});
+    setConceptEditors({});
+    setConceptOpen(false);
+    setSelectedConceptId(null);
     setDesignRevision(null);
     setNotice(null);
   }
 
-  return (
-    <div className={cn("fixed z-40 flex flex-col items-end gap-3", wide ? "inset-0 sm:inset-auto sm:right-6 sm:bottom-6" : "right-4 bottom-4 sm:right-6 sm:bottom-6")}>
-      {open && (
-        <section aria-label="Chat with Eve" className={cn("flex flex-col overflow-hidden border bg-card text-card-foreground shadow-2xl", wide
-          ? "h-dvh w-full sm:h-[min(900px,calc(100dvh-3rem))] sm:w-[min(880px,calc(100vw-3rem))] sm:rounded-2xl"
-          : "h-[min(640px,calc(100dvh-6rem))] w-[min(410px,calc(100vw-2rem))] rounded-2xl")}>
-          <header className="flex items-center gap-3 border-b bg-brand-soft/60 px-4 py-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground"><Sparkles className="size-4" aria-hidden /></span>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold leading-tight">Eve</h2>
-              <p className="truncate text-xs text-muted-foreground">Design your yard and get an estimate in chat</p>
-            </div>
-            <Button type="button" variant="ghost" size="icon" onClick={() => setExpanded((value) => !value)} aria-expanded={wide}
-              aria-label={wide ? "Restore Eve window" : "Expand Eve window"} title={wide ? "Restore Eve window" : "Expand Eve window"}>
-              {wide ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-            </Button>
-            <Button type="button" variant="ghost" size="icon" onClick={restart} disabled={busy || uploading || sending || answering} aria-label="Start over" title="Start over"><RotateCcw aria-hidden /></Button>
-            <Button type="button" variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label="Close Eve"><X aria-hidden /></Button>
-          </header>
+  function close() {
+    setOpen(false);
+    requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }));
+  }
 
-          <div ref={log} role="log" aria-label="Conversation with Eve" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm">
-            <Bubble who="eve"><p>Hi, I&apos;m Eve. Tell me what you&apos;d like to change in your yard. I can sketch it on a photo of your home and price it from {business}&apos;s current rates.</p></Bubble>
-            {agent.messages.length === 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {STARTERS.map((s) => <Button key={s} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs" disabled={inputDisabled} onClick={() => void send(s)}>{s}</Button>)}
-              </div>
-            )}
-            {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} />)}
-            {busy && !approvalOpen && !toolStatusVisible && <Status>Eve is working…</Status>}
-            {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
-            {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
+  function backToChat() {
+    setConceptOpen(false);
+    requestAnimationFrame(() => {
+      if (conceptTrigger.current?.isConnected) conceptTrigger.current.focus({ preventScroll: true });
+      else dialogTitle.current?.focus({ preventScroll: true });
+    });
+  }
+
+  const workspace = (
+    <>
+      <header className="flex h-[3.75rem] shrink-0 items-center gap-3 border-b bg-card px-3.5 sm:px-5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground"><Sparkles className="size-4" aria-hidden /></span>
+        {wide
+          ? <Dialog.Title ref={dialogTitle} tabIndex={-1} className="min-w-0 flex-1 font-display text-xl leading-none font-semibold tracking-tight outline-none">Eve</Dialog.Title>
+          : <h2 ref={dialogTitle} tabIndex={-1} className="min-w-0 flex-1 font-display text-xl leading-none font-semibold tracking-tight outline-none">Eve</h2>}
+        <div className="flex items-center gap-0.5 text-muted-foreground">
+          <Button type="button" variant="ghost" size="icon" onClick={restart} disabled={busy || uploading || sending || answering} aria-label="Start over" title="Start over"><RotateCcw aria-hidden /></Button>
+          <Button ref={sizeButton} type="button" variant="ghost" size="icon" onClick={() => {
+            stickToLatest.current = true;
+            setExpanded((value) => !value);
+          }} aria-expanded={wide}
+            aria-label={wide ? "Restore Eve window" : "Expand Eve window"} title={wide ? "Restore Eve window" : "Expand Eve window"}>
+            {wide ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+          </Button>
+          <Button type="button" variant="ghost" size="icon" onClick={close} aria-label="Close Eve" title="Close Eve"><X aria-hidden /></Button>
+        </div>
+      </header>
+
+      <div className={cn("flex min-h-0 flex-1", wide && activeConcept && "lg:grid lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]")}>
+        <section aria-label="Design chat" className={cn("min-h-0 min-w-0 flex-1 flex-col", viewingConcept ? "hidden" : "flex", wide && "lg:flex")}>
+          <div ref={log} role="log" aria-label="Conversation with Eve" aria-live="polite"
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
+            }}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="mx-auto max-w-xl space-y-3 px-3.5 py-4 text-sm sm:px-5">
+              <Bubble who="eve"><p>Hi, I&apos;m Eve. Tell me what you&apos;d like to change in your yard. I can sketch it on your photo and estimate the cost.</p></Bubble>
+              {agent.messages.length === 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {STARTERS.map((s) => <Button key={s} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs" disabled={inputDisabled} onClick={() => void send(s)}>{s}</Button>)}
+                </div>
+              )}
+              {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} />)}
+              {busy && !approvalOpen && !toolStatusVisible && <Status>Eve is working…</Status>}
+              {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
+              {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
+            </div>
           </div>
 
-          <footer className="border-t px-3 py-3">
-            {photos.length > 0 && (
-              <ul aria-label="Your photos" className="mb-2 flex gap-2">
-                {photos.map((p) => <li key={p.id}>
-                  <a href={eveDownloadUrl(p.url)} download aria-label={`Download ${p.label}`} title={`Download ${p.label}`}
-                    className="relative block rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.url} alt={p.label} className="size-12 rounded-md border object-cover" />
-                    <span className="absolute right-0 bottom-0 rounded-tl-md rounded-br-md bg-black/75 p-1 text-white"><Download className="size-3" aria-hidden /></span>
-                  </a>
-                </li>)}
-              </ul>
-            )}
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
-              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
-            {designRevision && <div className="mb-2 flex items-center justify-between gap-2 rounded-md bg-brand-soft/70 px-3 py-1 text-xs font-medium">
-              Revising the current design
-              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setDesignRevision(null)} aria-label="Cancel design revision"><X aria-hidden /></Button>
-            </div>}
-            <div className="flex items-end gap-2">
-              <Button type="button" variant="outline" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
-                {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
-              </Button>
-              <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
-              <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : "Message Eve…"} className="max-h-28 min-h-9 resize-none"
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-                  e.preventDefault();
-                  if (!inputDisabled) void send(draft, photos, true);
-                }} />
-              <Button type="button" variant="brand" size="icon" onClick={() => void send(draft, photos, true).finally(() => input.current?.focus({ preventScroll: true }))} disabled={inputDisabled || !draft.trim()} aria-label="Send to Eve">
-                <ArrowUp aria-hidden />
-              </Button>
+          <footer className="shrink-0 border-t bg-card px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+            <div className="mx-auto max-w-xl">
+              {photos.length > 0 && (
+                <ul aria-label="Your photos" className="mb-2 flex gap-2">
+                  {photos.map((p) => <li key={p.id}>
+                    <a href={eveDownloadUrl(p.url)} download aria-label={`Download ${p.label}`} title={`Download ${p.label}`}
+                      className="relative block rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.url} alt={p.label} className="size-10 rounded-md border object-cover" />
+                      <span className="absolute right-0 bottom-0 rounded-tl-md rounded-br-md bg-black/75 p-0.5 text-white"><Download className="size-3" aria-hidden /></span>
+                    </a>
+                  </li>)}
+                </ul>
+              )}
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
+              {designRevision && <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-brand-soft/70 px-3 py-1 text-xs font-medium">
+                Revising the current design
+                <Button type="button" variant="ghost" size="icon-sm" onClick={() => setDesignRevision(null)} aria-label="Cancel design revision"><X aria-hidden /></Button>
+              </div>}
+              <div className="flex items-end gap-1.5 rounded-xl border bg-background/55 p-1 focus-within:ring-2 focus-within:ring-ring/40">
+                <Button type="button" variant="ghost" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
+                  {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
+                </Button>
+                <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
+                <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : "Message Eve…"}
+                  className="max-h-24 min-h-10 resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    if (!inputDisabled) void send(draft, photos, true);
+                  }} />
+                <Button type="button" variant="brand" size="icon" className="rounded-lg"
+                  onClick={() => void send(draft, photos, true).finally(() => input.current?.focus({ preventScroll: true }))}
+                  disabled={inputDisabled || !draft.trim()} aria-label="Send to Eve"><ArrowUp aria-hidden /></Button>
+              </div>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">Prices come from the crew&apos;s price list. Nothing is sent to the crew until you approve it.</p>
           </footer>
         </section>
-      )}
-      {!wide && <Button type="button" variant="brand" className="h-12 rounded-full px-5 shadow-lg" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? "Close Eve" : "Chat with Eve"}>
-        {open ? <X aria-hidden /> : <MessageCircle aria-hidden />} <span className="font-semibold">{open ? "Close" : "Ask Eve"}</span>
-      </Button>}
-    </div>
+
+        {activeConcept && (
+          <div ref={conceptPane} role="region" aria-label="Concept viewer" tabIndex={-1}
+            className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background/80 px-3.5 pt-4 pb-5 outline-none sm:px-6 sm:pt-5",
+              viewingConcept ? "block" : "hidden", wide && "lg:block lg:border-l lg:px-7 lg:pt-6")}>
+            <Button ref={conceptBack} type="button" variant="ghost" size="sm" className={cn("mb-3 -ml-2", wide && "lg:hidden")} onClick={backToChat}>
+              <ArrowLeft aria-hidden /> Back to chat
+            </Button>
+            <EveConceptCard key={activeConcept.callId} initial={activeConcept} revisions={revisions[activeConcept.callId] ?? []}
+              editor={conceptEditors[activeConcept.callId] ?? INITIAL_CONCEPT_EDITOR}
+              onEditorChange={(change) => setConceptEditors((current) => ({
+                ...current, [activeConcept.callId]: { ...(current[activeConcept.callId] ?? INITIAL_CONCEPT_EDITOR), ...change },
+              }))}
+              onRevision={(concept) => setRevisions((current) => {
+                const versions = current[activeConcept.callId] ?? [];
+                if (versions.some((version) => version.url === concept.url)) return current;
+                return { ...current, [activeConcept.callId]: [...versions, concept] };
+              })}
+              onChangeDesign={concepts.onChangeDesign && (() => concepts.onChangeDesign?.(activeConcept.photoId))} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      <div ref={setDialogContainer} />
+      {!wide && <div className="fixed right-3 bottom-3 z-40 sm:right-6 sm:bottom-6">
+        {open ? (
+          <section aria-label="Chat with Eve" onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (viewingConcept) backToChat();
+            else close();
+          }} className="flex h-[min(630px,calc(100dvh-1.5rem))] w-[min(410px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:h-[min(630px,calc(100dvh-3rem))]">
+            {workspace}
+          </section>
+        ) : (
+          <Button ref={launcher} type="button" variant="brand" className="h-12 rounded-full px-5 shadow-lg" onClick={() => {
+            stickToLatest.current = true;
+            setOpen(true);
+            requestAnimationFrame(() => dialogTitle.current?.focus({ preventScroll: true }));
+          }} aria-label="Chat with Eve">
+            <MessageCircle aria-hidden /><span className="font-semibold">Ask Eve</span>
+          </Button>
+        )}
+      </div>}
+      <Dialog.Root open={wide} onOpenChange={(next) => { if (!next) close(); }}>
+        <Dialog.Portal container={dialogContainer}>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/55 backdrop-blur-[3px]" />
+          <Dialog.Content aria-describedby={undefined}
+            onOpenAutoFocus={(event) => { event.preventDefault(); dialogTitle.current?.focus(); }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              requestAnimationFrame(() => (sizeButton.current ?? launcher.current)?.focus({ preventScroll: true }));
+            }}
+            className="fixed inset-0 z-[51] mx-auto flex h-dvh w-full flex-col overflow-hidden bg-card text-card-foreground shadow-2xl outline-none sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-[min(760px,calc(100dvh-3rem))] sm:w-[min(700px,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl sm:border lg:w-[min(1120px,calc(100vw-4rem))]">
+            {workspace}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   );
 }
 
@@ -244,9 +347,17 @@ function waitingOnApproval(messages: readonly EveMessage[]) {
   return messages.some((m) => m.parts.some((p) => p.type === "tool" && p.state === "approval" && p.interaction?.status === "open"));
 }
 
+function completedConcept(part: EveToolPart): (EveConcept & { photoId?: string }) | null {
+  if (part.name !== "render_concept" || part.state !== "completed") return null;
+  const output = part.output as (Partial<EveConcept> & { status?: string; photoId?: string }) | undefined;
+  if (output?.status !== "ready" || !output.url || !output.beforeUrl) return null;
+  return { url: output.url, beforeUrl: output.beforeUrl, editToken: output.editToken, photoId: output.photoId };
+}
+
 function Bubble({ who, children }: { who: "eve" | "you"; children: React.ReactNode }) {
   return (
-    <div className={cn("break-words rounded-lg px-3 py-2.5", who === "you" ? "ml-8 bg-brand-soft/80" : "mr-6 bg-secondary")}>
+    <div className={cn("w-fit max-w-[92%] rounded-2xl px-3.5 py-2.5 leading-relaxed break-words",
+      who === "you" ? "ml-auto rounded-br-sm bg-brand text-brand-foreground" : "rounded-bl-sm bg-secondary/70")}>
       <span className="sr-only">{who === "you" ? "You: " : "Eve: "}</span>
       {children}
     </div>
@@ -291,13 +402,24 @@ function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; 
     return <EstimateCard title="Updated estimate" estimate={out.estimate} detail={out.description} onChangeDesign={concepts.onChangeDesign} />;
   }
   if (part.name === "render_concept") {
-    const out = part.output as (Partial<EveConcept> & { status?: string; reason?: string; photoId?: string }) | undefined;
-    if (part.state !== "completed" || !out) return null;
-    if (out.status === "ready" && out.url && out.beforeUrl) {
-      return <EveConceptCard initial={{ url: out.url, beforeUrl: out.beforeUrl, editToken: out.editToken }} revisions={concepts.revisions[part.callId] ?? []}
-        onRevision={(concept) => concepts.onRevision(part.callId, concept)}
-        onChangeDesign={concepts.onChangeDesign && (() => concepts.onChangeDesign?.(out.photoId))} />;
+    const ready = completedConcept(part);
+    if (ready) {
+      const thumbnail = concepts.revisions[part.callId]?.at(-1)?.url ?? ready.url;
+      return (
+        <button type="button" onClick={(event) => concepts.onView(part.callId, event.currentTarget)} aria-label="View yard concept"
+          className="flex w-full items-center gap-3 rounded-xl border bg-card p-2 text-left transition-colors hover:border-brand/40 focus-visible:ring-2 focus-visible:ring-ring">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={thumbnail} alt="" className="h-13 w-17 shrink-0 rounded-md border object-cover" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-foreground">Yard concept</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">View and edit</span>
+          </span>
+          <ArrowRight className="mr-2 size-4 shrink-0 text-brand" aria-hidden />
+        </button>
+      );
     }
+    const out = part.output as { reason?: string } | undefined;
+    if (part.state !== "completed" || !out) return null;
     return <Status tone="muted">{out.reason ?? "The drawing isn't available right now."}</Status>;
   }
   if (part.name === "submit_quote") {
