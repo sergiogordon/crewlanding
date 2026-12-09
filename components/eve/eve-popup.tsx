@@ -116,13 +116,21 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   // Image edits made in chat go onto the latest estimate Eve sent, so its page shows them too.
   // The server only accepts edits of photos that are on that quote, and repeats change nothing.
-  const latestEstimate = agent.messages.flatMap((message) => message.parts.flatMap((part) => {
-    const out = part.type === "tool" && part.name === "submit_quote" && part.state === "completed"
-      ? part.output as { ok?: boolean; estimateUrl?: string } | undefined : undefined;
+  // Walk the chat in order: the estimate gets the edits of the concept drawn most recently before
+  // it was sent, so a later estimate for a changed design doesn't inherit an older design's edits.
+  let latestEstimate: string | undefined;
+  let conceptForEstimate: string | undefined;
+  let lastConcept: string | undefined;
+  for (const message of agent.messages) for (const part of message.parts) {
+    if (part.type !== "tool" || part.state !== "completed") continue;
+    if (part.name === "render_concept" && completedConcept(part)) lastConcept = part.callId;
+    if (part.name !== "submit_quote") continue;
+    const out = part.output as { ok?: boolean; estimateUrl?: string } | undefined;
     const token = out?.ok ? out.estimateUrl?.match(/^\/e\/([a-z0-9]+)$/)?.[1] : undefined;
-    return token ? [token] : [];
-  })).at(-1);
-  const editTokens = rendered.flatMap((concept) => (revisions[concept.callId] ?? []).flatMap((version) => version.editToken ? [version.editToken] : [])).slice(-8);
+    if (token) { latestEstimate = token; conceptForEstimate = lastConcept; }
+  }
+  const editTokens = (conceptForEstimate ? revisions[conceptForEstimate] ?? [] : [])
+    .flatMap((version) => version.editToken ? [version.editToken] : []).slice(-8);
   const editKey = latestEstimate && editTokens.length ? `${latestEstimate}|${editTokens.join(",")}` : null;
   const savedEdits = useRef<string | null>(null);
   useEffect(() => {
