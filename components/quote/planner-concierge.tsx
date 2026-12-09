@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, Leaf, Loader2 } from "lucide-react";
 import { useEveAgent } from "eve/react";
 import { Button } from "@/components/ui/button";
+import { DesignerReply } from "./designer-reply";
 import { Textarea } from "@/components/ui/textarea";
 import { plannerBrief, plannerFoundation, plannerQuestion, PLANNER_SUMMARY_MAX, PLANNER_TURN_MAX } from "@/lib/planner-brief";
 
@@ -82,7 +83,7 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
         if (typeof output?.brief === "string") outline = output.brief.slice(0, PLANNER_SUMMARY_MAX);
       }
     }
-    if (words.length || outline) settle(run, words.join(" ").slice(0, 1000) || plannerQuestion(run.notes), outline);
+    if (words.length || outline) settle(run, words.join("\n\n").slice(0, 1000) || plannerQuestion(run.notes), outline);
   }, [agent.error, agent.messages, agent.status, fallback, settle]);
 
   async function send(raw = draft) {
@@ -128,9 +129,10 @@ export function PlannerConcierge({ id, services, photos, onBrief, onBlocked }: {
       <div ref={log} role="log" aria-label="Design conversation" className="max-h-64 min-h-20 space-y-3 overflow-y-auto px-4 py-3 text-sm">
         <p className="mr-5 rounded-lg bg-secondary px-3 py-2.5">{plannerQuestion([])}</p>
         {turns.map((turn, i) => (
-          <p key={i} className={turn.role === "you" ? "ml-5 break-words rounded-lg bg-brand-soft/80 px-3 py-2.5" : "mr-5 break-words rounded-lg bg-secondary px-3 py-2.5"}>
-            <span className="sr-only">{turn.role === "you" ? "You: " : "Designer: "}</span>{turn.text}
-          </p>
+          <div key={i} className={turn.role === "you" ? "ml-5 break-words rounded-lg bg-brand-soft/80 px-3 py-2.5" : "mr-5 break-words rounded-lg bg-secondary px-3 py-2.5"}>
+            <span className="sr-only">{turn.role === "you" ? "You: " : "Designer: "}</span>
+            {turn.role === "designer" ? <DesignerReply text={turn.text} /> : <p className="whitespace-pre-line">{turn.text}</p>}
+          </div>
         ))}
         {busy && <p aria-live="polite" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> The designer is thinking…</p>}
       </div>
