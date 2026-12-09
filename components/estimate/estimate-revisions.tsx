@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_CONCEPT_EDIT_LENGTH, type ConceptVersion } from "@/lib/estimate/concepts";
+import { originalPhotoForConcept } from "@/lib/estimate/concept-comparison";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
 import { ImageModelPicker } from "./image-model-picker";
@@ -21,6 +22,7 @@ function labelFor(version: ConceptVersion, versions: ConceptVersion[]): string {
 export function EstimateRevisions({ view }: { view: EstimateView }) {
   const [versions, setVersions] = useState<ConceptVersion[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<"source" | "photo">("source");
   const [note, setNote] = useState("");
   const [imageModel, setImageModel] = useState<ImageModel>();
   const chosenModel = imageModel ?? (isImageModel(view.requestedImageModel) ? view.requestedImageModel : undefined);
@@ -52,6 +54,10 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
   const active = items.find((item) => item.id === selected) ?? items[0];
   const source = active?.sourceId ? items.find((item) => item.id === active.sourceId) : undefined;
   const currentLabel = active ? labelFor(active, items) : "";
+  const photo = active?.url && active.kind !== "initial" ? originalPhotoForConcept(active, items, view) : undefined;
+  const showingPhoto = Boolean(photo && (baseline === "photo" || !source?.url));
+  const before = showingPhoto ? photo?.url : source?.url;
+  const beforeLabel = showingPhoto ? "Original photo" : source ? labelFor(source, items) : "";
   const savedModel = IMAGE_MODELS.find((model) => model.id === (active?.kind === "initial" ? view.requestedImageModel && view.renderModel : active?.imageModel));
 
   async function save(e: React.FormEvent) {
@@ -79,7 +85,7 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
       setSelected(version.id);
       if (version.status === "ready") {
         setNote("");
-        setNotice("Revision saved. It’s ready to compare with the rendering you edited.");
+        setNotice("Revision saved. Your other versions and estimate are unchanged.");
       } else setNotice("");
     } catch (err) {
       setFailure(err instanceof DOMException && err.name === "TimeoutError" ? "The image is taking longer than expected. Check the version list before trying again." : err instanceof Error ? err.message : "Couldn’t generate the edit.");
@@ -96,7 +102,7 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
       <div className="max-w-2xl">
         <p className="font-mono text-xs font-semibold tracking-[.14em] text-brand uppercase">Concept revisions</p>
         <h2 id="concept-editor-heading" className="mt-2 font-display text-3xl font-semibold tracking-tight">Revise this rendering</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Choose a rendering and describe a change. We’ll use that image as the before photo and save the edit as a new version. Your original concepts and estimate stay unchanged.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Choose a rendering and describe a change. We’ll edit that image and save the result as a new version. Your original concepts and estimate stay unchanged.</p>
       </div>
 
       {items.length > 0 && (
@@ -119,8 +125,17 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
       {active && (
         <div className="mt-4 space-y-5">
           <figure className="min-w-0">
-            {active.url && source?.url ? (
-              <Compare key={active.id} before={source.url} after={active.url} alt="Landscape rendering" beforeLabel={`Before: ${labelFor(source, items)}`} afterLabel={`After: ${currentLabel}`} />
+            {active.url && photo && source?.url && (
+              <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Compare against">
+                <span className="text-xs font-medium text-muted-foreground">Compare against:</span>
+                <Button type="button" size="sm" variant={!showingPhoto ? "brand" : "outline"} aria-pressed={!showingPhoto}
+                  onClick={() => setBaseline("source")}>Source rendering</Button>
+                <Button type="button" size="sm" variant={showingPhoto ? "brand" : "outline"} aria-pressed={showingPhoto}
+                  onClick={() => setBaseline("photo")}>Original photo</Button>
+              </div>
+            )}
+            {active.url && before ? (
+              <Compare key={active.id} before={before} after={active.url} alt="Landscape rendering" beforeLabel={`Before: ${beforeLabel}`} afterLabel={`After: ${currentLabel}`} />
             ) : active.url ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img src={active.url} alt={currentLabel} className="aspect-[16/10] w-full rounded-xl object-cover sm:aspect-[16/9]" />
@@ -130,7 +145,7 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
                 {active.status === "pending" ? "Rendering in progress…" : active.reason || "This edit could not be rendered."}
               </div>
             )}
-            {active.url && <figcaption className="mt-2 text-xs text-muted-foreground">{source?.url ? "Drag the slider or use the arrow keys to compare this edit with its source." : "This is the image your next edit will start from."}</figcaption>}
+            {active.url && <figcaption className="mt-2 text-xs text-muted-foreground">{before ? "Drag the slider or use the arrow keys to compare the images. Your next edit still starts from the selected rendering." : "This is the image your next edit will start from."}</figcaption>}
           </figure>
 
           <div className="grid max-w-2xl gap-4 rounded-2xl border bg-card p-4 sm:p-6">
