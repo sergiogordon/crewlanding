@@ -7,6 +7,7 @@ import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { eveQuoteKey, verifyEveActionToken } from "@/lib/eve-actions";
 import { loadMediaBytes } from "@/lib/estimate/media";
 import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
+import { signEveConcept } from "@/lib/estimate/eve-concept";
 import { submitQuote } from "@/lib/quote-submit";
 import { treatmentFor } from "@/lib/trades";
 
@@ -58,7 +59,8 @@ export async function POST(req: Request) {
     if (!bytes) return json({ ok: true, status: "unavailable", reason: "I couldn't read that photo.", beforeUrl: photo.url });
     const r = await renderDesignOnPhoto({ photo: bytes, design, tenantId: tenant.id, orgId: tenant.org_id, capFresh: true }).catch(() => null);
     if (!r || r.status === "unavailable") return json({ ok: true, status: "unavailable", reason: r?.reason ?? "The drawing isn't available right now.", beforeUrl: photo.url });
-    return json({ ok: true, status: "ready", url: r.url, beforeUrl: photo.url, model: r.model });
+    const editToken = await signEveConcept({ tenant: tenant.id, visitor: claims.visitor, photoId: body.photoId, mediaId: r.mediaId });
+    return json({ ok: true, status: "ready", url: r.url, beforeUrl: photo.url, model: r.model, editToken });
   }
 
   const mediaIds = [...new Set(body.photoIds)];

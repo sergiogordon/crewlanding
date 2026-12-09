@@ -8,17 +8,23 @@
 // The token it gets from /api/concierge/token carries signed popup + business claims; without
 // them the agent shows none of these tools (agent/lib/popup.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Camera, CheckCircle2, ExternalLink, Loader2, MessageCircle, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowUp, Camera, CheckCircle2, Download, ExternalLink, Loader2, Maximize2, MessageCircle, Minimize2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useEveAgent, type EveMessage, type EveToolPart } from "eve/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Compare } from "@/components/estimate/compare";
 import { DesignerReply } from "@/components/quote/designer-reply";
+import { EveConceptCard, eveDownloadUrl } from "./eve-concept-card";
 import { prepareImage } from "@/lib/client/images";
 import { EVE_POPUP_SURFACE } from "@/lib/concierge/token";
+import type { EveConcept } from "@/lib/estimate/eve-concept";
 import { cn } from "@/lib/utils";
 
 type Photo = { id: string; url: string; label: string };
+type ConceptControls = {
+  revisions: Record<string, EveConcept[]>;
+  onRevision: (callId: string, concept: EveConcept) => void;
+  onChangeDesign?: (photoId?: string) => void;
+};
 const MAX_PHOTOS = 4;
 const TURN_MAX = 500;
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -26,8 +32,11 @@ const STARTERS = ["Refresh my front bed", "I want a low-water, modern look", "Mo
 
 export function EvePopup({ tenantId, business }: { tenantId: string; business: string }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [revisions, setRevisions] = useState<Record<string, EveConcept[]>>({});
+  const [designRevision, setDesignRevision] = useState<{ photoId?: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [answering, setAnswering] = useState(false);
@@ -58,6 +67,21 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     p.type === "tool" && p.name === "render_concept" && p.state === "completed" &&
     (p.output as { status?: string } | undefined)?.status === "ready",
   ));
+  const wide = open && expanded;
+  const concepts: ConceptControls = {
+    revisions,
+    onRevision(callId, concept) {
+      setRevisions((current) => {
+        const versions = current[callId] ?? [];
+        if (versions.some((version) => version.url === concept.url)) return current;
+        return { ...current, [callId]: [...versions, concept] };
+      });
+    },
+    onChangeDesign: inputDisabled ? undefined : (photoId) => {
+      setDesignRevision({ photoId });
+      input.current?.focus({ preventScroll: true });
+    },
+  };
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -77,8 +101,10 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           business,
           photos: photoList.map((p) => ({ photoId: p.id, label: p.label })),
           conceptShown,
+          ...(fromComposer && designRevision ? { designRevision } : {}),
         },
       });
+      if (fromComposer) setDesignRevision(null);
     } catch {
       if (fromComposer) setDraft((current) => current || raw);
       setNotice("Eve couldn't be reached. Try again in a moment, or use the project planner on this page.");
@@ -129,19 +155,27 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     agent.newSession();
     setDraft("");
     setPhotos([]);
+    setRevisions({});
+    setDesignRevision(null);
     setNotice(null);
   }
 
   return (
-    <div className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+    <div className={cn("fixed z-40 flex flex-col items-end gap-3", wide ? "inset-0 sm:inset-auto sm:right-6 sm:bottom-6" : "right-4 bottom-4 sm:right-6 sm:bottom-6")}>
       {open && (
-        <section aria-label="Chat with Eve" className="flex h-[min(640px,calc(100dvh-6rem))] w-[min(410px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl">
+        <section aria-label="Chat with Eve" className={cn("flex flex-col overflow-hidden border bg-card text-card-foreground shadow-2xl", wide
+          ? "h-dvh w-full sm:h-[min(900px,calc(100dvh-3rem))] sm:w-[min(880px,calc(100vw-3rem))] sm:rounded-2xl"
+          : "h-[min(640px,calc(100dvh-6rem))] w-[min(410px,calc(100vw-2rem))] rounded-2xl")}>
           <header className="flex items-center gap-3 border-b bg-brand-soft/60 px-4 py-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground"><Sparkles className="size-4" aria-hidden /></span>
             <div className="min-w-0 flex-1">
               <h2 className="font-semibold leading-tight">Eve</h2>
               <p className="truncate text-xs text-muted-foreground">Design your yard and get an estimate in chat</p>
             </div>
+            <Button type="button" variant="ghost" size="icon" onClick={() => setExpanded((value) => !value)} aria-expanded={wide}
+              aria-label={wide ? "Restore Eve window" : "Expand Eve window"} title={wide ? "Restore Eve window" : "Expand Eve window"}>
+              {wide ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+            </Button>
             <Button type="button" variant="ghost" size="icon" onClick={restart} disabled={busy || uploading || sending || answering} aria-label="Start over" title="Start over"><RotateCcw aria-hidden /></Button>
             <Button type="button" variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label="Close Eve"><X aria-hidden /></Button>
           </header>
@@ -153,7 +187,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 {STARTERS.map((s) => <Button key={s} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs" disabled={inputDisabled} onClick={() => void send(s)}>{s}</Button>)}
               </div>
             )}
-            {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} />)}
+            {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} />)}
             {busy && !approvalOpen && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Eve is working…</p>}
             {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
             {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
@@ -162,17 +196,28 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           <footer className="border-t px-3 py-3">
             {photos.length > 0 && (
               <ul aria-label="Your photos" className="mb-2 flex gap-2">
-                {photos.map((p) => <li key={p.id}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.url} alt={p.label} className="size-11 rounded-md border object-cover" /></li>)}
+                {photos.map((p) => <li key={p.id}>
+                  <a href={eveDownloadUrl(p.url)} download aria-label={`Download ${p.label}`} title={`Download ${p.label}`}
+                    className="relative block rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.url} alt={p.label} className="size-12 rounded-md border object-cover" />
+                    <span className="absolute right-0 bottom-0 rounded-tl-md rounded-br-md bg-black/75 p-1 text-white"><Download className="size-3" aria-hidden /></span>
+                  </a>
+                </li>)}
               </ul>
             )}
             <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
+            {designRevision && <div className="mb-2 flex items-center justify-between gap-2 rounded-md bg-brand-soft/70 px-3 py-1 text-xs font-medium">
+              Revising the current design
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => setDesignRevision(null)} aria-label="Cancel design revision"><X aria-hidden /></Button>
+            </div>}
             <div className="flex items-end gap-2">
               <Button type="button" variant="outline" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
                 {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
               </Button>
               <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
-              <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder="Message Eve…" className="max-h-28 min-h-9 resize-none"
+              <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : "Message Eve…"} className="max-h-28 min-h-9 resize-none"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -187,9 +232,9 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           </footer>
         </section>
       )}
-      <Button type="button" variant="brand" className="h-12 rounded-full px-5 shadow-lg" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? "Close Eve" : "Chat with Eve"}>
+      {!wide && <Button type="button" variant="brand" className="h-12 rounded-full px-5 shadow-lg" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? "Close Eve" : "Chat with Eve"}>
         {open ? <X aria-hidden /> : <MessageCircle aria-hidden />} <span className="font-semibold">{open ? "Close" : "Ask Eve"}</span>
-      </Button>
+      </Button>}
     </div>
   );
 }
@@ -207,7 +252,7 @@ function Bubble({ who, children }: { who: "eve" | "you"; children: React.ReactNo
   );
 }
 
-function Message({ message, onAnswer, answering }: { message: EveMessage; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean }) {
+function Message({ message, onAnswer, answering, concepts }: { message: EveMessage; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean; concepts: ConceptControls }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
     return text ? <Bubble who="you"><p className="whitespace-pre-line">{text}</p></Bubble> : null;
@@ -216,7 +261,7 @@ function Message({ message, onAnswer, answering }: { message: EveMessage; onAnsw
     <>
       {message.parts.map((part, i) => {
         if (part.type === "text") return part.text.trim() ? <Bubble key={part.id ?? i} who="eve"><DesignerReply text={part.text} /></Bubble> : null;
-        if (part.type === "tool") return <ToolCard key={part.callId} part={part} onAnswer={onAnswer} answering={answering} />;
+        if (part.type === "tool") return <ToolCard key={part.callId} part={part} onAnswer={onAnswer} answering={answering} concepts={concepts} />;
         return null;
       })}
     </>
@@ -225,20 +270,22 @@ function Message({ message, onAnswer, answering }: { message: EveMessage; onAnsw
 
 type Estimate = { low: number; high: number; subtotal?: number; supplier?: string; lines?: { name: string; qty: number; unit: string; total: number }[] };
 
-function ToolCard({ part, onAnswer, answering }: { part: EveToolPart; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean }) {
+function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean; concepts: ConceptControls }) {
   const pending = part.state === "streaming" || part.state === "requested" || part.state === "running";
   if (part.name === "update_design") {
     if (pending) return <Status>Updating your estimate…</Status>;
     const out = part.output as { change?: string; description?: string; estimate?: Estimate } | undefined;
     if (part.state !== "completed" || !out?.estimate) return null;
-    return <EstimateCard title="Updated estimate" estimate={out.estimate} detail={out.description} />;
+    return <EstimateCard title="Updated estimate" estimate={out.estimate} detail={out.description} onChangeDesign={concepts.onChangeDesign} />;
   }
   if (part.name === "render_concept") {
     if (pending) return <Status>Drawing the design on your photo. This can take a minute…</Status>;
-    const out = part.output as { status?: string; url?: string; beforeUrl?: string; reason?: string } | undefined;
+    const out = part.output as (Partial<EveConcept> & { status?: string; reason?: string; photoId?: string }) | undefined;
     if (part.state !== "completed" || !out) return null;
     if (out.status === "ready" && out.url && out.beforeUrl) {
-      return <div className="mr-2 overflow-hidden rounded-lg border"><Compare before={out.beforeUrl} after={out.url} alt="Your yard with the proposed design" beforeLabel="Your photo" afterLabel="Eve's concept" /><p className="px-3 py-2 text-[11px] text-muted-foreground">Illustrative concept. The crew confirms what fits on site.</p></div>;
+      return <EveConceptCard initial={{ url: out.url, beforeUrl: out.beforeUrl, editToken: out.editToken }} revisions={concepts.revisions[part.callId] ?? []}
+        onRevision={(concept) => concepts.onRevision(part.callId, concept)}
+        onChangeDesign={concepts.onChangeDesign && (() => concepts.onChangeDesign?.(out.photoId))} />;
     }
     return <Status tone="muted">{out.reason ?? "The drawing isn't available right now."}</Status>;
   }
@@ -280,7 +327,7 @@ function Status({ children, tone }: { children: React.ReactNode; tone?: "muted" 
   return <p className={cn("flex items-center gap-2 text-xs", tone === "muted" ? "text-muted-foreground" : "text-foreground/80")}>{tone !== "muted" && <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />}{children}</p>;
 }
 
-function EstimateCard({ title, estimate, detail }: { title: string; estimate: Estimate; detail?: string }) {
+function EstimateCard({ title, estimate, detail, onChangeDesign }: { title: string; estimate: Estimate; detail?: string; onChangeDesign?: () => void }) {
   return (
     <div className="mr-2 rounded-lg border bg-card px-3 py-3">
       <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</p>
@@ -294,6 +341,7 @@ function EstimateCard({ title, estimate, detail }: { title: string; estimate: Es
           </ul>
         </details>
       ) : null}
+      {onChangeDesign && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={onChangeDesign}>Revise estimate</Button>}
     </div>
   );
 }

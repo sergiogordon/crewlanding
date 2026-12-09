@@ -8,6 +8,7 @@ initBotId({
     { path: "/api/quote/upload", method: "POST" },
     { path: "/api/concierge/token", method: "POST" },
     { path: "/api/concierge/render", method: "POST" },
+    { path: "/api/eve/concept", method: "POST" },
     { path: "/api/estimate/*/revisions", method: "POST" },
   ],
 });

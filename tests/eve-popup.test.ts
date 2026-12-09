@@ -4,6 +4,7 @@ import { popupTenant, requirePopupTenant } from "../agent/lib/popup";
 import { EVE_POPUP_SURFACE } from "../lib/concierge/token";
 import { eveVisitorId } from "../lib/concierge/popup-visitor";
 import { signEveActionToken, verifyEveActionToken } from "../lib/eve-actions";
+import { signEveConcept, verifyEveConcept } from "../lib/estimate/eve-concept";
 
 const auth = (attributes: Record<string, string>) => ({ attributes });
 const visitor = eveVisitorId("d9213123-0927-46e6-9940-a55cec28db74")!;
@@ -33,6 +34,17 @@ test("callback tokens carry the signed browser identity used to scope uploaded p
   assert.deepEqual(await verifyEveActionToken(token, secret), claims);
   assert.equal(await verifyEveActionToken(token, "different-secret"), null);
   assert.equal(await verifyEveActionToken(await signEveActionToken({ ...claims, visitor: "" }, secret), secret), null);
+});
+
+test("a concept edit token authorizes its source rendering for the same browser", async () => {
+  const secret = "eve-concept-edit-test-secret";
+  const source = { tenant: popup.tenant, visitor, photoId: "m_photo", mediaId: "rd_render" };
+  const token = await signEveConcept(source, secret);
+  assert.deepEqual(await verifyEveConcept(token, visitor, secret), source);
+  assert.equal(await verifyEveConcept(token, "another-browser", secret), null);
+  assert.equal(await verifyEveConcept(token, visitor, "different-secret"), null);
+  const callbackToken = await signEveActionToken({ ...source, session: "eve-session" }, secret);
+  assert.equal(await verifyEveConcept(callbackToken, visitor, secret), null);
 });
 
 test("an Eve quote key changes with the design, photos or note, and stays within one chat", async () => {
