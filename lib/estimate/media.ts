@@ -17,6 +17,7 @@ export async function saveMedia(input: {
   contentType: string;
   label?: string | null;
   sort?: number;
+  eveVisitor?: string;
   /** Stable id so a retried workflow step reuses the original immutable result. */
   id?: string;
 }): Promise<SavedMedia> {
@@ -39,10 +40,10 @@ export async function saveMedia(input: {
     url = `/api/media/${id}`;
   }
   const inserted = await query<SavedMedia>(
-    `insert into media (id, tenant_id, quote_id, kind, url, content_type, data, label, bytes, sort)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `insert into media (id, tenant_id, quote_id, kind, url, content_type, data, label, bytes, sort, eve_visitor)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      on conflict (id) do nothing returning id, url`,
-    [id, input.tenantId, input.quoteId ?? null, input.kind, url, input.contentType, data, input.label ?? null, input.bytes.byteLength, input.sort ?? 0],
+    [id, input.tenantId, input.quoteId ?? null, input.kind, url, input.contentType, data, input.label ?? null, input.bytes.byteLength, input.sort ?? 0, input.eveVisitor ?? null],
   );
   if (inserted[0]) return inserted[0];
   // Two retries can race. Only the winning row is ever referenced/shown.

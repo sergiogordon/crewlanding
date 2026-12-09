@@ -1,8 +1,9 @@
-// WALKTHROUGH: the Eve agent behind the Designer Concierge.
-// Eve discovers everything under agent/: this file (model), instructions.md
-// (persona and rules), tools/update_project_brief.ts (it only returns a summary) and
-// channels/eve.ts (who may talk to it). The browser side is
-// components/quote/planner-concierge.tsx.
+// WALKTHROUGH: the Eve agent behind the Designer Concierge and the Eve popup.
+// Eve discovers everything under agent/: this file (model), instructions/ (planner.ts for the
+// inline concierge, popup.ts for the popup), tools/ (update_project_brief for the concierge;
+// update_design, render_concept and submit_quote for the popup, see lib/popup.ts) and
+// channels/eve.ts (who may talk to it). The browser sides are
+// components/quote/planner-concierge.tsx and components/eve/eve-popup.tsx.
 import { defineAgent } from "eve";
 
 // A small, fast model is enough: it asks a focused follow-up and summarizes the confirmed choices.
