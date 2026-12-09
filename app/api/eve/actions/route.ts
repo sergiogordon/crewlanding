@@ -3,6 +3,7 @@ import { z } from "zod";
 import { one, query } from "@/lib/db";
 import { authSecret } from "@/lib/secrets";
 import { conciergeService, designBrief, parseDesign, renderSignature } from "@/lib/concierge/design";
+import { eveDesignKey } from "@/lib/concierge/eve-design-key";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { eveQuoteKey, verifyEveActionToken } from "@/lib/eve-actions";
 import { loadMediaBytes } from "@/lib/estimate/media";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
   if (!tenant || treatmentFor(tenant) !== "landscaping") return json({ error: "This business isn't accepting requests yet." }, 404);
   const design = parseDesign(body.design);
   if (!design) return json({ error: "Please check the design." }, 400);
+  const designKey = eveDesignKey(design);
 
   if (body.action === "render") {
     const photo = await one<{ url: string }>(
@@ -59,8 +61,8 @@ export async function POST(req: Request) {
     if (!bytes) return json({ ok: true, status: "unavailable", reason: "I couldn't read that photo.", beforeUrl: photo.url });
     const r = await renderDesignOnPhoto({ photo: bytes, design, tenantId: tenant.id, orgId: tenant.org_id, capFresh: true }).catch(() => null);
     if (!r || r.status === "unavailable") return json({ ok: true, status: "unavailable", reason: r?.reason ?? "The drawing isn't available right now.", beforeUrl: photo.url });
-    const editToken = await signEveConcept({ tenant: tenant.id, visitor: claims.visitor, photoId: body.photoId, mediaId: r.mediaId });
-    return json({ ok: true, status: "ready", url: r.url, beforeUrl: photo.url, model: r.model, editToken });
+    const editToken = await signEveConcept({ tenant: tenant.id, visitor: claims.visitor, photoId: body.photoId, mediaId: r.mediaId, designKey });
+    return json({ ok: true, status: "ready", url: r.url, beforeUrl: photo.url, model: r.model, editToken, designKey });
   }
 
   const mediaIds = [...new Set(body.photoIds)];
@@ -81,5 +83,5 @@ export async function POST(req: Request) {
     idempotencyKey, evePhotoVisitor: claims.visitor,
   });
   if (!result.ok) return json({ ok: false, error: result.error }, result.status);
-  return json({ ok: true, estimateUrl: `/e/${result.token}`, duplicate: Boolean(result.duplicate), photos: mediaIds.length });
+  return json({ ok: true, estimateUrl: `/e/${result.token}`, duplicate: Boolean(result.duplicate), photos: mediaIds.length, photoIds: mediaIds, designKey });
 }

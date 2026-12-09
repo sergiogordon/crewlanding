@@ -8,7 +8,7 @@ import { z } from "zod";
 import { describeDesign, money, priceDesign } from "../../lib/concierge/design";
 import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
-type Submitted = { ok: true; estimateUrl: string; duplicate: boolean; photos: number } | { ok: false; error: string };
+type Submitted = { ok: true; estimateUrl: string; duplicate: boolean; photos: number; photoIds: string[]; designKey: string } | { ok: false; error: string };
 
 const schema = z.object({
   photoIds: z.array(z.string().regex(PHOTO_ID).max(60)).max(4).optional().describe("The homeowner's uploaded photo ids from the page context, first one is redrawn"),
@@ -39,7 +39,7 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     const p = priceDesign(design);
     return {
       ok: true as const, estimateUrl: r.estimateUrl, duplicate: r.duplicate,
-      photos: r.photos, design: describeDesign(design), estimate: { low: p.low, high: p.high },
+      photos: r.photos, photoIds: r.photoIds, designKey: r.designKey, design: describeDesign(design), estimate: { low: p.low, high: p.high },
     };
   },
   toModelOutput: (o) => ({

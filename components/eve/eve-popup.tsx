@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DesignerReply } from "@/components/quote/designer-reply";
 import { EveConceptCard, eveDownloadUrl, INITIAL_CONCEPT_EDITOR, type ConceptEditor } from "./eve-concept-card";
 import { prepareImage } from "@/lib/client/images";
+import { eveQuoteEdits, saveEveQuoteEdits, type EveQuoteEditPlan } from "@/lib/concierge/eve-quote-edits";
 import { EVE_POPUP_SURFACE } from "@/lib/concierge/token";
 import type { EveConcept } from "@/lib/estimate/eve-concept";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 type Photo = { id: string; url: string; label: string };
 type ConceptControls = {
   revisions: Record<string, EveConcept[]>;
+  quoteEdits: ReadonlyMap<string, EveQuoteEditPlan>;
   onView: (callId: string, trigger: HTMLButtonElement) => void;
   onChangeDesign?: (photoId?: string) => void;
 };
@@ -93,6 +95,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const viewingConcept = Boolean(conceptOpen && activeConcept);
   const concepts: ConceptControls = {
     revisions,
+    quoteEdits: eveQuoteEdits(agent.messages, revisions),
     onView(callId, trigger) {
       conceptTrigger.current = trigger;
       setSelectedConceptId(callId);
@@ -113,46 +116,6 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   useEffect(() => {
     if (log.current && stickToLatest.current) log.current.scrollTop = log.current.scrollHeight;
   }, [agent.messages, busy, open, notice, viewingConcept, wide]);
-
-  // Image edits made in chat go onto the latest estimate Eve sent, so its page shows them too.
-  // The server only accepts edits of photos that are on that quote, and repeats change nothing.
-  // Walk the chat in order: the estimate gets the edits of the concept drawn most recently before
-  // it was sent, so a later estimate for a changed design doesn't inherit an older design's edits.
-  let latestEstimate: string | undefined;
-  let conceptForEstimate: string | undefined;
-  let lastConcept: string | undefined;
-  for (const message of agent.messages) for (const part of message.parts) {
-    if (part.type !== "tool" || part.state !== "completed") continue;
-    if (part.name === "render_concept" && completedConcept(part)) lastConcept = part.callId;
-    if (part.name !== "submit_quote") continue;
-    const out = part.output as { ok?: boolean; estimateUrl?: string } | undefined;
-    const token = out?.ok ? out.estimateUrl?.match(/^\/e\/([a-z0-9]+)$/)?.[1] : undefined;
-    if (token) { latestEstimate = token; conceptForEstimate = lastConcept; }
-  }
-  const editTokens = (conceptForEstimate ? revisions[conceptForEstimate] ?? [] : [])
-    .flatMap((version) => version.editToken ? [version.editToken] : []).slice(-8);
-  const editKey = latestEstimate && editTokens.length ? `${latestEstimate}|${editTokens.join(",")}` : null;
-  const savedEdits = useRef<string | null>(null);
-  const [attachRetry, setAttachRetry] = useState(0);
-  useEffect(() => { setAttachRetry(0); }, [editKey]);
-  useEffect(() => {
-    if (!editKey || savedEdits.current === editKey) return;
-    savedEdits.current = editKey;
-    const [estimateToken] = editKey.split("|");
-    // A temporary failure is retried a few times with backoff; the server ignores repeats.
-    const retry = () => {
-      if (savedEdits.current !== editKey) return;
-      savedEdits.current = null;
-      if (attachRetry < 3) window.setTimeout(() => setAttachRetry((n) => n + 1), 2000 * 2 ** attachRetry);
-    };
-    void fetch("/api/eve/concept/attach", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ estimateToken, editTokens }),
-    }).then((response) => { if (!response.ok && response.status >= 500) retry(); }).catch(retry);
-  // editTokens is captured by editKey.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editKey, attachRetry]);
 
   async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
@@ -501,11 +464,52 @@ function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; 
       <div className="mr-2 rounded-lg border bg-brand-soft/40 px-3 py-3">
         <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4 text-brand" aria-hidden /> Sent to the crew</p>
         {out.estimate && <p className="mt-1 text-xs text-muted-foreground">First estimate {money(out.estimate.low)} to {money(out.estimate.high)}. The final price is confirmed on a site visit.</p>}
-        <Button asChild size="sm" variant="brand" className="mt-3"><a href={out.estimateUrl} target="_blank" rel="noopener">Open my estimate <ExternalLink aria-hidden /></a></Button>
+        <QuoteReceiptLink url={out.estimateUrl} plan={concepts.quoteEdits.get(part.callId)} />
       </div>
     );
   }
   return null;
+}
+
+function QuoteReceiptLink({ url, plan }: { url: string; plan?: EveQuoteEditPlan }) {
+  const key = plan ? JSON.stringify(plan) : null;
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; attempt: number; status: "saved" | "partial" | "failed" } | null>(null);
+  const status = key && result?.key === key && result.attempt === attempt ? result.status : null;
+
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void saveEveQuoteEdits({
+      plan: JSON.parse(key) as EveQuoteEditPlan,
+      signal,
+      post: (body) => fetch("/api/eve/concept/attach", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+      }),
+      backoff: (n) => new Promise<void>((resolve) => {
+        const done = () => { window.clearTimeout(timer); signal.removeEventListener("abort", done); resolve(); };
+        const timer = window.setTimeout(done, 1000 * 2 ** n);
+        signal.addEventListener("abort", done, { once: true });
+      }),
+    }).then((status) => { if (!signal.aborted) setResult({ key, attempt, status }); });
+    return () => controller.abort();
+  }, [key, attempt]);
+
+  if (key && !status) return <p role="status" className="mt-3 text-xs text-muted-foreground">Saving image edits to your estimate…</p>;
+  const unsaved = status === "failed" || status === "partial";
+  return (
+    <>
+      {unsaved && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
+        <span>{status === "partial" ? "Some image edits couldn’t be saved. Your estimate was still sent." : "Image edits couldn’t be saved. Your estimate was still sent."}</span>
+        <Button type="button" size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Retry saving edits</Button>
+      </div>}
+      <Button asChild size="sm" variant="brand" className="mt-3"><a href={url} target="_blank" rel="noopener">Open my estimate <ExternalLink aria-hidden /></a></Button>
+    </>
+  );
 }
 
 function Status({ children, tone }: { children: React.ReactNode; tone?: "muted" }) {

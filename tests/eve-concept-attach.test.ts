@@ -1,5 +1,7 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
+import { DEFAULT_DESIGN } from "../lib/concierge/design";
+import { eveDesignKey } from "../lib/concierge/eve-design-key";
 
 process.env.PGLITE_DIR = "memory://";
 delete process.env.DATABASE_URL;
@@ -31,21 +33,21 @@ before(async () => {
   );
   const result = await submitQuote({
     tenantId: tenant, name: "Pat Doe", phone: "979-555-0100", address: "1 Main St",
-    mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
+    design: DEFAULT_DESIGN, mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
   });
   assert.ok(result.ok);
   estimateToken = result.token;
 });
 
 const edit = (mediaId: string, fromMediaId: string, instructions: string, photoId = "m_yard", visitor = "visitor-a") =>
-  eve.signEveConcept({ tenant, visitor, photoId, mediaId, fromMediaId, instructions });
+  eve.signEveConcept({ tenant, visitor, photoId, mediaId, fromMediaId, instructions, designKey: eveDesignKey(DEFAULT_DESIGN) });
 
 test("in-chat image edits are saved on the estimate in order, once", async () => {
   const tokens = [await edit("concept_eve_one", "rd_first", "Add a stone border"), await edit("concept_eve_two", "concept_eve_one", "Make the mulch darker")];
   const quote = (await db.one<{ id: string; tenant_id: string; org_id: string; concierge_design: null }>(
     "select q.id, q.tenant_id, t.org_id, null as concierge_design from quote_requests q join tenants t on t.id = q.tenant_id where q.token = $1", [estimateToken]))!;
-  assert.deepEqual(await eve.attachEveConcepts(estimateToken, tokens, "visitor-a"), { attached: 2 });
-  assert.deepEqual(await eve.attachEveConcepts(estimateToken, tokens, "visitor-a"), { attached: 0 }, "repeats change nothing");
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, tokens, "visitor-a"), { attached: 2, saved: 2 });
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, tokens, "visitor-a"), { attached: 0, saved: 2 }, "repeats confirm existing edits without inserting again");
   const edits = (await store.conceptVersions(quote)).filter((version) => version.kind === "edit");
   assert.deepEqual(edits.map((version) => [version.url, version.instructions, version.status]), [
     ["/api/media/concept_eve_one", "Add a stone border", "ready"],
@@ -57,9 +59,25 @@ test("in-chat image edits are saved on the estimate in order, once", async () =>
 
 test("another browser, or a photo that isn't on the quote, can't add images", async () => {
   const before = (await db.one<{ n: number }>("select count(*)::int as n from quote_concept_edits"))!.n;
-  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("concept_eve_two", "rd_first", "x", "m_yard", "visitor-b")], "visitor-b"), { attached: 0 });
-  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("concept_eve_two", "rd_first", "x", "m_yard")], "visitor-b"), { attached: 0 });
-  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("rd_first", "concept_eve_one", "x", "m_other")], "visitor-a"), { attached: 0 });
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("concept_eve_two", "rd_first", "x", "m_yard", "visitor-b")], "visitor-b"), { attached: 0, saved: 0 });
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("concept_eve_two", "rd_first", "x", "m_yard")], "visitor-b"), { attached: 0, saved: 0 });
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [await edit("rd_first", "concept_eve_one", "x", "m_other")], "visitor-a"), { attached: 0, saved: 0 });
   assert.equal(await eve.attachEveConcepts("nosuchestimatetoken0000", [await edit("concept_eve_one", "rd_first", "x")], "visitor-a"), null);
   assert.equal((await db.one<{ n: number }>("select count(*)::int as n from quote_concept_edits"))!.n, before);
+});
+
+test("a changed quote cannot inherit old design edits even when it uses the same yard photo", async () => {
+  const { submitQuote } = await import("../lib/quote-submit");
+  const changed = { ...DEFAULT_DESIGN, mulch: "black" as const, area: 420 };
+  const result = await submitQuote({
+    tenantId: tenant, design: changed, mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
+  });
+  assert.ok(result.ok);
+  const stale = await edit("concept_eve_one", "rd_first", "Add a stone border");
+  assert.deepEqual(await eve.attachEveConcepts(result.token, [stale], "visitor-a"), { attached: 0, saved: 0 });
+  const fresh = await eve.signEveConcept({ tenant, visitor: "visitor-a", photoId: "m_yard", mediaId: "concept_eve_two",
+    fromMediaId: "rd_first", instructions: "Use the new design", designKey: eveDesignKey(changed) });
+  assert.deepEqual(await eve.attachEveConcepts(result.token, [stale, fresh], "visitor-a"), { attached: 1, saved: 1 });
+  assert.equal((await db.one<{ n: number }>("select count(*)::int as n from quote_concept_edits where quote_id = $1", [result.id]))?.n, 1);
+  assert.deepEqual(await eve.attachEveConcepts(estimateToken, [stale], "visitor-a"), { attached: 0, saved: 1 });
 });

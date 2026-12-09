@@ -7,7 +7,7 @@ import { z } from "zod";
 import { describeDesign } from "../../lib/concierge/design";
 import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
-type Rendered = { ok: true; status: "ready"; url: string; beforeUrl: string; model: string; editToken?: string } | { ok: true; status: "unavailable"; reason: string; beforeUrl?: string } | { ok: false; error: string };
+type Rendered = { ok: true; status: "ready"; url: string; beforeUrl: string; model: string; editToken?: string; designKey: string } | { ok: true; status: "unavailable"; reason: string; beforeUrl?: string } | { ok: false; error: string };
 
 export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? defineTool({
   description: "Draw the current design onto one of the homeowner's uploaded yard photos. Use a photoId from the page context. Takes up to two minutes.",
@@ -19,7 +19,7 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     const r = await callApp<Rendered>("render", { photoId, design }, claims, toolCtx.abortSignal);
     const base = { photoId, design: describeDesign(design) };
     if (!r.ok) return { ...base, status: "unavailable" as const, reason: r.error };
-    if (r.status === "ready") return { ...base, status: "ready" as const, url: r.url, beforeUrl: r.beforeUrl, model: r.model, editToken: r.editToken };
+    if (r.status === "ready") return { ...base, status: "ready" as const, url: r.url, beforeUrl: r.beforeUrl, model: r.model, editToken: r.editToken, designKey: r.designKey };
     return { ...base, status: "unavailable" as const, reason: r.reason, beforeUrl: r.beforeUrl };
   },
   toModelOutput: (o) => ({
