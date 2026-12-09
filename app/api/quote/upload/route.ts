@@ -44,9 +44,10 @@ export async function POST(req: NextRequest) {
   const real = sniffImage(bytes);
   if (!real) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 415 });
   // Flood guard on top of the Firewall rate limit: photos that never became part of a quote pile up
-  // only when something is spraying uploads. Real visitors attach at most 4 per quote.
+  // only when something is spraying uploads. Real visitors attach at most 4 per quote. Eve photos
+  // that went into a quote keep quote_id null (so later designs can reuse them) but are skipped.
   const pending = await one<{ n: number }>(
-    "select count(*)::int as n from media where tenant_id = $1 and quote_id is null and kind = 'photo' and created_at > now() - make_interval(mins => $2)",
+    "select count(*)::int as n from media where tenant_id = $1 and quote_id is null and submitted_at is null and kind = 'photo' and created_at > now() - make_interval(mins => $2)",
     [tenant.id, UNATTACHED_WINDOW_MIN],
   );
   if ((pending?.n ?? 0) >= UNATTACHED_CAP) return NextResponse.json({ error: "Too many uploads right now. Please try again in a few minutes." }, { status: 429 });

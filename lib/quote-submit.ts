@@ -102,6 +102,14 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
        on conflict (id) do nothing`,
       [id, q.mediaIds, tenant.id, q.evePhotoVisitor],
     );
+    // The original stays reusable for later designs in this chat, but it is no longer an
+    // abandoned upload, so the flood guard in the upload route should stop counting it.
+    await query(
+      `update media set submitted_at = coalesce(submitted_at, now())
+       where id = any($1::text[]) and tenant_id = $2 and eve_visitor = $3 and kind = 'photo' and quote_id is null
+         and exists (select 1 from media c where c.id = 'm_' || md5($4 || ':' || media.id) and c.quote_id = $4)`,
+      [q.mediaIds, tenant.id, q.evePhotoVisitor, id],
+    );
   } else if (q.mediaIds?.length) {
     await query(
       "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo' and eve_visitor is null",
