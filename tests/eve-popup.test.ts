@@ -20,3 +20,18 @@ test("tools refuse to run outside the popup", () => {
   assert.throws(() => requirePopupTenant(auth({})), /only available in the Eve popup/);
   assert.equal(requirePopupTenant(auth({ surface: EVE_POPUP_SURFACE, tenant: "t_demo_brazos" })), "t_demo_brazos");
 });
+
+test("an Eve quote key changes with the design, photos or note, and stays within one chat", async () => {
+  const { eveQuoteKey, eveSessionKeyPrefix } = await import("../lib/eve-actions");
+  const { parseIdempotencyKey } = await import("../lib/quote-idempotency");
+  const base = { design: { mulch: "black" }, photoIds: ["m_a"], note: "Keep the oak" };
+  const key = eveQuoteKey("sess_1", base);
+  assert.equal(parseIdempotencyKey(key), key);
+  assert.ok(key.startsWith(eveSessionKeyPrefix("sess_1")));
+  assert.equal(eveQuoteKey("sess_1", { ...base, note: "  keep the  OAK " }), key);
+  assert.notEqual(eveQuoteKey("sess_1", { ...base, note: "Keep the oak and the path" }), key);
+  assert.notEqual(eveQuoteKey("sess_1", { ...base, design: { mulch: "cedar" } }), key);
+  assert.notEqual(eveQuoteKey("sess_1", { ...base, photoIds: [] }), key);
+  assert.notEqual(eveQuoteKey("sess_2", base), key);
+  assert.ok(!key.startsWith(eveSessionKeyPrefix("sess_2")));
+});

@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { one, query } from "@/lib/db";
+import { newId, one, query } from "@/lib/db";
 import { authSecret } from "@/lib/secrets";
-import { conciergeService, designBrief, parseDesign } from "@/lib/concierge/design";
+import { conciergeService, designBrief, parseDesign, renderSignature } from "@/lib/concierge/design";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
-import { verifyEveActionToken } from "@/lib/eve-actions";
+import { eveQuoteKey, eveSessionKeyPrefix, verifyEveActionToken } from "@/lib/eve-actions";
 import { loadMediaBytes } from "@/lib/estimate/media";
 import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
-import { parseIdempotencyKey } from "@/lib/quote-idempotency";
 import { submitQuote } from "@/lib/quote-submit";
 import { treatmentFor } from "@/lib/trades";
 
@@ -25,7 +24,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("render"), photoId: PHOTO, design: DESIGN }),
   z.object({
     action: z.literal("submit"), photoIds: z.array(PHOTO).max(4).default([]), note: z.string().trim().max(300).optional(),
-    design: DESIGN, idempotencyKey: z.string(),
+    design: DESIGN,
   }),
 ]);
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -59,19 +58,44 @@ export async function POST(req: Request) {
     return json({ ok: true, status: "ready", url: r.url, beforeUrl: photo.url, model: r.model });
   }
 
-  // Submit: only this business's own photos that no other quote has claimed yet.
-  const owned = body.photoIds.length
-    ? await query<{ id: string }>("select id from media where id = any($1::text[]) and tenant_id = $2 and kind = 'photo' and quote_id is null", [body.photoIds, tenant.id])
+  // Submit. Photos must be this business's own: either not yet in a quote, or in an earlier quote
+  // from this same chat (a revised design). Those are copied, so each estimate keeps its own photos.
+  const photoIds = [...new Set(body.photoIds)];
+  const rows = photoIds.length
+    ? await query<{ id: string; quote_id: string | null; same_chat: boolean }>(
+      `select m.id, m.quote_id, coalesce(q.idempotency_key like $3, false) as same_chat
+         from media m left join quote_requests q on q.id = m.quote_id
+        where m.id = any($1::text[]) and m.tenant_id = $2 and m.kind = 'photo'`,
+      [photoIds, tenant.id, `${eveSessionKeyPrefix(claims.session)}%`])
     : [];
-  const mediaIds = body.photoIds.filter((id) => owned.some((row) => row.id === id));
+  const mediaIds: string[] = [];
+  const copies: string[] = [];
+  for (const id of photoIds) {
+    const row = rows.find((r) => r.id === id);
+    if (!row) continue;
+    if (!row.quote_id) { mediaIds.push(id); continue; }
+    if (!row.same_chat) continue;
+    const copy = newId("m");
+    await query(
+      `insert into media (id, tenant_id, quote_id, kind, url, content_type, data, label, bytes)
+       select $1, tenant_id, null, kind, case when data is null then url else '/api/media/' || $1 end, content_type, data, label, bytes from media where id = $2`,
+      [copy, id]);
+    mediaIds.push(copy);
+    copies.push(copy);
+  }
   const live = await one<{ content_json: { services?: { name: string }[] } }>(
     "select content_json from site_versions where tenant_id = $1 and status = 'published' order by published_at desc limit 1", [tenant.id]);
   const service = conciergeService(live?.content_json?.services?.map((s) => s.name) ?? []);
   const message = [designBrief(design), body.note ? `Homeowner note: ${body.note}` : ""].filter(Boolean).join("\n\n").slice(0, 800);
   const result = await submitQuote({
     tenantId: tenant.id, services: service ? [service] : undefined, message, mediaIds, design,
-    idempotencyKey: parseIdempotencyKey(body.idempotencyKey),
+    // The key is derived here from the signed chat id, so a chat can only ever repeat its own quotes.
+    idempotencyKey: eveQuoteKey(claims.session, { design: renderSignature(design), photoIds, note: body.note }),
   });
+  // A repeat returns the earlier quote without attaching anything; drop the copies it didn't use.
+  if (copies.length && (!result.ok || result.duplicate)) {
+    await query("delete from media where id = any($1::text[]) and quote_id is null", [copies]).catch(() => undefined);
+  }
   if (!result.ok) return json({ ok: false, error: result.error }, result.status);
   return json({ ok: true, estimateUrl: `/e/${result.token}`, duplicate: Boolean(result.duplicate), photos: mediaIds.length });
 }

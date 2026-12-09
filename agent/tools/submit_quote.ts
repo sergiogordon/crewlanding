@@ -2,12 +2,11 @@
 // business as a real quote request through the app (POST /api/eve/actions -> lib/quote-submit.ts):
 // lead saved, durable workflow started, estimate link returned.
 // It always waits for the homeowner to press Approve in the popup (human in the loop). The same
-// design and photos give the same quote back (idempotency key); a changed design is a new estimate.
-import { createHash } from "node:crypto";
+// design, photos and note give the same quote back; any change is a new estimate (lib/eve-actions.ts).
 import { defineDynamic, defineTool } from "eve/tools";
 import { always } from "eve/tools/approval";
 import { z } from "zod";
-import { describeDesign, money, priceDesign, renderSignature } from "../../lib/concierge/design";
+import { describeDesign, money, priceDesign } from "../../lib/concierge/design";
 import { PHOTO_ID, callApp, popupDesign, popupTenant, requirePopupTenant } from "../lib/popup";
 
 type Submitted = { ok: true; estimateUrl: string; duplicate: boolean; photos: number } | { ok: false; error: string };
@@ -36,9 +35,9 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     const tenant = requirePopupTenant(toolCtx.session.auth.current);
     const design = popupDesign.get();
     const ids = [...new Set(photoIds)];
-    // Same design + photos in the same chat = same quote back; a changed design is a new estimate.
-    const idempotencyKey = createHash("sha256").update(JSON.stringify([toolCtx.session.id, renderSignature(design), ids])).digest("base64url").slice(0, 40);
-    const r = await callApp<Submitted>("submit", { photoIds: ids, note, design, idempotencyKey }, { tenant, session: toolCtx.session.id }, toolCtx.abortSignal);
+    // The app derives the idempotency key from this chat, the design, photos and note:
+    // the same submission returns the same quote; a changed one is a new estimate.
+    const r = await callApp<Submitted>("submit", { photoIds: ids, note, design }, { tenant, session: toolCtx.session.id }, toolCtx.abortSignal);
     if (!r.ok) return { ok: false as const, error: r.error };
     const p = priceDesign(design);
     return {

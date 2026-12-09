@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 
 /**
@@ -51,4 +52,18 @@ export function eveAppOrigin(env: NodeJS.ProcessEnv = process.env) {
   if (env.VERCEL_ENV === "production" && env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (env.VERCEL_URL) return `https://${env.VERCEL_URL}`;
   return `http://localhost:${env.PORT ?? 3000}`;
+}
+
+const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("base64url").replace(/[^A-Za-z0-9]/g, "");
+
+/** Every quote one Eve chat sends shares this key prefix, so the app can tell which quotes came from it. */
+export const eveSessionKeyPrefix = (session: string) => `eve_${hash(["session", session]).slice(0, 16)}_`;
+
+/**
+ * One chat + the same design, photos and note = the same quote (a repeat returns it).
+ * Change any of them and it is a new estimate. Fits parseIdempotencyKey (16-64 URL-safe chars).
+ */
+export function eveQuoteKey(session: string, submission: { design: unknown; photoIds: readonly string[]; note?: string }) {
+  const note = (submission.note ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return eveSessionKeyPrefix(session) + hash([submission.design, submission.photoIds, note]).slice(0, 32);
 }
