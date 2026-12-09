@@ -163,6 +163,7 @@ create table if not exists media (
   created_at timestamptz not null default now()
 );
 create index if not exists media_quote_idx on media(quote_id, kind, sort);
+alter table media add column if not exists eve_visitor text;
 
 create table if not exists estimates (
   quote_id text primary key references quote_requests(id) on delete cascade,

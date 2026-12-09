@@ -5,7 +5,7 @@
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { describeDesign } from "../../lib/concierge/design";
-import { PHOTO_ID, callApp, popupDesign, popupTenant, requirePopupTenant } from "../lib/popup";
+import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
 type Rendered = { ok: true; status: "ready"; url: string; beforeUrl: string; model: string } | { ok: true; status: "unavailable"; reason: string; beforeUrl?: string } | { ok: false; error: string };
 
@@ -14,9 +14,9 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
   label: { start: () => "Drawing the design on your photo" },
   inputSchema: z.object({ photoId: z.string().regex(PHOTO_ID).max(60) }),
   async execute({ photoId }, toolCtx) {
-    const tenant = requirePopupTenant(toolCtx.session.auth.current);
+    const claims = popupActionClaims(toolCtx.session.auth.current, toolCtx.session.id);
     const design = popupDesign.get();
-    const r = await callApp<Rendered>("render", { photoId, design }, { tenant, session: toolCtx.session.id }, toolCtx.abortSignal);
+    const r = await callApp<Rendered>("render", { photoId, design }, claims, toolCtx.abortSignal);
     const base = { photoId, design: describeDesign(design) };
     if (!r.ok) return { ...base, status: "unavailable" as const, reason: r.error };
     if (r.status === "ready") return { ...base, status: "ready" as const, url: r.url, beforeUrl: r.beforeUrl, model: r.model };

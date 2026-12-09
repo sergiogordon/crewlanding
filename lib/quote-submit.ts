@@ -25,6 +25,7 @@ export type QuoteInput = {
   email?: string;
   address?: string;
   mediaIds?: string[];
+  evePhotoVisitor?: string;
   design?: unknown;
   imageModel?: ImageModel;
   idempotencyKey: string | null;
@@ -86,9 +87,24 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
   // request hit an error after saving the quote, or is still running) falls through: every step
   // below is safe to run twice, and only the request that wins the claim starts the workflow.
   if (!saved.created && (await quoteInitialized(id))) return reply;
-  if (q.mediaIds?.length) {
+  if (q.mediaIds?.length && q.evePhotoVisitor) {
+    // Make a quote-scoped copy of each photo record so a later design can reuse the upload.
+    // Blob-backed records share the original URL. Local records carry their own bytes.
     await query(
-      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo'",
+      `insert into media (id, tenant_id, quote_id, kind, url, content_type, data, label, bytes, sort)
+       select copies.id, source.tenant_id, $1, source.kind,
+         case when source.data is null then source.url else '/api/media/' || copies.id end,
+         source.content_type, source.data, source.label, source.bytes, chosen.position - 1
+       from unnest($2::text[]) with ordinality as chosen(id, position)
+       join media source on source.id = chosen.id
+       cross join lateral (select 'm_' || md5($1 || ':' || source.id) as id) copies
+       where source.tenant_id = $3 and source.eve_visitor = $4 and source.kind = 'photo' and source.quote_id is null
+       on conflict (id) do nothing`,
+      [id, q.mediaIds, tenant.id, q.evePhotoVisitor],
+    );
+  } else if (q.mediaIds?.length) {
+    await query(
+      "update media set quote_id = $1 where id = any($2::text[]) and tenant_id = $3 and quote_id is null and kind = 'photo' and eve_visitor is null",
       [id, q.mediaIds, tenant.id],
     );
     // Keep the order the customer chose; the first photo is the one that gets redrawn.

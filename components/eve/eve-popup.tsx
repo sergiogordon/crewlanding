@@ -29,6 +29,8 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const [draft, setDraft] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [answering, setAnswering] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const token = useRef<{ value: string; at: number } | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -50,16 +52,22 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   const agent = useEveAgent({ auth: { bearer: getToken } });
   const busy = agent.status !== "idle";
-  const conceptShown = agent.messages.some((m) => m.parts.some((p) => p.type === "tool" && p.name === "render_concept" && p.state === "completed"));
+  const approvalOpen = waitingOnApproval(agent.messages);
+  const inputDisabled = busy || uploading || sending || answering || approvalOpen;
+  const conceptShown = agent.messages.some((m) => m.parts.some((p) =>
+    p.type === "tool" && p.name === "render_concept" && p.state === "completed" &&
+    (p.output as { status?: string } | undefined)?.status === "ready",
+  ));
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [agent.messages, busy, open, notice]);
 
-  async function send(raw: string, photoList = photos) {
+  async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
     if (!text) return;
-    setDraft("");
+    if (fromComposer) setDraft("");
+    setSending(true);
     setNotice(null);
     try {
       await getToken();
@@ -72,18 +80,23 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
         },
       });
     } catch {
+      if (fromComposer) setDraft((current) => current || raw);
       setNotice("Eve couldn't be reached. Try again in a moment, or use the project planner on this page.");
+    } finally {
+      setSending(false);
     }
   }
 
   async function addPhoto(file: File) {
-    if (photos.length >= MAX_PHOTOS) return;
+    if (inputDisabled || photos.length >= MAX_PHOTOS) return;
     setUploading(true);
     setNotice(null);
     try {
+      await getToken();
       const fd = new FormData();
       fd.set("file", await prepareImage(file));
       fd.set("tenantId", tenantId);
+      fd.set("surface", EVE_POPUP_SURFACE);
       fd.set("label", file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "My yard");
       const res = await fetch("/api/quote/upload", { method: "POST", body: fd });
       const body = (await res.json().catch(() => ({}))) as { id?: string; url?: string; error?: string };
@@ -99,16 +112,22 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   }
 
   async function answer(interactionId: string, optionId: string) {
+    if (answering) return;
+    setAnswering(true);
+    setNotice(null);
     try {
       await getToken();
       await agent.respond([{ interactionId, optionId }]);
     } catch {
       setNotice("That answer didn't go through. Try again.");
+    } finally {
+      setAnswering(false);
     }
   }
 
   function restart() {
     agent.newSession();
+    setDraft("");
     setPhotos([]);
     setNotice(null);
   }
@@ -123,7 +142,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
               <h2 className="font-semibold leading-tight">Eve</h2>
               <p className="truncate text-xs text-muted-foreground">Design your yard and get an estimate in chat</p>
             </div>
-            <Button type="button" variant="ghost" size="icon" onClick={restart} aria-label="Start over" title="Start over"><RotateCcw aria-hidden /></Button>
+            <Button type="button" variant="ghost" size="icon" onClick={restart} disabled={busy || uploading || sending || answering} aria-label="Start over" title="Start over"><RotateCcw aria-hidden /></Button>
             <Button type="button" variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label="Close Eve"><X aria-hidden /></Button>
           </header>
 
@@ -131,12 +150,13 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
             <Bubble who="eve"><p>Hi, I&apos;m Eve. Tell me what you&apos;d like to change in your yard. I can sketch it on a photo of your home and price it from {business}&apos;s current rates.</p></Bubble>
             {agent.messages.length === 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {STARTERS.map((s) => <Button key={s} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs" onClick={() => void send(s)}>{s}</Button>)}
+                {STARTERS.map((s) => <Button key={s} type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal px-2.5 text-xs" disabled={inputDisabled} onClick={() => void send(s)}>{s}</Button>)}
               </div>
             )}
-            {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} />)}
-            {busy && !waitingOnApproval(agent.messages) && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Eve is working…</p>}
+            {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} />)}
+            {busy && !approvalOpen && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Eve is working…</p>}
             {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
+            {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
           </div>
 
           <footer className="border-t px-3 py-3">
@@ -148,7 +168,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
             <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
             <div className="flex items-end gap-2">
-              <Button type="button" variant="outline" size="icon" onClick={() => fileInput.current?.click()} disabled={uploading || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
+              <Button type="button" variant="outline" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
                 {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
               </Button>
               <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
@@ -157,9 +177,9 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                   e.preventDefault();
-                  void send(draft);
+                  if (!inputDisabled) void send(draft, photos, true);
                 }} />
-              <Button type="button" variant="brand" size="icon" onClick={() => void send(draft).finally(() => input.current?.focus({ preventScroll: true }))} disabled={!draft.trim()} aria-label="Send to Eve">
+              <Button type="button" variant="brand" size="icon" onClick={() => void send(draft, photos, true).finally(() => input.current?.focus({ preventScroll: true }))} disabled={inputDisabled || !draft.trim()} aria-label="Send to Eve">
                 <ArrowUp aria-hidden />
               </Button>
             </div>
@@ -187,7 +207,7 @@ function Bubble({ who, children }: { who: "eve" | "you"; children: React.ReactNo
   );
 }
 
-function Message({ message, onAnswer }: { message: EveMessage; onAnswer: (interactionId: string, optionId: string) => void }) {
+function Message({ message, onAnswer, answering }: { message: EveMessage; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
     return text ? <Bubble who="you"><p className="whitespace-pre-line">{text}</p></Bubble> : null;
@@ -196,7 +216,7 @@ function Message({ message, onAnswer }: { message: EveMessage; onAnswer: (intera
     <>
       {message.parts.map((part, i) => {
         if (part.type === "text") return part.text.trim() ? <Bubble key={part.id ?? i} who="eve"><DesignerReply text={part.text} /></Bubble> : null;
-        if (part.type === "tool") return <ToolCard key={part.callId} part={part} onAnswer={onAnswer} />;
+        if (part.type === "tool") return <ToolCard key={part.callId} part={part} onAnswer={onAnswer} answering={answering} />;
         return null;
       })}
     </>
@@ -205,7 +225,7 @@ function Message({ message, onAnswer }: { message: EveMessage; onAnswer: (intera
 
 type Estimate = { low: number; high: number; subtotal?: number; supplier?: string; lines?: { name: string; qty: number; unit: string; total: number }[] };
 
-function ToolCard({ part, onAnswer }: { part: EveToolPart; onAnswer: (interactionId: string, optionId: string) => void }) {
+function ToolCard({ part, onAnswer, answering }: { part: EveToolPart; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean }) {
   const pending = part.state === "streaming" || part.state === "requested" || part.state === "running";
   if (part.name === "update_design") {
     if (pending) return <Status>Updating your estimate…</Status>;
@@ -233,7 +253,7 @@ function ToolCard({ part, onAnswer }: { part: EveToolPart; onAnswer: (interactio
           <div className="mt-3 flex gap-2">
             {options.map((o) => {
               const yes = /approve|yes|allow|accept/i.test(o.id + o.label);
-              return <Button key={o.id} type="button" size="sm" variant={yes ? "brand" : "outline"} onClick={() => onAnswer(open.interactionId, o.id)}>{yes ? "Yes, send it" : "Not yet"}</Button>;
+              return <Button key={o.id} type="button" size="sm" variant={yes ? "brand" : "outline"} disabled={answering} onClick={() => onAnswer(open.interactionId, o.id)}>{yes ? "Yes, send it" : "Not yet"}</Button>;
             })}
           </div>
         </div>

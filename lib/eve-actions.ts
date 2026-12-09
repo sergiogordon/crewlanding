@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
+import { EVE_VISITOR_PATTERN } from "./concierge/popup-visitor";
 
 /**
  * The Eve agent runs as its own service, not inside the Next.js server, so its popup tools can't
@@ -17,12 +18,12 @@ export const EVE_ACTIONS_ISSUER = "crewlanding-eve-agent";
 export const EVE_ACTIONS_AUDIENCE = "crewlanding-eve-actions";
 const TTL_SECONDS = 120;
 
-export type EveActionClaims = { tenant: string; session: string };
+export type EveActionClaims = { tenant: string; session: string; visitor: string };
 
 const key = (secret: string) => new TextEncoder().encode(secret);
 
 export function signEveActionToken(claims: EveActionClaims, secret: string) {
-  return new SignJWT({ tenant: claims.tenant })
+  return new SignJWT({ tenant: claims.tenant, visitor: claims.visitor })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(EVE_ACTIONS_ISSUER)
     .setAudience(EVE_ACTIONS_AUDIENCE)
@@ -36,7 +37,8 @@ export async function verifyEveActionToken(token: string, secret: string): Promi
   try {
     const { payload } = await jwtVerify(token, key(secret), { algorithms: ["HS256"], issuer: EVE_ACTIONS_ISSUER, audience: EVE_ACTIONS_AUDIENCE });
     if (typeof payload.tenant !== "string" || typeof payload.sub !== "string" || !payload.sub) return null;
-    return { tenant: payload.tenant, session: payload.sub };
+    if (typeof payload.visitor !== "string" || !EVE_VISITOR_PATTERN.test(payload.visitor)) return null;
+    return { tenant: payload.tenant, session: payload.sub, visitor: payload.visitor };
   } catch {
     return null;
   }

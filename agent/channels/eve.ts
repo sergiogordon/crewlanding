@@ -6,6 +6,7 @@ import { eveChannel } from "eve/channels/eve";
 import { extractBearerToken, localDev, verifyJwtHmac, vercelOidc, withAuthChallenges, type AuthFn } from "eve/channels/auth";
 import { authSecret } from "../../lib/secrets";
 import { CONCIERGE_TOKEN_AUDIENCE, CONCIERGE_TOKEN_ISSUER } from "../../lib/concierge/token";
+import { popupTenant } from "../lib/popup";
 
 /**
  * The public design studio talks to the agent from the browser, so the agent
@@ -22,7 +23,10 @@ const studioToken: AuthFn<Request> = withAuthChallenges(async (request) => {
     return null; // no usable secret: fail closed
   }
   const result = await verifyJwtHmac(token, { algorithm: "HS256", issuer: CONCIERGE_TOKEN_ISSUER, audiences: [CONCIERGE_TOKEN_AUDIENCE], secret });
-  return result.ok ? result.sessionAuth : null;
+  if (!result.ok) return null;
+  const auth = result.sessionAuth;
+  // Bind Eve's default approval response policy to this browser's signed identity.
+  return popupTenant(auth) ? { ...auth, principalType: "user" } : auth;
 }, [{ scheme: "Bearer" }]);
 
 // Auth is tried in order: Vercel OIDC (service-to-service calls), the studio

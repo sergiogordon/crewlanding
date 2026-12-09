@@ -1,13 +1,12 @@
 // WALKTHROUGH: Eve's only action with consequences. Sends the session's design (and photos) to the
 // business as a real quote request through the app (POST /api/eve/actions -> lib/quote-submit.ts):
 // lead saved, durable workflow started, estimate link returned.
-// It always waits for the homeowner to press Approve in the popup (human in the loop). The same
-// design, photos and note give the same quote back; any change is a new estimate (lib/eve-actions.ts).
+// It waits for the homeowner to approve. The same design, photos and note give the same quote back.
 import { defineDynamic, defineTool } from "eve/tools";
 import { always } from "eve/tools/approval";
 import { z } from "zod";
 import { describeDesign, money, priceDesign } from "../../lib/concierge/design";
-import { PHOTO_ID, callApp, popupDesign, popupTenant, requirePopupTenant } from "../lib/popup";
+import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
 type Submitted = { ok: true; estimateUrl: string; duplicate: boolean; photos: number } | { ok: false; error: string };
 
@@ -32,12 +31,11 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     },
   },
   async execute({ photoIds = [], note }, toolCtx) {
-    const tenant = requirePopupTenant(toolCtx.session.auth.current);
+    if (!toolCtx.approval) return { ok: false as const, error: "Please approve the estimate request in chat first." };
+    const claims = popupActionClaims(toolCtx.session.auth.current, toolCtx.session.id);
     const design = popupDesign.get();
     const ids = [...new Set(photoIds)];
-    // The app derives the idempotency key from this chat, the design, photos and note:
-    // the same submission returns the same quote; a changed one is a new estimate.
-    const r = await callApp<Submitted>("submit", { photoIds: ids, note, design }, { tenant, session: toolCtx.session.id }, toolCtx.abortSignal);
+    const r = await callApp<Submitted>("submit", { photoIds: ids, note, design }, claims, toolCtx.abortSignal);
     if (!r.ok) return { ok: false as const, error: r.error };
     const p = priceDesign(design);
     return {
@@ -48,7 +46,7 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
   toModelOutput: (o) => ({
     type: "text",
     value: o.ok
-      ? `${o.duplicate ? "This exact design was already sent; same estimate link." : "Sent."} The popup shows the estimate link. Range ${money(o.estimate.low)} to ${money(o.estimate.high)}, with ${o.photos} photo(s). The crew confirms the final price on a site visit.`
+      ? `${o.duplicate ? "This request was already sent. The estimate link is the same." : "Sent."} The popup shows the estimate link. Range ${money(o.estimate.low)} to ${money(o.estimate.high)}, with ${o.photos} photo(s). The crew confirms the final price on a site visit.`
       : `Not sent: ${o.error}`,
   }),
 }) : null);
