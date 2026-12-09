@@ -58,6 +58,14 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const conceptPane = useRef<HTMLDivElement>(null);
   const dialogTitle = useRef<HTMLHeadingElement>(null);
 
+  const attachLog = useCallback((element: HTMLDivElement | null) => {
+    log.current = element;
+    if (!element || !stickToLatest.current) return;
+    requestAnimationFrame(() => {
+      if (log.current === element) element.scrollTop = element.scrollHeight;
+    });
+  }, []);
+
   const getToken = useCallback(async () => {
     const cached = token.current;
     if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
@@ -218,7 +226,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
       <div className={cn("flex min-h-0 flex-1", wide && activeConcept && "lg:grid lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]")}>
         <section aria-label="Design chat" className={cn("min-h-0 min-w-0 flex-1 flex-col", viewingConcept ? "hidden" : "flex", wide && "lg:flex")}>
-          <div ref={log} role="log" aria-label="Conversation with Eve" aria-live="polite"
+          <div ref={attachLog} role="log" aria-label="Conversation with Eve" aria-live="polite"
             onScroll={(event) => {
               const el = event.currentTarget;
               stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
