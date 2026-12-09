@@ -21,6 +21,7 @@ function useEstimate(initial: EstimateView) {
     let stop = false;
     const tick = async () => {
       try {
+        // Slide 3 · Step 4: Poll the estimate API for workflow progress and results.
         const res = await fetch(`/api/estimate/${initial.token}`, { cache: "no-store" });
         if (res.ok && !stop) setView((await res.json()) as EstimateView);
       } catch { /* keep the last good state; the next tick retries */ }

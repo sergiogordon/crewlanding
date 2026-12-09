@@ -29,6 +29,7 @@ function useFeed(tenantId: string, initial: LeadFeed) {
     const load = async () => {
       if (document.visibilityState !== "visible") return;
       try {
+        // Slide 3 · Step 5: Poll for updates to the signed-in crew’s leads.
         const res = await fetch(`/api/dashboard/leads?tenant=${tenantId}`, { cache: "no-store" });
         if (res.ok && !stop) setFeed((await res.json()) as LeadFeed);
       } catch { /* next poll retries */ }

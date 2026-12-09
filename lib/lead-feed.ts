@@ -28,6 +28,7 @@ export type LeadCard = {
 export type LeadFeed = { leads: LeadCard[]; followUpMinutes: number; now: string; featuredQuoteId: string | null };
 
 /** Everything the live Leads view polls for. Scoped to the signed-in org's tenant by the caller. */
+// Slide 3 · Step 5: Read the crew’s saved leads and their latest status.
 export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed> {
   const quotes = await query<QuoteRow>("select * from quote_requests where tenant_id = $1 order by created_at desc limit 25", [t.id]);
   const ids = quotes.map((q) => q.id);

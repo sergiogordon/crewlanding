@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     [tenant.id, UNATTACHED_WINDOW_MIN],
   );
   if ((pending?.n ?? 0) >= UNATTACHED_CAP) return NextResponse.json({ error: "Too many uploads right now. Please try again in a few minutes." }, { status: 429 });
+  // Slide 3 · Step 1 (upload route): Store the photo ahead of quote submission.
   const saved = await saveMedia({
     tenantId: tenant.id, kind: "photo", bytes, contentType: real,
     label: sample && isSampleKey(sample) ? `sample:${sample}` : (String(form?.get("label") ?? "").slice(0, 60) || null),

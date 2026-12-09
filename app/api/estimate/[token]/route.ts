@@ -8,6 +8,7 @@ import { logEventOnce } from "@/lib/leads";
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[a-z0-9]{20,40}$/.test(token)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Slide 3 · Step 4: Read the current estimate view for the browser poll.
   const view = await estimateViewFor({ token });
   if (!view) return NextResponse.json({ error: "Not found" }, { status: 404 });
   // The page polls this until the estimate is sent, then shows it without a

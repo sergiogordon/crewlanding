@@ -21,6 +21,7 @@ type Props = { params: Promise<{ token: string }> };
  * link is what the email carries. The token in the URL is the only credential.
  */
 export default function EstimatePage({ params }: Props) {
+  // Slide 3 · Step 4: Show a placeholder while the server loads the initial estimate view.
   return (
     <Suspense fallback={<div aria-busy="true" role="status" className="mx-auto max-w-2xl space-y-4 px-6 pt-24"><span className="sr-only">Loading estimate</span><Skeleton className="h-12 w-3/4" /><Skeleton className="h-64" /></div>}>
       <Estimate params={params} />
@@ -32,6 +33,7 @@ async function Estimate({ params }: Props) {
   await connection();
   const { token } = await params;
   if (!/^[a-z0-9]{20,40}$/.test(token)) notFound();
+  // Slide 3 · Step 4: Look up the initial estimate view using the browser token.
   const view = await estimateViewFor({ token });
   if (!view) notFound();
   if (view.stage === "sent") await logEventOnce(view.quoteId, "estimate_viewed");

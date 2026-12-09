@@ -103,11 +103,13 @@ export async function POST(req: Request) {
   // A repeat of the same submission (double-click, retry, back button) carries the same key
   // and gets the first quote back: no second quote, photo attach, workflow run or lead.
   const token = newEstimateToken();
+  // Slide 3 · Step 2: Save the lead and its estimate token before starting the workflow.
   const saved = await createQuoteOnce({
     tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email || null, service, message: q.message || null,
     token, address: contact.address || null, design, imageModel: q.imageModel, idempotencyKey: parseIdempotencyKey(q.idempotencyKey ?? req.headers.get("idempotency-key")),
   });
   const id = saved.id;
+  // Slide 3 · Step 2: Build the browser response with the saved lead ID and estimate token.
   const reply = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true }) };
   // A repeat of a finished submission changes nothing. A repeat of an unfinished one (the first
   // request hit an error after saving the quote, or is still running) falls through: every step
@@ -129,6 +131,7 @@ export async function POST(req: Request) {
   // (estimate, notification), so a failure there must never lose the lead.
   if (await claimWorkflowStart(id)) {
     try {
+      // Slide 3 · Step 2: Start the follow-up workflow with the saved lead ID.
       const run = await start(quoteFollowUp, [id]);
       await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
     } catch (err) {
@@ -138,5 +141,6 @@ export async function POST(req: Request) {
       await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
     }
   }
+  // Slide 3 · Step 2: Return the estimate token so the browser can open the estimate page.
   return NextResponse.json(reply);
 }

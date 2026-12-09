@@ -153,6 +153,7 @@ export function QuoteIntake(p: IntakeProps) {
       fd.set("label", label);
       if (sample) fd.set("sample", sample);
       // Plain fetch so BotID can attach its proof to the request.
+      // Slide 3 · Step 1 (browser): Upload the photo and keep the returned media ID.
       const res = await fetch("/api/quote/upload", { method: "POST", body: fd });
       if (!res.ok) throw new Error(message(res.status));
       const data = (await res.json()) as { id: string };
@@ -281,6 +282,7 @@ export function QuoteIntake(p: IntakeProps) {
     }
     if (sent.token) { router.push(`/e/${sent.token}`); return; }
     try {
+      // Slide 3 · Step 1 (browser): Submit the quote details with the uploaded photo IDs.
       const res = await fetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": sent.key },

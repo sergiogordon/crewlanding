@@ -20,6 +20,7 @@ import { displayBusinessName } from "@/lib/business-name";
 export async function quoteFollowUp(quoteId: string) {
   "use workflow";
 
+  // Slide 3 · Step 3: Run the first durable step for the lead ID passed by the quote route.
   const { followUpMinutes, wantsEstimate, needsFollowUp } = await recordStart(quoteId);
 
   if (needsFollowUp === false) {
@@ -81,6 +82,7 @@ async function instantEstimate(quoteId: string) {
   // One rendering per photo, drawn in parallel. A rendering that fails, even
   // after its retry (an unreadable photo, a Blob write error), is recorded as
   // skipped; it never holds up the priced estimate.
+  // Slide 3 · Step 3: Generate concepts after saving the price.
   await Promise.all(scoped.renderPhotoIds.map((photoId, i) => drawConcept(quoteId, photoId, i).catch(() => recordRenderFailed(quoteId, i))));
   await sendEstimate(quoteId);
 }
@@ -89,8 +91,10 @@ async function recordStart(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
   const { isDemoQuoteTenant } = await import("@/lib/contact");
+  // Slide 3 · Step 3: Load the saved lead and its business settings.
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
+  // Slide 3 · Step 3: Record that the workflow started.
   await logEventOnce(quoteId, "workflow_started");
   return {
     followUpMinutes: Math.max(1, Number(q.t.follow_up_minutes) || 1440),
@@ -174,6 +178,7 @@ async function scopeFromPhotos(quoteId: string) {
 
   const photos = (await Promise.all(media.map((m) => loadMediaBytes(m.id)))).filter((p) => p !== null);
 
+  // Slide 3 · Step 3: For photo or note intake, ask AI Gateway to scope the job.
   const r = await readAndScope({
     photos, service: q.service, message: q.message,
     business: displayBusinessName(q.t.business_name),
@@ -294,6 +299,7 @@ async function priceFromCostSheet(quoteId: string) {
   // Price from the snapshot the scope was built from (fall back to the live sheet for older rows).
   const sheet: Snapshot = (typeof est?.sheet === "string" ? JSON.parse(est.sheet) : est?.sheet) ?? (await costSheetFor(q.t));
   // Every dollar comes from the owner's sheet. The model only chose SKUs and quantities.
+  // Slide 3 · Step 3: Calculate the price from the scope and the saved cost sheet.
   const pricing = priceScope(draft.scope, sheet.items, sheet);
   // Never send a $0 estimate: with nothing priceable, fail the estimate and let the owner call.
   if (pricing.lines.length === 0 || pricing.subtotal <= 0) throw new FatalError(`Nothing priceable for ${quoteId}`);

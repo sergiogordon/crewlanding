@@ -9,5 +9,6 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("tenant") ?? "";
   const t = await tenantForSession(id, session);
   if (!t) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Slide 3 · Step 5: Load the lead feed for the authorized crew.
   return NextResponse.json(await leadFeed(t, session), { headers: { "cache-control": "no-store" } });
 }
