@@ -7,10 +7,10 @@ import { attachEveConcepts } from "@/lib/estimate/eve-concept";
 import { REVISION_TOKEN } from "@/lib/estimate/revisions";
 
 // After Eve sends a quote, the popup posts the image edits made in chat so the estimate page shows them.
-const maxBytes = 24_576;
+const maxBytes = 73_728;
 const Body = z.object({
   estimateToken: z.string().regex(REVISION_TOKEN),
-  editTokens: z.array(z.string().min(1).max(2048)).min(1).max(8),
+  editTokens: z.array(z.string().min(1).max(8192)).min(1).max(8),
 });
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "cache-control": "private, no-store" } });
 

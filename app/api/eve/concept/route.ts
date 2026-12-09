@@ -7,8 +7,9 @@ import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/estimate/concepts";
 import { reviseEveConcept, verifyEveConcept } from "@/lib/estimate/eve-concept";
 
 export const maxDuration = 150;
-const maxBytes = 4096;
-const Body = z.object({ editToken: z.string().min(1).max(2048), instructions: z.string().trim().min(5).max(MAX_CONCEPT_EDIT_LENGTH) });
+// Revision tokens carry the edit instructions, so allow for long multi-byte text.
+const maxBytes = 12_288;
+const Body = z.object({ editToken: z.string().min(1).max(8192), instructions: z.string().trim().min(5).max(MAX_CONCEPT_EDIT_LENGTH) });
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "cache-control": "private, no-store" } });
 
 export async function POST(req: NextRequest) {

@@ -133,18 +133,26 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     .flatMap((version) => version.editToken ? [version.editToken] : []).slice(-8);
   const editKey = latestEstimate && editTokens.length ? `${latestEstimate}|${editTokens.join(",")}` : null;
   const savedEdits = useRef<string | null>(null);
+  const [attachRetry, setAttachRetry] = useState(0);
+  useEffect(() => { setAttachRetry(0); }, [editKey]);
   useEffect(() => {
     if (!editKey || savedEdits.current === editKey) return;
     savedEdits.current = editKey;
     const [estimateToken] = editKey.split("|");
+    // A temporary failure is retried a few times with backoff; the server ignores repeats.
+    const retry = () => {
+      if (savedEdits.current !== editKey) return;
+      savedEdits.current = null;
+      if (attachRetry < 3) window.setTimeout(() => setAttachRetry((n) => n + 1), 2000 * 2 ** attachRetry);
+    };
     void fetch("/api/eve/concept/attach", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ estimateToken, editTokens }),
-    }).then((response) => { if (!response.ok) savedEdits.current = null; }).catch(() => { savedEdits.current = null; });
+    }).then((response) => { if (!response.ok && response.status >= 500) retry(); }).catch(retry);
   // editTokens is captured by editKey.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editKey]);
+  }, [editKey, attachRetry]);
 
   async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
