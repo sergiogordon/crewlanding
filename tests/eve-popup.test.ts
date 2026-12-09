@@ -61,3 +61,10 @@ test("an Eve quote key changes with the design, photos or note, and stays within
   assert.notEqual(eveQuoteKey("sess_2", base), key);
   assert.ok(!key.startsWith(eveSessionKeyPrefix("sess_2")));
 });
+
+test("download links ask the media route or Blob for an attachment without breaking on relative paths", async () => {
+  const { eveDownloadUrl } = await import("../components/eve/eve-concept-card");
+  assert.equal(eveDownloadUrl("/api/media/m_photo"), "/api/media/m_photo?download=1");
+  assert.equal(eveDownloadUrl("/samples/yard.jpg?v=2"), "/samples/yard.jpg?v=2&download=1");
+  assert.equal(eveDownloadUrl("https://store.public.blob.vercel-storage.com/p.jpg"), "https://store.public.blob.vercel-storage.com/p.jpg?download=1");
+});

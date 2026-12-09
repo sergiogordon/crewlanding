@@ -338,6 +338,12 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/55 backdrop-blur-[3px]" />
           <Dialog.Content aria-describedby={undefined}
             onOpenAutoFocus={(event) => { event.preventDefault(); dialogTitle.current?.focus(); }}
+            onEscapeKeyDown={(event) => {
+              // Below lg the concept replaces the chat; Escape steps back to the chat before closing Eve.
+              if (!viewingConcept || !conceptBack.current?.getClientRects().length) return;
+              event.preventDefault();
+              backToChat();
+            }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               requestAnimationFrame(() => (sizeButton.current ?? launcher.current)?.focus({ preventScroll: true }));
@@ -480,7 +486,7 @@ function EstimateCard({ title, estimate, detail, onChangeDesign }: { title: stri
           </ul>
         </details>
       ) : null}
-      {onChangeDesign && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={onChangeDesign}>Revise estimate</Button>}
+      {onChangeDesign && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => onChangeDesign()}>Revise estimate</Button>}
     </div>
   );
 }

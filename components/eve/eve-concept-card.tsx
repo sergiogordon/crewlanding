@@ -11,10 +11,15 @@ import type { EveConcept } from "@/lib/estimate/eve-concept";
 
 /** Vercel Blob and the local media route both serve attachments when download=1. */
 export function eveDownloadUrl(src: string): string {
-  if (src.startsWith("/api/media/")) return `${src}?download=1`;
-  const url = new URL(src);
-  url.searchParams.set("download", "1");
-  return url.href;
+  // Relative paths stay relative, so this works the same during render on any origin.
+  if (src.startsWith("/")) return `${src}${src.includes("?") ? "&" : "?"}download=1`;
+  try {
+    const url = new URL(src);
+    url.searchParams.set("download", "1");
+    return url.href;
+  } catch {
+    return src;
+  }
 }
 
 export type ConceptEditor = { selected: number | null; editing: boolean; instructions: string; pending: boolean; error: string | null };
