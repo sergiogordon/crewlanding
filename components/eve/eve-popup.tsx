@@ -62,6 +62,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const agent = useEveAgent({ auth: { bearer: getToken } });
   const busy = agent.status !== "idle";
   const approvalOpen = waitingOnApproval(agent.messages);
+  const toolStatusVisible = agent.messages.some((message) => message.parts.some((part) => part.type === "tool" && toolStatus(part)));
   const inputDisabled = busy || uploading || sending || answering || approvalOpen;
   const conceptShown = agent.messages.some((m) => m.parts.some((p) =>
     p.type === "tool" && p.name === "render_concept" && p.state === "completed" &&
@@ -188,7 +189,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
               </div>
             )}
             {agent.messages.map((m) => <Message key={m.id} message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} />)}
-            {busy && !approvalOpen && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Eve is working…</p>}
+            {busy && !approvalOpen && !toolStatusVisible && <Status>Eve is working…</Status>}
             {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
             {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
           </div>
@@ -270,16 +271,26 @@ function Message({ message, onAnswer, answering, concepts }: { message: EveMessa
 
 type Estimate = { low: number; high: number; subtotal?: number; supplier?: string; lines?: { name: string; qty: number; unit: string; total: number }[] };
 
+function toolStatus(part: EveToolPart) {
+  if (part.name === "submit_quote" && part.state === "approval" && part.interaction?.status !== "open") return "Sending your answer…";
+  if (part.state !== "streaming" && part.state !== "requested" && part.state !== "running") return null;
+  switch (part.name) {
+    case "update_design": return "Updating your estimate…";
+    case "render_concept": return "Drawing the design on your photo…";
+    case "submit_quote": return "Sending your request to the crew…";
+    default: return null;
+  }
+}
+
 function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; onAnswer: (interactionId: string, optionId: string) => void; answering: boolean; concepts: ConceptControls }) {
-  const pending = part.state === "streaming" || part.state === "requested" || part.state === "running";
+  const progress = toolStatus(part);
+  if (progress) return <Status>{progress}</Status>;
   if (part.name === "update_design") {
-    if (pending) return <Status>Updating your estimate…</Status>;
     const out = part.output as { change?: string; description?: string; estimate?: Estimate } | undefined;
     if (part.state !== "completed" || !out?.estimate) return null;
     return <EstimateCard title="Updated estimate" estimate={out.estimate} detail={out.description} onChangeDesign={concepts.onChangeDesign} />;
   }
   if (part.name === "render_concept") {
-    if (pending) return <Status>Drawing the design on your photo. This can take a minute…</Status>;
     const out = part.output as (Partial<EveConcept> & { status?: string; reason?: string; photoId?: string }) | undefined;
     if (part.state !== "completed" || !out) return null;
     if (out.status === "ready" && out.url && out.beforeUrl) {
@@ -306,8 +317,6 @@ function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; 
         </div>
       );
     }
-    if (part.state === "approval") return <Status>Sending your answer…</Status>;
-    if (pending) return <Status>Sending your request to the crew…</Status>;
     if (part.state === "rejected" || part.state === "cancelled") return <Status tone="muted">Not sent. Keep designing, and ask whenever you want the estimate.</Status>;
     const out = part.output as { ok?: boolean; estimateUrl?: string; error?: string; estimate?: Estimate } | undefined;
     if (part.state !== "completed" || !out) return null;
