@@ -23,6 +23,17 @@ How CrewLanding is put together, where things live, and why. The presentation is
 
 ## 2. Architecture
 
+[Open the interactive request map](https://crewlanding.sergiogordon.us/walkthrough.html) for clickable stages and expandable source excerpts. The route links here and in the map open GitHub source, not live endpoints.
+
+| Stage | Open the code |
+| --- | --- |
+| 01 · Upload the photo | [`POST /api/quote/upload`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/quote/upload/route.ts#L16-L35) |
+| 02 · Save the lead | [`POST /api/quote`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/quote/route.ts#L105-L145) |
+| 03 · Run the workflow | [`quoteFollowUp()`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/workflows/quote-follow-up.ts#L20-L48) |
+| 04 · Show the estimate | [`GET /api/estimate/:token`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/estimate/%5Btoken%5D/route.ts#L8-L19) |
+| 05 · Revise the image | [`GET / POST …/revisions`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/estimate/%5Btoken%5D/revisions/route.ts#L22-L46) |
+| 06 · Show the crew its lead | [`GET /api/dashboard/leads`](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/dashboard/leads/route.ts#L6-L13) |
+
 ```mermaid
 flowchart TD
   P["Services → Photos → Design"] <-->|conversation and brief| V[Vercel Eve]
@@ -42,10 +53,24 @@ flowchart TD
 
 1. **Gather design intent.** In [Services → Photos → Design](../components/quote/quote-intake.tsx), Eve asks follow-up questions. The [planner](../components/quote/planner-concierge.tsx) uses `update_project_brief` to capture intent and combines the internal summary with the visitor’s notes. Eve neither submits the form nor sets the price.
 2. **Save and start.** The homeowner submits the quote. [`POST /api/quote`](../app/api/quote/route.ts) validates it with BotID and the form schema, saves the lead in Postgres, attaches the photos, then starts [the Workflow run](../workflows/quote-follow-up.ts). The lead is already available to the [CrewLanding dashboard](../lib/lead-feed.ts) if starting the workflow fails. There’s no external CRM handoff in the assessment.
-3. **Scope.** [`readAndScope()`](../lib/estimate/ai.ts) uses the note and up to three photos. The model sees allowed SKUs, units and item descriptions, not prices, and returns a typed scope with quantities and assumptions.
-4. **Price, then render.** [`priceScope()`](../lib/estimate/pricing.ts) prices each line from the cost-sheet snapshot. Materials use quantity × unit cost × (1 + markup); labor uses quantity × minutes per unit ÷ 60 × crew rate. The workflow saves pricing before drawing concepts in parallel. A failed rendering is skipped and doesn’t remove the priced estimate.
-5. **Show progress and allow edits.** The [estimate page](../components/estimate/estimate-live.tsx) polls its status endpoint and can show the price range during rendering and the line items when the estimate is ready. A [visual revision](../app/api/estimate/%5Btoken%5D/revisions/route.ts) edits the selected concept image and saves a version. It leaves the itemized price unchanged. The public demo shows the estimate on-screen and never sends a customer email.
-6. **Follow up when enabled.** This runs alongside the estimate, not after rendering. The owner can mark the lead contacted in the dashboard. If the configured window elapses first, the workflow marks it overdue and nudges the owner, then can close it as stale. The workflow records lead events in Postgres for the dashboard timeline.
+3. **Scope.** With a valid saved concierge design, [the workflow reuses that design and its pricing inputs](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/workflows/quote-follow-up.ts#L155-L177). Otherwise, [`readAndScope()`](../lib/estimate/ai.ts) uses notes and up to three photos. The model sees allowed items and units, not prices, and returns quantities and assumptions or falls back to a template.
+4. **Price, then render.** [`priceScope()`](../lib/estimate/pricing.ts) applies the saved cost sheet. Material is quantity × unit cost × (1 + markup); labor is quantity × minutes per unit ÷ 60 × crew rate. The workflow persists pricing before rendering. A skipped image doesn’t erase the estimate.
+5. **Show progress and allow edits.** The [estimate page](../components/estimate/estimate-live.tsx) polls its status endpoint every 1.5 seconds while the work is in progress. The price can appear while the concept is still drawing.
+6. **Follow up when enabled.** The contact hook and callback timer run alongside estimation. The owner can mark a lead contacted; the workflow may mark an unanswered lead overdue, nudge the owner, and eventually mark it stale. This timer path is not part of the public demo.
+
+### Workflow: what happens when a step fails?
+
+- [Quote startup](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/quote/route.ts#L130-L145): saving the lead happens first. A failed start stops the customer’s wait, but there’s still a lead for the crew to follow up on.
+- [Durable estimate steps](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/workflows/quote-follow-up.ts#L76-L88): scope → price → render → send. Separate steps keep a failed image from redoing completed pricing or scoping. The demo shows the result on-screen, not by customer email.
+- [Render failure](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/workflows/quote-follow-up.ts#L341-L345): a failed concept is recorded as skipped. The saved price remains available.
+
+### Revisions: what changes, and what stays fixed?
+
+1. [GET revisions](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/estimate/%5Btoken%5D/revisions/route.ts#L22-L25) loads the version library for the estimate token.
+2. [POST revisions](https://github.com/sergiogordon/crewlanding/blob/d701121f8b848fd2159cc50ffe73e18b9a9ec0a7/app/api/estimate/%5Btoken%5D/revisions/route.ts#L27-L46) takes the selected rendering, edit instructions, and optional model. It resolves the source within that estimate and reserves an edit before making the model call.
+3. [Image edit](../lib/estimate/concept-render.ts) saves a new version; the previous rendering and the estimate’s line items and price remain unchanged.
+4. [Compare baselines](../lib/estimate/concept-comparison.ts): switch between the immediate source rendering and the original photo for that lineage. That changes the slider only, not the source of the next edit.
+
 
 Vercel OIDC is separate from lead handling: the [Eve channel](../agent/channels/eve.ts) accepts it for service-to-service authentication, and [AI Gateway availability](../lib/estimate/ai.ts) supports Vercel-provided identity. The homeowner’s planner uses a short-lived token instead.
 
