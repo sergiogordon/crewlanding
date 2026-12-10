@@ -41,6 +41,10 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "Please check the request." }, 400);
   const body = parsed.data;
+  // Do not touch quote, media, or Workflow state from the Terra smoke branch.
+  if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "test/terra-preview-20261210") {
+    return json({ error: "This preview does not render or submit quotes." }, 403);
+  }
 
   const tenant = await one<{ id: string; org_id: string; trade: string }>(
     "select t.id, t.org_id, t.trade from tenants t where t.id = $1 and exists (select 1 from site_versions v where v.tenant_id = t.id and v.status = 'published')",
