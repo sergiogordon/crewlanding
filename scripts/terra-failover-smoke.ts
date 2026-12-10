@@ -1,4 +1,5 @@
 import { generateText, Output } from "ai";
+import { gateway } from "@ai-sdk/gateway";
 import { z } from "zod";
 
 const terra = "openai/gpt-6.1-terra";
@@ -20,7 +21,18 @@ async function probe(fallbacks: string[]) {
     providerOptions: { gateway: { models: fallbacks, tags: ["feature:crewlanding-terra-failover-preview"] } },
   });
   const route = (result.providerMetadata?.gateway?.routing ?? {}) as Route;
-  return { resolved: route.resolvedProviderApiModelId ?? result.response.modelId, provider: route.finalProvider ?? null, value: result.output.check };
+  const generationId = result.providerMetadata?.gateway?.generationId;
+  let servedModel: string | null = null;
+  let lookupStatus: number | null = null;
+  if (typeof generationId === "string") {
+    try {
+      servedModel = (await gateway.getGenerationInfo({ id: generationId })).model;
+    } catch (error) {
+      lookupStatus = (error as {statusCode?: number}).statusCode ?? null;
+    }
+  }
+  const routing = JSON.stringify(route);
+  return { resolved: servedModel ?? route.resolvedProviderApiModelId ?? result.response.modelId, provider: route.finalProvider ?? null, value: result.output.check, servedModel, lookupStatus, gatewayRoutingMentionsTerra: /gpt-6\\.1-terra/i.test(routing), routingFields: Object.keys(route) };
 }
 
 const control = await probe([]).then(
