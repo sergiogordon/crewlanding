@@ -1,4 +1,4 @@
-import { generateText, Output } from "ai";
+import { generateText, Output, tool } from "ai";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -6,9 +6,8 @@ import { z } from "zod";
 import { DRAFT_SYSTEM, draftPrompt } from "@/lib/ai";
 import { SiteContentSchema } from "@/lib/content";
 import { draftSchema, tidyDraft } from "@/lib/estimate/types";
+import { applyPatch, DEFAULT_DESIGN, priceDesign } from "@/lib/concierge/design";
 
-export const runtime = "nodejs";
-export const maxDuration = 60;
 const model = "openai/gpt-6.1-terra";
 const tags = (check: string) => ({ gateway: { tags: ["feature:terra-preview-smoke", "check:" + check] } });
 type Routing = { gateway?: { routing?: { resolvedProviderApiModelId?: string; finalProvider?: string } } };
@@ -24,10 +23,9 @@ async function run<T extends Record<string, unknown>>(check: string, cb: () => P
     return { check, ok: false, error: e.name ?? "UnknownError", status: e.statusCode ?? null, ms: Date.now() - start };
   }
 }
-export async function GET() {
-  const headers = { "Cache-Control": "no-store" };
+async function main() {
   if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "test/terra-preview-20261210") {
-    return new Response(null, { status: 404, headers });
+    throw new Error("Terra probe must run only on its dedicated preview branch");
   }
   // Only committed public demo artwork and an in-memory solid-color fixture.
   const yard = await readFile(join(process.cwd(), "public/samples/yard-front.jpg"));
@@ -68,5 +66,48 @@ export async function GET() {
       providerOptions: tags("site-draft"),
     }), (o) => o.services.length >= 3),
   ]);
-  return Response.json({ model, checks, dataWrites: 0 }, { status: checks.every((c) => c.ok) ? 200 : 502, headers });
+  let submitted = false;
+  const update = tool({
+    description: "Update the fixture design and compute a price from the CrewLanding rate sheet.",
+    inputSchema: z.object({ mulch: z.literal("black"), area: z.number() }),
+    execute: (input) => Promise.resolve(priceDesign(applyPatch(DEFAULT_DESIGN, input))),
+  });
+  const submit = tool({
+    description: "Request approval for a synthetic CrewLanding quote.",
+    inputSchema: z.object({ note: z.string() }),
+    execute: () => { submitted = true; return Promise.resolve({ simulated: true }); },
+  });
+  const config = {
+    model, maxRetries: 0, abortSignal: AbortSignal.timeout(25_000),
+    providerOptions: { ...tags("pricing-and-approval"), openai: { reasoningEffort: "low" as const } },
+  };
+  try {
+    const price = await generateText({
+      ...config,
+      prompt: "Use update_design to price a 250 square foot bed with black mulch.",
+      tools: { update_design: update }, toolChoice: { type: "tool", toolName: "update_design" },
+    });
+    const request = await generateText({
+      ...config, abortSignal: AbortSignal.timeout(25_000),
+      prompt: "Use submit_quote to request approval for my synthetic test with note: black mulch.",
+      tools: { submit_quote: submit }, toolChoice: { type: "tool", toolName: "submit_quote" },
+      toolApproval: { submit_quote: { type: "denied", reason: "Fixture decline; no submission authorized." } },
+    });
+    const priceResult = z.object({low:z.number(), high:z.number()}).safeParse(price.toolResults[0]?.output).data;
+    const parts = request.content.map((p) => p.type);
+    const priceMetadata = (price.providerMetadata as Routing | undefined)?.gateway?.routing;
+    const quoteMetadata = (request.providerMetadata as Routing | undefined)?.gateway?.routing;
+    const priceResolved = priceMetadata?.resolvedProviderApiModelId ?? price.response.modelId;
+    const quoteResolved = quoteMetadata?.resolvedProviderApiModelId ?? request.response.modelId;
+    const expectedPrice = priceDesign(applyPatch(DEFAULT_DESIGN, { mulch: "black", area: 250 }));
+    const rightPrice = priceResult?.low === expectedPrice.low && priceResult?.high === expectedPrice.high;
+    console.log("[terra-preview] " + JSON.stringify({ tool: "update_design", ok: rightPrice && /gpt-6\.1-terra/i.test(priceResolved), resolved: priceResolved, expected: [expectedPrice.low, expectedPrice.high], actual: priceResult ? [priceResult.low, priceResult.high] : null }));
+    console.log("[terra-preview] " + JSON.stringify({ tool: "submit_quote", ok: !submitted && parts.includes("tool-approval-request") && parts.includes("tool-approval-response") && /gpt-6\.1-terra/i.test(quoteResolved), resolved: quoteResolved, parts, submitted }));
+  } catch (error) {
+    const e = error as { name?: string; statusCode?: number };
+    console.log("[terra-preview] " + JSON.stringify({ tool: "pricing-and-approval", ok: false, error: e.name ?? "UnknownError", status: e.statusCode ?? null }));
+  }
+  for (const item of checks) console.log("[terra-preview] " + JSON.stringify(item));
 }
+
+await main();
