@@ -344,12 +344,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .eve-send-ready:enabled {
-    animation: eve-send-halo 1.4s ease-out 3;
+    animation: eve-send-halo 1.2s ease-in-out 4;
   }
 
   @keyframes eve-send-halo {
-    0% { box-shadow: 0 0 0 0 transparent; }
-    24% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 38%, transparent); }
-    100% { box-shadow: 0 0 0 9px transparent; }
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+    45% { transform: scale(1.06); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 55%, transparent); }
   }
 }
