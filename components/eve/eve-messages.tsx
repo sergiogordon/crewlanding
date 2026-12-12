@@ -60,7 +60,7 @@ export function toolStatus(part: EveToolPart) {
   if (part.state !== "streaming" && part.state !== "requested" && part.state !== "running") return null;
   switch (part.name) {
     case "update_design": return "Updating your estimate…";
-    case "render_concept": return "Drawing the design on your photo…";
+    case "render_concept": return "Eve is bringing your dream yard to life…";
     case "submit_quote": return "Sending your request to the crew…";
     default: return null;
   }

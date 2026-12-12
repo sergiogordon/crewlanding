@@ -11,7 +11,7 @@ type Rendered = { ok: true; status: "ready"; url: string; beforeUrl: string; mod
 
 export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? defineTool({
   description: "Draw the current design onto one of the homeowner's uploaded yard photos. Use a photoId from the page context. Takes up to two minutes.",
-  label: { start: () => "Drawing the design on your photo" },
+  label: { start: () => "Eve is bringing your dream yard to life" },
   inputSchema: z.object({ photoId: z.string().regex(PHOTO_ID).max(60) }),
   async execute({ photoId }, toolCtx) {
     const claims = popupActionClaims(toolCtx.session.auth.current, toolCtx.session.id);

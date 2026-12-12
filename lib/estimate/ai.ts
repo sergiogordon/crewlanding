@@ -1,3 +1,4 @@
+import { yardPhotoPrompt } from "./concepts";
 import { generateImage, generateText, Output } from "ai";
 import { gateway } from "@ai-sdk/gateway";
 import { z } from "zod";
@@ -208,7 +209,7 @@ export async function renderConcept(input: { photo: Photo; prompt: string; image
   if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
   if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
-  const instruction = `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.`;
+  const instruction = yardPhotoPrompt(input.prompt);
   for (const model of imageModelChain(input.imageModel, [RENDER_MODEL(), ...RENDER_FALLBACKS()])) {
     try {
       const out = await editWithModel(model, input.photo, instruction, input.ctx, input.imageModel ? { retries: 0 } : undefined);

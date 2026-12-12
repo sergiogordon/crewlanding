@@ -281,7 +281,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 </div>
               )}
               {agent.messages.map((m) => <div key={m.id} data-turn><Message message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} /></div>)}
-              {working && !approvalOpen && !toolStatusVisible && <Status>{agent.messages.length === 0 && (uploading || sending) ? "Opening your yard with Eve…" : "Eve is working…"}</Status>}
+              {working && !approvalOpen && !toolStatusVisible && <Status>{uploading ? "Adding your yard photo…" : "Eve is planning your dream yard…"}</Status>}
               {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
               {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
               {photos.length === 0 && !approvalOpen && (
