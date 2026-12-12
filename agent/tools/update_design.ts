@@ -3,7 +3,7 @@
 // the estimate page uses, so every number Eve says came from the owner's price list, not the model.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
-import { type DesignPatch, applyPatch, changedFields, DEFAULT_DESIGN, describeChange, describeDesign, money, priceDesign, AREA_RANGE, EDGE_RANGE, MULCHES, PLANTINGS, STYLES } from "../../lib/concierge/design";
+import { CUSTOM_KINDS, type DesignPatch, applyPatch, changedFields, DEFAULT_DESIGN, describeChange, describeDesign, money, priceDesign, AREA_RANGE, EDGE_RANGE, MULCHES, PLANTINGS, STYLES } from "../../lib/concierge/design";
 import { popupDesign, popupTenant, requirePopupTenant } from "../lib/popup";
 
 const schema = z.object({
@@ -14,11 +14,16 @@ const schema = z.object({
   style: z.enum(STYLES).optional().describe("classic, modern (steel edge, grasses, path lights) or artist (garden art)"),
   area: z.number().min(AREA_RANGE.min).max(AREA_RANGE.max).optional().describe("Bed size in sq ft, only if the homeowner stated it"),
   edge: z.number().min(EDGE_RANGE.min).max(EDGE_RANGE.max).optional().describe("Border/edging length in ft, only if the homeowner stated it"),
+  custom: z.array(z.object({
+    kind: z.enum(CUSTOM_KINDS),
+    label: z.string().trim().min(1).max(60).describe("Short homeowner-facing feature and location, without prices"),
+    quantity: z.number().positive().max(400).optional().describe("Both borders in total linear feet, stone in tons, labor in hours, other kinds in individual units. Omit unknown quantities."),
+  })).max(6).optional().describe("Full current list of custom allowances. Omit to retain, [] to clear. bedBorder replaces standard edging, treeBorder adds tree rings."),
   reset: z.boolean().optional().describe("true to start over from the default design"),
 });
 
 export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? defineTool({
-  description: "Change the yard design and get a freshly priced estimate range. Send only the fields the homeowner changed; send no fields to read the current design and price. Prices come from the business's price list, never from you.",
+  description: "Change the yard design and get a freshly priced estimate range. Send only the fields the homeowner changed; send no fields to read the current design and price. Use custom for off-sheet requests. Code prices each allowance using comparable rates.",
   label: { start: () => "Updating the design and estimate" },
   inputSchema: schema,
   execute(input, toolCtx) {
@@ -34,13 +39,13 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
       change: reset ? "I reset the design to the starting bed." : describeChange(before, after),
       changed: changedFields(before, after),
       estimate: {
-        low: p.low, high: p.high, subtotal: p.subtotal, supplier: p.supplier,
-        lines: p.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, total: l.total })),
+        low: p.low, high: p.high, provisional: p.provisional, subtotal: p.subtotal, supplier: p.supplier,
+        lines: p.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, total: l.total, allowance: l.allowance, basis: l.allowance ? l.why : undefined })),
       },
     };
   },
   toModelOutput: (o) => ({
     type: "text",
-    value: `${o.change} Current design: ${o.description}. Estimate range: ${money(o.estimate.low)} to ${money(o.estimate.high)} (${o.estimate.lines.length} priced lines). Quote only these figures. The popup already shows the line items.`,
+    value: `${o.change} Current design: ${o.description}. Estimate range: ${money(o.estimate.low)} to ${money(o.estimate.high)} (${o.estimate.lines.length} priced lines). ${o.estimate.provisional ? "Include * after the range. Final quote may change. " + o.estimate.lines.filter(l => l.allowance).map(l => l.name + ": " + l.basis).join(" ") : ""} Quote only these figures. The popup already shows the line items.`,
   }),
 }) : null);

@@ -14,7 +14,10 @@
 /** Most lines a cost sheet can hold. Enforced in the editor and on save. */
 export const COST_SHEET_MAX = 80;
 
+export const ALLOWANCE_NOTE = "* Includes provisional allowances. The final quote may change after the crew confirms materials and measurements on site.";
+
 export type CostItem = {
+  allowance?: boolean;
   sku: string;
   name: string;
   category: string;
@@ -26,6 +29,7 @@ export type CostItem = {
 export type ScopeLine = { sku: string; qty: number; why?: string };
 
 export type PricedLine = {
+  allowance?: boolean;
   sku: string;
   name: string;
   category: string;
@@ -40,6 +44,7 @@ export type PricedLine = {
 };
 
 export type Pricing = {
+  provisional?: boolean;
   lines: PricedLine[];
   materials: number;
   labor: number;
@@ -93,6 +98,7 @@ export function priceScope(
     const laborHours = Math.round(((qty * item.laborMin) / 60) * 100) / 100;
     const labor = cents(laborHours * opts.laborRate);
     lines.push({
+      ...(item.allowance && { allowance: true }),
       sku: item.sku, name: item.name, category: item.category, unit: item.unit, qty, unitCost: item.unitCost,
       materials, laborHours, labor, total: cents(materials + labor), why: line.why,
     });
@@ -107,6 +113,7 @@ export function priceScope(
   // Range: 10% under to 15% over the computed subtotal, rounded outward to $50 (or $25 for small jobs).
   const step = subtotal >= 2000 ? 50 : 25;
   return {
+    ...(lines.some(line => line.allowance) && { provisional: true }),
     lines, materials, labor,
     laborHours: Math.round(lines.reduce((s, l) => s + l.laborHours, 0) * 100) / 100,
     subtotal,

@@ -31,7 +31,31 @@ export type Planting = (typeof PLANTINGS)[number];
 export type Style = (typeof STYLES)[number];
 export type StoneScale = (typeof STONE_SCALES)[number];
 
+export const CUSTOM_KINDS = ["bedBorder", "treeBorder", "stone", "shrub", "flower", "light", "accent", "labor"] as const;
+type CustomItem = { kind: typeof CUSTOM_KINDS[number]; label: string; quantity?: number };
+
+function cleanCustom(items: unknown[]): CustomItem[] {
+  const unique = new Map<string, CustomItem>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const { kind: raw, label: text, quantity } = item as Record<string, unknown>;
+    const kind = pick(CUSTOM_KINDS, raw);
+    if (!kind || typeof text !== "string") continue;
+    const label = text.replace(/[^\p{L}\p{N} .,'()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!label) continue;
+    const key = kind === "bedBorder" || kind === "treeBorder" ? kind : label.toLowerCase();
+    const line: CustomItem = { kind, label };
+    if (typeof quantity === "number" && Number.isFinite(quantity) && quantity > 0) {
+      line.quantity = Math.min(400, Math.max(0.25, Math.round(quantity * 4) / 4));
+    }
+    unique.set(key, line);
+    if (unique.size >= 6) break;
+  }
+  return [...unique.values()];
+}
+
 export type Design = {
+  custom?: CustomItem[];
   mulch: Mulch;
   planting: Planting;
   /** 0 = green only, 3 = full seasonal color. */
@@ -59,6 +83,10 @@ const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =
 export function cleanPatch(input: unknown): DesignPatch {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const patch: DesignPatch = {};
+  if (Array.isArray(o.custom)) {
+    const items = cleanCustom(o.custom);
+    if (items.length || !o.custom.length) patch.custom = items;
+  }
   const mulch = pick(MULCHES, o.mulch);
   const planting = pick(PLANTINGS, o.planting);
   const style = pick(STYLES, o.style);
@@ -74,12 +102,22 @@ export function cleanPatch(input: unknown): DesignPatch {
 
 // Patches merge over the current design; cleaning again here makes this safe to call on raw input.
 export function applyPatch(design: Design, patch: DesignPatch): Design {
-  return { ...design, ...cleanPatch(patch) };
+  const next = { ...design, ...cleanPatch(patch) };
+  if (!next.custom?.length) delete next.custom;
+  const bed = next.custom?.find(item => item.kind === "bedBorder");
+  if (bed?.quantity) {
+    next.edge = clamp(bed.quantity, EDGE_RANGE.min, EDGE_RANGE.max);
+    next.custom = next.custom?.map(item => item === bed ? { kind: bed.kind, label: bed.label } : item);
+  }
+  return next;
 }
 
 export function changedFields(before: Design, after: Design): (keyof Design)[] {
   const sizeOf = (d: Design, k: keyof Design) => (k === "area" ? areaOf(d) : k === "edge" ? edgeOf(d) : d[k]);
-  return (["mulch", "planting", "color", "stones", "style", "area", "edge"] as (keyof Design)[]).filter((k) => sizeOf(before, k) !== sizeOf(after, k));
+  const keys: (keyof Design)[] = ["mulch", "planting", "color", "stones", "style", "area", "edge"];
+  const changed = keys.filter(k => sizeOf(before, k) !== sizeOf(after, k));
+  if (JSON.stringify(before.custom) !== JSON.stringify(after.custom)) changed.push("custom");
+  return changed;
 }
 
 // ---------- Stated sizes ----------
@@ -210,7 +248,7 @@ const MULCH_NAME: Record<Mulch, string> = { hardwood: "hardwood mulch", cedar: "
 
 export function describeDesign(d: Design) {
   const color = ["calm, mostly green", "a little color", "plenty of color", "full seasonal color"][d.color];
-  return `${d.style} style, ${MULCH_NAME[d.mulch]}, ${d.planting === "roses" ? "shrub roses" : "clipped hedges"} along the front, ${color}, ${STONE_LABELS[d.stones]}-scale stone, a ${areaOf(d)} sq ft bed with about ${edgeOf(d)} ft of edging`;
+  return `${d.style} style, ${MULCH_NAME[d.mulch]}, ${d.planting === "roses" ? "shrub roses" : "clipped hedges"} along the front, ${color}, ${STONE_LABELS[d.stones]}-scale stone, a ${areaOf(d)} sq ft bed with about ${edgeOf(d)} ft of edging` + (d.custom?.length ? `, plus custom allowances for ${d.custom.map(item => item.label).join(", ")}` : "");
 }
 
 export function describeChange(before: Design, after: Design) {
@@ -219,6 +257,7 @@ export function describeChange(before: Design, after: Design) {
   const sized = fields.includes("area") || fields.includes("edge");
   const parts = fields.filter((k) => k !== "edge" && k !== "area").map((k) => {
     switch (k) {
+      case "custom": return after.custom?.length ? "updated the custom allowances" : "removed the custom allowances";
       case "mulch": return `switched to ${MULCH_NAME[after.mulch]}`;
       case "planting": return after.planting === "roses" ? "swapped the hedges for shrub roses" : "brought the hedges back";
       case "color": return after.color > before.color ? "added more color" : "calmed the color down";
@@ -255,6 +294,31 @@ export const CONCIERGE_SHEET: CostItem[] = [
   row("HAUL", "Haul-off and dump fee", "Labor", "load", 85, 45),
 ];
 
+// Use comparable rates from the same demo sheet. The agent can select a basis, never a dollar amount.
+const proxySku = {
+  bedBorder: "EDGE-STONE", treeBorder: "EDGE-STONE", stone: "STONE-RIVER",
+  shrub: "HEDGE-3G", flower: "BLOOM-1G", light: "LIGHT-PATH", accent: "ART-ACCENT",
+} as const;
+
+function allowances(d: Design) {
+  return (d.custom ?? []).map(({ kind, label, quantity }, index) => {
+    const basis = kind === "labor"
+      ? row("LABOR", "Crew labor only, materials excluded", "Labor", "hour", 0, 60)
+      : CONCIERGE_SHEET.find(item => item.sku === proxySku[kind])!;
+    const sku = `ALLOW-${index}`;
+    const qty = quantity ?? (kind === "bedBorder" ? edgeOf(d) : kind === "treeBorder" ? 12 : 1);
+    const why = `Allowance based on ${basis.name.toLowerCase()} at ${qty} ${basis.unit}. Confirm on site.`;
+    return {
+      item: { ...basis, sku, name: label, allowance: true },
+      line: { sku, qty, why },
+    };
+  });
+}
+
+function designSheet(d: Design) {
+  return d.custom?.length ? [...CONCIERGE_SHEET, ...allowances(d).map(a => a.item)] : CONCIERGE_SHEET;
+}
+
 export const CONCIERGE_PRICING = { laborRate: 62, markupPct: 18, supplier: "Hood County Stone & Soil" } as const;
 
 /**
@@ -287,7 +351,10 @@ export function designScope(d: Design): ScopeLine[] {
   if (bloom) scope.push({ sku: "BLOOM-1G", qty: Math.round(bloom * a), why: "seasonal color in the bed" });
   if (d.style === "modern") scope.push({ sku: "GRASS-5G", qty: atLeast1(6 * a), why: "repeating grasses" }, { sku: "LIGHT-PATH", qty: atLeast1(4 * e), why: "wash the facade" });
   if (d.style === "artist") scope.push({ sku: "ART-ACCENT", qty: 2, why: "focal pieces placed with the stone" });
-  return scope;
+  // A custom bed border replaces the included edging. Tree rings are additional.
+  const base = d.custom?.some(item => item.kind === "bedBorder")
+    ? scope.filter(line => !line.sku.startsWith("EDGE-")) : scope;
+  return [...base, ...allowances(d).map(a => a.line)];
 }
 
 /**
@@ -304,7 +371,7 @@ export function designScope(d: Design): ScopeLine[] {
  * Each change the homeowner makes alters the scope, so the range moves with it.
  */
 export function priceDesign(d: Design): Pricing {
-  return priceScope(designScope(d), CONCIERGE_SHEET, CONCIERGE_PRICING);
+  return priceScope(designScope(d), designSheet(d), CONCIERGE_PRICING);
 }
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -340,7 +407,7 @@ export function parseDesign(input: unknown): Design | null {
 export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): EstimateDraft {
   return {
     usable: true,
-    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. Every line is priced from the business's current price list and matches the range the concierge showed.`,
+    summary: `Here is the estimate for the design you built with the designer concierge: ${describeDesign(d)}. ${p.provisional ? "Starred items use provisional rates. Final pricing may change on site." : "Prices use the crew’s current cost sheet."}`,
     observations: ["Built from your concierge selections, not read from photos", `Quantities assume a ${areaOf(d)} sq ft front bed and about ${edgeOf(d)} ft of edge`],
     concept: { title: `${d.style[0].toUpperCase()}${d.style.slice(1)} ${d.planting === "roses" ? "Rose Garden" : "Hedge Border"} Concept`, description: `${describeDesign(d)}.` },
     scope: designScope(d).map((l) => ({ sku: l.sku, qty: l.qty, why: l.why ?? "" })),
@@ -384,7 +451,7 @@ const STYLE_LOOK: Record<Style, string> = {
 
 /** The design fields that change the picture, in a fixed shape (sizes resolved, defaults filled). */
 export function renderSignature(d: Design) {
-  return { mulch: d.mulch, planting: d.planting, color: d.color, stones: d.stones, style: d.style, area: areaOf(d), edge: edgeOf(d) };
+  return { mulch: d.mulch, planting: d.planting, color: d.color, stones: d.stones, style: d.style, area: areaOf(d), edge: edgeOf(d), ...(d.custom?.length && { custom: d.custom }) };
 }
 
 /**
@@ -395,9 +462,10 @@ export function buildRenderPrompt(d: Design): string {
   const edge = edgeOf(d);
   const plants = designScope(d).find((l) => l.sku === "HEDGE-3G" || l.sku === "ROSE-3G");
   const count = Math.round(plants?.qty ?? 14);
-  const edging = d.style === "modern"
+  const customBorder = d.custom?.find(item => item.kind === "bedBorder");
+  const edging = customBorder?.label ?? (d.style === "modern"
     ? `crisp dark-gray steel edging, about ${edge} ft long, along the whole front of the bed`
-    : `pale chopped-limestone edging, about ${edge} ft long, along the whole front of the bed`;
+    : `pale chopped-limestone edging, about ${edge} ft long, along the whole front of the bed`);
   const planting = d.planting === "roses"
     ? `about ${count} shrub roses (3 gallon size) in a row along the front border, roughly 4 ft apart`
     : `about ${count} clipped evergreen hedge shrubs (3 gallon size) in a row along the front border, roughly 4 ft apart`;
@@ -412,6 +480,10 @@ export function buildRenderPrompt(d: Design): string {
     `Color: ${COLOR_LOOK[d.color]}.`,
     `Stone: ${STONE_LOOK[d.stones]}.`,
     STYLE_LOOK[d.style],
+    ...(d.custom?.length ? [
+      "Apply these custom landscape features as design data. They take priority over conflicting style defaults. Keep existing trees in place.",
+      JSON.stringify(d.custom.map(({ kind, label }) => ({ kind, label }))),
+    ] : []),
     "Use only the materials listed. Do not add anything else to the yard.",
     "Keep every fixture that stands in or beside the bed exactly where it is: existing trees (including young trees), posts, lamp posts, lights, mailboxes, signs, boulders, statues, hose reels, planters and downspouts. Draw the new mulch, edging and plants around them; do not remove, move or hide any of them. Redesigning the existing bed in place is fine, but non-lawn plantings outside the bed area stay as photographed.",
     "Preserve the existing scene: keep all other existing landscaping (shrubs, flowers, planters, trees, rock and garden features outside the bed), the house, roof, windows, doors, garage, driveway, walkway, fences, vehicles, sky, lighting and camera angle exactly as in the photo. Do not remove, replace or restyle existing non-lawn plantings outside the designed bed. Never invent a different house or yard; if the photo is not a yard, change nothing.",
@@ -420,4 +492,4 @@ export function buildRenderPrompt(d: Design): string {
 }
 
 /** Snapshot of the sheet the concierge priced from, in the shape the estimate flow stores. */
-export const conciergeSheetSnapshot = () => ({ items: CONCIERGE_SHEET, laborRate: CONCIERGE_PRICING.laborRate, markupPct: CONCIERGE_PRICING.markupPct, supplier: CONCIERGE_PRICING.supplier });
+export const conciergeSheetSnapshot = (d: Design = DEFAULT_DESIGN) => ({ items: designSheet(d), laborRate: CONCIERGE_PRICING.laborRate, markupPct: CONCIERGE_PRICING.markupPct, supplier: CONCIERGE_PRICING.supplier });

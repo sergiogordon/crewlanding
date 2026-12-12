@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowDown, ArrowRight, ArrowUpRight, Camera, Check, Clock3, MapPin, PencilRuler, Phone, Receipt, ScanSearch, Timer } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Camera, Check, Clock3, MapPin, PencilRuler, Phone, Receipt, ScanSearch, Timer } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,11 @@ import { QuoteIntake } from "@/components/quote/quote-intake";
 import { EvePopup } from "@/components/eve/eve-popup";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { ServiceIcon } from "@/components/icon";
-import { BRAZOS_DEMO_PAIR, HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
-import { ScrollToHash } from "./scroll-to-hash";
 import { displayBusinessName } from "@/lib/business-name";
 
 /**
@@ -60,12 +59,12 @@ function Header({ site, treatment, preview }: P) {
           <nav aria-label="Main" className="ml-auto hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
             <a className="transition-colors hover:text-foreground" href="#how">How it works</a>
             <a className="transition-colors hover:text-foreground" href="#services">Services</a>
-            {hasLandscapePlanner(site, preview) ? <a className="transition-colors hover:text-foreground" href="#quote">Project planner</a> : <a className="transition-colors hover:text-foreground" href="#about">About</a>}
+            <a className="transition-colors hover:text-foreground" href="#about">About</a>
             <a className="transition-colors hover:text-foreground" href="#faq">FAQ</a>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
             <a href={tel(t.phone)} className="hidden items-center gap-1.5 text-sm font-medium lg:flex"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
-            {hasLandscapePlanner(site, preview) ? (
+            {usesEve(site, preview) ? (
               <Button asChild variant="brand"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>
             ) : <QuoteCta size="default"><span className="sm:hidden">Estimate</span><span className="hidden sm:inline">{site.content.cta.button}</span></QuoteCta>}
           </div>
@@ -185,9 +184,9 @@ function SplitHero({ site, treatment }: P) {
   );
 }
 
-function HowItWorks({ profile, site, treatment }: P) {
+function HowItWorks({ profile, site, treatment, preview }: P) {
   const steps = [
-    { icon: Camera, title: profile.photoAsk, body: profile.visual ? "Snap two or three photos from your phone, or a quick walk-around video. No app, no account." : "Snap a photo from your phone. No app, no account, no waiting on hold." },
+    { icon: Camera, title: profile.photoAsk, body: usesEve(site, preview) ? "Choose an example yard or upload up to four photos. Tell Eve what you’d like to change." : profile.visual ? "Snap two or three photos from your phone, or a quick walk-around video. No app, no account." : "Snap a photo from your phone. No app, no account, no waiting on hold." },
     profile.visual
       ? { icon: PencilRuler, title: "See it before we show up", body: "Compare an illustrative design with your original photo. Plant sizes and materials are confirmed on site." }
       : { icon: ScanSearch, title: "We read what you sent", body: "You get a plain-language read on what we're looking at and what it will take to put right." },
@@ -217,7 +216,8 @@ function HowItWorks({ profile, site, treatment }: P) {
   );
 }
 
-function Services({ site, treatment }: P) {
+function Services({ site, treatment, preview }: P) {
+  const eve = usesEve(site, preview);
   const headline = { landscaping: "Good work, season after season.", plumbing: "Choose what needs fixing.", roofing: "A clear plan for your roof.", electrical: "What needs power?", general: "The right help for your project." }[treatment];
   return (
     <section id="services" className="trade-services scroll-mt-20">
@@ -229,7 +229,7 @@ function Services({ site, treatment }: P) {
         <ul className={cn("mt-10 grid gap-4 sm:grid-cols-2", site.tenant.id === "t_demo_brazos" && site.content.services.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
           {site.content.services.map((s, i) => (
             <li key={`${s.name}-${i}`}>
-              <a href="#quote" data-quote-service={s.name} aria-label={`Start an estimate for ${s.name}`}
+              <a href={eve ? "#eve" : "#quote"} data-quote-service={s.name} aria-label={`Start an estimate for ${s.name}`}
                 className="group flex h-full flex-col rounded-xl border bg-card p-6 transition-all hover:-translate-y-0.5 hover:border-brand hover:shadow-lg hover:shadow-black/5 focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none">
                 <div className="flex items-center justify-between">
                   <span className="grid size-11 place-items-center rounded-lg bg-secondary text-brand transition-colors group-hover:bg-brand group-hover:text-brand-foreground"><ServiceIcon name={s.icon} className="size-5" /></span>
@@ -237,7 +237,7 @@ function Services({ site, treatment }: P) {
                 </div>
                 <h3 className="mt-5 font-display text-xl font-semibold tracking-tight">{s.name}</h3>
                 <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted-foreground">{s.description}</p>
-                <span className="mt-5 inline-flex items-center gap-1 text-sm font-medium text-brand">Get an estimate <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden /></span>
+                <span className="mt-5 inline-flex items-center gap-1 text-sm font-medium text-brand">{eve ? "Design with Eve" : "Get an estimate"} <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden /></span>
               </a>
             </li>
           ))}
@@ -283,7 +283,6 @@ function Quote({ site, preview, treatment, profile }: P) {
   const { tenant: t, content: c } = site;
   return (
     <section id="quote" aria-labelledby="quote-heading" className="scroll-mt-16 bg-primary text-primary-foreground">
-      {hasLandscapePlanner(site, preview) && <><span id="design-studio" className="block scroll-mt-16" /><ScrollToHash id="design-studio" /></>}
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1fr] lg:gap-16 lg:py-24">
         <div className="lg:pt-6">
           <p className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] uppercase opacity-70"><span className="size-1.5 rounded-full bg-current" aria-hidden /> Get started</p>
@@ -353,7 +352,27 @@ function Footer({ site, preview, treatment }: P) {
   );
 }
 
-const hasLandscapePlanner = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
+const usesEve = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
+
+function BrazosHero({ preview }: P) {
+  return (
+    <section className="brazos-cover" aria-labelledby="yard-heading">
+      <div className="brazos-caption">
+        <p className="field-label">LANDSCAPE DESIGN &amp; CARE</p>
+        <h1 id="yard-heading" className="font-serif">See what your yard <em>could be.</em></h1>
+        <p>Show Eve a photo of your yard. Try new plants, borders and colors, then see what it would cost.</p>
+        <div className="field-actions">
+          {preview ? <QuoteCta>Get an estimate for my yard</QuoteCta> : (
+            <Button asChild variant="brand" size="lg"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>
+          )}
+        </div>
+      </div>
+      <Compare before="/samples/modern-front.jpg" after="/showcase/deck-modern-concept.jpg"
+        alt="The front yard of a modern stucco home" beforeLabel="Before" afterLabel="Eve’s concept"
+        className="brazos-slider" reveal />
+    </section>
+  );
+}
 
 export function Storefront({ site, preview = false }: { site: PublishedSite; preview?: boolean }) {
   const treatment = treatmentFor(site.tenant);
@@ -362,11 +381,10 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
     <div data-brazos={site.tenant.id === 't_demo_brazos' || undefined} data-theme={treatment} className="trade-site min-h-dvh bg-background text-foreground">
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
-        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions">{preview ? <QuoteCta>Get an estimate for my yard</QuoteCta> : <Button asChild variant="brand" size="lg"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>}<a className="field-link" href={preview ? '#how' : '#quote'}>{preview ? 'Our process' : 'Use the guided planner'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
+        {site.tenant.id === "t_demo_brazos" ? <BrazosHero {...props} /> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
-        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={BRAZOS_DEMO_PAIR.src} after={BRAZOS_DEMO_PAIR.after} alt="The front yard of a modern home"/></section>}
         <About {...props} />
-        <Quote {...props} />
+        {!usesEve(site, preview) && <Quote {...props} />}
         <Faq {...props} />
       </main>
       <Footer {...props} />

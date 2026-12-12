@@ -1,3 +1,4 @@
+import { ALLOWANCE_NOTE } from "@/lib/estimate/pricing";
 import { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
 import type { EveMessage, EveToolPart } from "eve/react";
@@ -53,7 +54,7 @@ export function Message({ message, onAnswer, answering, concepts }: { message: E
   );
 }
 
-type Estimate = { low: number; high: number; subtotal?: number; supplier?: string; lines?: { name: string; qty: number; unit: string; total: number }[] };
+type Estimate = { provisional?: boolean; low: number; high: number; subtotal?: number; supplier?: string; lines?: { allowance?: boolean; basis?: string; name: string; qty: number; unit: string; total: number }[] };
 
 export function toolStatus(part: EveToolPart) {
   if (part.name === "submit_quote" && part.state === "approval" && part.interaction?.status !== "open") return "Sending your answer…";
@@ -124,7 +125,7 @@ function ToolCard({ part, onAnswer, answering, concepts }: { part: EveToolPart; 
     return (
       <div className="mr-2 rounded-lg border bg-brand-soft/40 px-3 py-3">
         <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4 text-brand" aria-hidden /> Sent to the crew</p>
-        {out.estimate && <p className="mt-1 text-xs text-muted-foreground">First estimate {money(out.estimate.low)} to {money(out.estimate.high)}. The final price is confirmed on a site visit.</p>}
+        {out.estimate && <p className="mt-1 text-xs text-muted-foreground">First estimate {money(out.estimate.low)} to {money(out.estimate.high)}{out.estimate.provisional ? ALLOWANCE_NOTE : ". The final price is confirmed on a site visit."}</p>}
         <QuoteReceiptLink url={out.estimateUrl} plan={concepts.quoteEdits.get(part.callId)} />
       </div>
     );
@@ -181,13 +182,24 @@ function EstimateCard({ title, estimate, detail, onChangeDesign }: { title: stri
   return (
     <div className="mr-2 rounded-lg border bg-card px-3 py-3">
       <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</p>
-      <p className="mt-0.5 font-display text-2xl font-semibold">{money(estimate.low)} – {money(estimate.high)}</p>
+      <p className="mt-0.5 font-display text-2xl font-semibold">{money(estimate.low)} – {money(estimate.high)}{estimate.provisional && "*"}</p>
+      {estimate.provisional && (
+        <div className="mt-2 space-y-1 rounded-md bg-brand-soft/60 p-2 text-xs">
+          {estimate.lines?.filter(line => line.allowance).map(line => (
+            <div key={line.name}>
+              <p className="flex justify-between gap-2 font-medium"><span>{line.name}*</span><span>{money(line.total)}</span></p>
+              <p className="text-muted-foreground">{line.basis}</p>
+            </div>
+          ))}
+          <p className="pt-1 leading-relaxed">{ALLOWANCE_NOTE}</p>
+        </div>
+      )}
       {detail && <p className="mt-1 text-xs text-muted-foreground first-letter:uppercase">{detail}</p>}
       {estimate.lines?.length ? (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer font-medium">{estimate.lines.length} priced lines{estimate.supplier ? ` · ${estimate.supplier}` : ""}</summary>
           <ul className="mt-2 space-y-1">
-            {estimate.lines.map((l) => <li key={l.name} className="flex justify-between gap-3"><span>{l.name} <span className="text-muted-foreground">({l.qty} {l.unit})</span></span><span className="tabular-nums">{money(l.total)}</span></li>)}
+            {estimate.lines.map((l, index) => <li key={`${index}-${l.name}`} className="flex justify-between gap-3"><span>{l.name}{l.allowance && "*"} <span className="text-muted-foreground">({l.qty} {l.unit})</span></span><span className="tabular-nums">{money(l.total)}</span></li>)}
           </ul>
         </details>
       ) : null}

@@ -143,23 +143,44 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
         setIdeas([]);
         setDraft(raw);
       }
-      setNotice("Eve couldn't be reached. Try again in a moment, or use the project planner on this page.");
+      setNotice("Eve couldn't be reached. Try again in a moment.");
     } finally {
       setSending(false);
     }
   }
 
-  async function addPhoto(source: File | typeof SAMPLE_PHOTOS.landscaping[number]) {
-    if (inputDisabled || photos.length >= MAX_PHOTOS) return;
+  async function addPhotos(sources: readonly (File | typeof SAMPLE_PHOTOS.landscaping[number])[]) {
+    const room = MAX_PHOTOS - photos.length;
+    if (inputDisabled || overLimit || !sources.length || room <= 0) return;
     setUploading(true);
     setNotice(null);
-    if (!(source instanceof File)) setLoadingExample(source.key);
+    const sample = sources[0];
+    if (!(sample instanceof File)) setLoadingExample(sample.key);
+    const uploaded: Photo[] = [];
+    const problems: string[] = [];
+    if (sources.length > room) problems.push(`You can send up to ${MAX_PHOTOS} photos. Extra photos were skipped.`);
     try {
-      const next = [...photos, await uploadPhoto(source)];
-      setPhotos(next);
-      if (!starting) await send(next.length === 1 ? "I added a photo of my yard." : "I added another photo.", next);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "That photo couldn't be uploaded.");
+      // Upload in order so Eve's first photo is the first one the visitor selected.
+      for (const source of sources.slice(0, room)) {
+        try {
+          uploaded.push(await uploadPhoto(source));
+        } catch (err) {
+          const label = source instanceof File ? source.name : source.label;
+          const reason = err instanceof Error ? err.message : "Upload failed.";
+          problems.push(`${label}: ${reason}`);
+        }
+      }
+      if (uploaded.length) {
+        const next = [...photos, ...uploaded];
+        setPhotos(next);
+        const photoRequest = starting
+          ? "Help me design the front bed in my yard."
+          : uploaded.length === 1 ? "I added a photo of my yard." : "I added more photos of my yard.";
+        await send(message || photoRequest, next, true);
+      }
+      if (problems.length) {
+        setNotice(current => [current, ...problems].filter(Boolean).join(" "));
+      }
     } finally {
       setUploading(false);
       setLoadingExample(null);
@@ -195,14 +216,27 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   useEffect(() => {
     function syncLocation() {
+      if (location.hash === "#quote" || location.hash === "#design-studio") {
+        history.replaceState(history.state, "", "#eve");
+      }
       if (location.hash === "#eve") {
         launcher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setOpen(true);
       } else setOpen(false);
     }
+    function selectService(event: MouseEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-quote-service][href="#eve"]') : null;
+      const service = link?.dataset.quoteService;
+      if (service) setDraft(current => current || `I’m interested in ${service}.`);
+    }
     syncLocation();
     window.addEventListener("hashchange", syncLocation);
-    return () => window.removeEventListener("hashchange", syncLocation);
+    document.addEventListener("click", selectService);
+    return () => {
+      window.removeEventListener("hashchange", syncLocation);
+      document.removeEventListener("click", selectService);
+    };
   }, []);
 
   // Mobile keyboards can shrink the visual viewport without changing CSS dvh.
@@ -275,21 +309,21 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 <div className="space-y-3 py-1 sm:py-3">
                   <div>
                     <h3 className="font-display text-2xl min-[370px]:text-3xl font-semibold tracking-tight sm:text-4xl">What would you change about your yard?</h3>
-                    <p className="mt-2 leading-relaxed text-muted-foreground">Mix ideas, add a photo or write your own request. Send when you’re ready.</p>
+                    <p className="mt-2 leading-relaxed text-muted-foreground">Pick ideas or write a note. Adding a yard photo sends your request to Eve automatically.</p>
                   </div>
                   <YardIdeas selected={ideas} onChange={setIdeas} disabled={inputDisabled} />
                 </div>
               )}
               {agent.messages.map((m) => <div key={m.id} data-turn><Message message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} /></div>)}
-              {working && !approvalOpen && !toolStatusVisible && <Status>{uploading ? "Adding your yard photo…" : "Eve is planning your dream yard…"}</Status>}
+              {working && !approvalOpen && !toolStatusVisible && <Status>{uploading ? "Uploading yard photos…" : "Eve is planning your dream yard…"}</Status>}
               {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
-              {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
+              {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Please try again.</p>}
               {photos.length === 0 && !approvalOpen && (
                 <details open={agent.messages.length === 0} className="border-t pt-3">
                   <summary className="cursor-pointer py-1 text-sm font-medium">Try an example yard</summary>
                   <div className="mt-2 grid grid-cols-2 gap-3">
                     {SAMPLE_PHOTOS.landscaping.map((sample) => (
-                      <button key={sample.key} type="button" disabled={inputDisabled} aria-busy={loadingExample === sample.key} onClick={() => void addPhoto(sample)}
+                      <button key={sample.key} type="button" disabled={inputDisabled || overLimit} aria-busy={loadingExample === sample.key} onClick={() => void addPhotos([sample])}
                         className={cn("relative overflow-hidden rounded-xl border text-left hover:border-brand disabled:opacity-60", loadingExample === sample.key && "border-brand disabled:opacity-100")}>
                         <img src={sample.src} alt="" className="aspect-[2/1] w-full object-cover" />
                         {loadingExample === sample.key && <span className="absolute inset-x-0 top-0 grid aspect-[2/1] place-items-center bg-background/60"><Loader2 className="size-6 animate-spin text-brand" aria-hidden /></span>}
@@ -299,7 +333,6 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                   </div>
                 </details>
               )}
-              <a href="#quote" className="inline-block py-2 text-sm text-muted-foreground underline underline-offset-4">Use the guided planner instead</a>
             </div>
           </div>
 
@@ -321,18 +354,22 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 </ul>
               )}
               {overLimit && <p role="alert" className="mb-2 text-sm text-destructive">Shorten your note by {message.length - TURN_MAX} characters or remove an idea.</p>}
-              <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
+              <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  void addPhotos(files);
+                }} />
               {designRevision && <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-brand-soft/70 px-3 py-1 text-xs font-medium">
                 Revising the current design
                 <Button type="button" variant="ghost" size="icon-sm" onClick={() => setDesignRevision(null)} aria-label="Cancel design revision"><X aria-hidden /></Button>
               </div>}
               <div className="flex items-end gap-1.5 rounded-xl border bg-background/55 p-1 focus-within:ring-2 focus-within:ring-ring/40">
-                <Button type="button" variant="ghost" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || photos.length >= MAX_PHOTOS} aria-label="Add a yard photo" title="Add a yard photo">
+                <Button type="button" variant="ghost" size="icon" onClick={() => fileInput.current?.click()} disabled={inputDisabled || overLimit || photos.length >= MAX_PHOTOS} aria-label="Add yard photos" title="Add yard photos">
                   {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
                 </Button>
                 <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
-                <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} readOnly={sending} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : ideaText ? "Add a detail…" : "Message Eve…"}
+                <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} readOnly={sending || uploading} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : ideaText ? "Add a detail…" : "Message Eve…"}
                   className="max-h-24 min-h-10 text-base resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
                   onChange={(e) => setDraft(e.target.value)}
                   onFocus={() => {
