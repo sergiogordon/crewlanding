@@ -50,6 +50,13 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     });
   }, []);
 
+  // Hidden inputs keep iOS Safari's keyboard open, so blur before the chat column is hidden.
+  function dismissKeyboard() {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && dialog.current?.contains(active)) active.blur();
+    input.current?.blur();
+  }
+
   const { agent, getToken, uploadPhoto } = useYardSession(tenantId);
   const busy = agent.status !== "idle";
   const approvalOpen = waitingOnApproval(agent.messages);
@@ -68,6 +75,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     quoteEdits: eveQuoteEdits(agent.messages, revisions),
     onView(callId, trigger) {
       conceptTrigger.current = trigger;
+      dismissKeyboard();
       setSelectedConceptId(callId);
       setConceptOpen(true);
       requestAnimationFrame(() => {
@@ -181,6 +189,11 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
       if (!panel || !viewport) return;
       panel.style.height = narrow.matches ? viewport.height + "px" : "";
       panel.style.top = narrow.matches ? viewport.offsetTop + "px" : "";
+      const el = log.current;
+      // Keep the latest message visible above the keyboard unless the reader scrolled up on purpose.
+      if (narrow.matches && el && stickToLatest.current && document.activeElement === input.current) {
+        requestAnimationFrame(() => { if (log.current === el) el.scrollTop = el.scrollHeight; });
+      }
     }
     fit();
     viewport.addEventListener("resize", fit);
@@ -197,6 +210,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   }
 
   function backToChat() {
+    dismissKeyboard();
     setConceptOpen(false);
     requestAnimationFrame(() => {
       if (conceptTrigger.current?.isConnected) conceptTrigger.current.focus({ preventScroll: true });
@@ -221,6 +235,10 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
       <div className={cn("flex min-h-0 flex-1", activeConcept && "lg:grid lg:grid-cols-[minmax(0,38%)_minmax(0,1fr)]")}>
         <section aria-label="Design chat" className={cn("min-h-0 min-w-0 flex-1 flex-col", viewingConcept ? "hidden" : "flex", "lg:flex")}>
           <div ref={attachLog} role="log" aria-label="Conversation with Eve" aria-live="polite"
+            onPointerDown={(event) => {
+              // Tapping the conversation (not a control) dismisses the keyboard.
+              if (document.activeElement === input.current && !(event.target as HTMLElement).closest("button, a, summary, input, textarea")) input.current?.blur();
+            }}
             onScroll={(event) => {
               const el = event.currentTarget;
               stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
@@ -289,6 +307,14 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : "Message Eve…"}
                   className="max-h-24 min-h-10 text-base resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
                   onChange={(e) => setDraft(e.target.value)}
+                  onFocus={() => {
+                    // iOS animates the keyboard in; follow the latest message once the viewport settles.
+                    stickToLatest.current = true;
+                    for (const delay of [0, 120, 320]) window.setTimeout(() => {
+                      const el = log.current;
+                      if (el && stickToLatest.current && document.activeElement === input.current) el.scrollTop = el.scrollHeight;
+                    }, delay);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                     e.preventDefault();
