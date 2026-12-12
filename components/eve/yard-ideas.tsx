@@ -26,7 +26,7 @@ export function YardIdeas({ selected, onChange, disabled }: {
     <fieldset disabled={disabled} className="min-w-0">
       <legend className="sr-only">Design ideas</legend>
       <div className="mb-2 flex items-center justify-between text-sm font-medium">
-        <span aria-live="polite">{selected.length ? `${selected.length} selected` : "Pick as many as you like"}</span>
+        <span aria-live="polite">{selected.length ? `${selected.length} selected · Tap Send` : "Pick as many as you like"}</span>
         {selected.length > 0 && <button type="button" className="text-brand underline underline-offset-4" onClick={() => onChange([])}>Clear all</button>}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

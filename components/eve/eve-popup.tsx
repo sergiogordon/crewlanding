@@ -348,7 +348,8 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                     e.preventDefault();
                     if (!inputDisabled) void send(message, photos, true);
                   }} />
-                <Button type="button" variant="brand" size={starting && message ? "default" : "icon"} className="rounded-lg"
+                <Button type="button" variant="brand" size={starting && message ? "default" : "icon"}
+                  className={cn("rounded-lg", ideaText && "eve-send-ready")}
                   onClick={() => void send(message, photos, true).finally(() => { if (!window.matchMedia("(max-width: 639px)").matches) input.current?.focus({ preventScroll: true }); })}
                   disabled={inputDisabled || !message || overLimit} aria-label="Send to Eve">{starting && message && "Send"}<ArrowUp aria-hidden /></Button>
               </div>
