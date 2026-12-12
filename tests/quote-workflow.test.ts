@@ -13,7 +13,7 @@ test("a no-contact demo quote keeps Eve’s price through delivery and replay", 
   const { markEstimateFailed } = await import("../workflows/steps/estimate");
   const tenantId = "t_demo_brazos";
   await query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id, instant_estimates) values ($1,'test-yard','B','landscaping','Waco','555-0100','org_q',true) on conflict (id) do nothing", [tenantId]);
-  const design = { ...DEFAULT_DESIGN, area: 370 };
+  const design = { ...DEFAULT_DESIGN, area: 370, custom: [{ kind: "bedBorder" as const, label: "White stone bed border" }] };
   const { id } = await createQuoteOnce({
     tenantId, name: "Demo", phone: "", email: null, service: null, message: "Front bed",
     address: null, design, token: "demo-workflow-token-1234567890", idempotencyKey: "demo-workflow-key",

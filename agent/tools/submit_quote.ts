@@ -28,7 +28,10 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     prompt: () => {
       try {
         const p = priceDesign(popupDesign.get());
-        return `Send this design to the crew for an official estimate (currently ${money(p.low)} to ${money(p.high)})?`;
+        const range = `${money(p.low)} to ${money(p.high)}`;
+        return p.provisional
+          ? `Send this design to the crew for an estimate of ${range}*? The final quote may change after a site visit.`
+          : `Send this design to the crew for an official estimate (currently ${range})?`;
       } catch {
         return "Send this design to the crew for an official estimate?";
       }
@@ -43,14 +46,14 @@ export default defineDynamic((ctx) => popupTenant(ctx.session.auth.current) ? de
     const p = priceDesign(design);
     return {
       ok: true as const, estimateUrl: r.estimateUrl, duplicate: r.duplicate,
-      photos: r.photos, photoIds: r.photoIds, designKey: r.designKey, design: describeDesign(design), estimate: { low: p.low, high: p.high },
+      photos: r.photos, photoIds: r.photoIds, designKey: r.designKey, design: describeDesign(design), estimate: { low: p.low, high: p.high, provisional: p.provisional },
       contactSaved: Boolean(name || email || phone || address),
     };
   },
   toModelOutput: (o) => ({
     type: "text",
     value: o.ok
-      ? `${o.duplicate ? "This request was already sent. The estimate link is the same." : "Sent."} The "Sent to the crew" card in the chat now has an "Open my estimate" button.${o.contactSaved ? " The contact details they gave were saved with it." : ""} Range ${money(o.estimate.low)} to ${money(o.estimate.high)}, with ${o.photos} photo(s). The crew confirms the final price on a site visit.`
+      ? `${o.duplicate ? "This request was already sent. The estimate link is the same." : "Sent."} The "Sent to the crew" card in the chat now has an "Open my estimate" button.${o.contactSaved ? " The contact details they gave were saved with it." : ""} Range ${money(o.estimate.low)} to ${money(o.estimate.high)}${o.estimate.provisional ? "* (provisional allowances included)" : ""}, with ${o.photos} photo(s). The crew confirms the final price on a site visit.`
       : `Not sent: ${o.error}`,
   }),
 }) : null);

@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, duration, money } from "@/lib/utils";
+import { ALLOWANCE_NOTE } from "@/lib/estimate/pricing";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
 import { EstimateRevisions } from "./estimate-revisions";
@@ -74,7 +75,7 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
   const done = view.stage === "sent";
   const steps = [
     { stage: "reading", icon: ScanSearch, label: view.photos.length ? "Photos read and job scoped" : "Job scoped from your note", doing: view.photos.length ? "Looking closely at your photos" : "Reading your note" },
-    { stage: "pricing", icon: Receipt, label: "Every line priced", doing: "Pricing each line from today's price list" },
+    { stage: "pricing", icon: Receipt, label: "Every line priced", doing: "Calculating materials and labor" },
     ...(visual ? [{ stage: "drawing", icon: PencilRuler, label: "Concept drawn on your photo", doing: `Drawing the concept on your own ${view.business.treatment === "landscaping" ? "yard" : "photo"}` }] : []),
     { stage: "sent", icon: Send, label: "Estimate ready", doing: "Sending it to you" },
   ] as const;
@@ -175,8 +176,8 @@ function Working({ view, elapsed, first }: { view: EstimateView; elapsed: number
               <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase"><Receipt className="size-3.5" aria-hidden /> Your estimate</p>
               {preview?.range ? (
                 <div className="animate-rise">
-                  <p className="mt-1.5 font-display text-3xl font-semibold tracking-tight tabular-nums">{money(preview.range.low)} to {money(preview.range.high)}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{preview.range.lines} items priced from today&apos;s price list.{visual && !done ? " The itemized list opens with your concept." : ""}</p>
+                  <p className="mt-1.5 font-display text-3xl font-semibold tracking-tight tabular-nums">{money(preview.range.low)} to {money(preview.range.high)}{preview.range.provisional && "*"}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{preview.range.provisional ? ALLOWANCE_NOTE : `${preview.range.lines} items priced from today’s price list.`}{visual && !done ? " The itemized list opens with your concept." : ""}</p>
                 </div>
               ) : (
                 <div className="mt-2.5 space-y-2" aria-hidden>
@@ -311,7 +312,7 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
                   {pricing.lines.map((l) => (
                     <TableRow key={l.sku}>
                       <TableCell className="max-w-[18rem] whitespace-normal">
-                        <span className="font-medium">{l.name}</span>
+                        <span className="font-medium">{l.name}{l.allowance && "*"}</span>
                         {l.why && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{l.why}</span>}
                       </TableCell>
                       <TableCell className="text-right font-mono text-[13px] whitespace-nowrap tabular-nums">{l.qty} <span className="text-muted-foreground">{l.unit}</span></TableCell>
@@ -325,13 +326,13 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={2} className="text-muted-foreground">Materials {money(pricing.materials)} · Labor {money(pricing.labor)} <span className="hidden sm:inline">({pricing.laborHours} crew hours)</span></TableCell>
                     <TableCell className="hidden sm:table-cell" /><TableCell className="hidden sm:table-cell" />
-                    <TableCell className="text-right font-mono tabular-nums">{money(pricing.subtotal)}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{money(pricing.subtotal)}{pricing.provisional && "*"}</TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>
             </Card>
             <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-              Priced line by line from {pricing.supplier.replace(/\s*\(.*\)$/, "")}&apos;s current price list and {view.business.name}&apos;s crew rate. Tax not included.
+              {pricing.provisional ? ALLOWANCE_NOTE : `Priced using ${pricing.supplier.replace(/\s*\(.*\)$/, "")}’s current price list and ${view.business.name}’s crew rate.`} Tax not included.
             </p>
           </section>
 
@@ -347,8 +348,8 @@ function Ready({ view, setView, first }: { view: EstimateView; setView: (v: Esti
           <Card className="gap-0 overflow-hidden py-0 shadow-lg shadow-black/5">
             <div className="bg-primary px-6 py-6 text-primary-foreground">
               <p className="text-sm opacity-75">Estimated total</p>
-              <p className="mt-1 font-display text-4xl font-semibold tracking-tight tabular-nums">{money(pricing.low)} <span className="opacity-60">to</span> {money(pricing.high)}</p>
-              <p className="mt-2 text-sm leading-snug opacity-75">A range because photos can&apos;t show everything. We confirm one fixed price in person, before any work.</p>
+              <p className="mt-1 font-display text-4xl font-semibold tracking-tight tabular-nums">{money(pricing.low)} <span className="opacity-60">to</span> {money(pricing.high)}{pricing.provisional && "*"}</p>
+              <p className="mt-2 text-sm leading-snug opacity-75">{pricing.provisional ? ALLOWANCE_NOTE : "We confirm one fixed price in person before any work."}</p>
             </div>
             <CardContent className="space-y-3 px-6 py-5">
               {view.acceptedAt ? (

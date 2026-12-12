@@ -54,3 +54,22 @@ test("parseDesign cleans untrusted input", () => {
   assert.equal(parseDesign("nope"), null);
   assert.deepEqual(parseDesign({ mulch: "gold", stones: 99, color: -4, style: "modern" }), { ...DEFAULT_DESIGN, stones: 4, color: 0, style: "modern" });
 });
+
+test("custom edging replaces the standard edge and tree rings are separate provisional lines", () => {
+  const base = { ...DEFAULT_DESIGN, style: "modern" as const, mulch: "black" as const };
+  const custom = [
+    { kind: "bedBorder" as const, label: "White stone bed border" },
+    { kind: "treeBorder" as const, label: "White stone tree rings", quantity: 24 },
+    { kind: "labor" as const, label: "Move planter", quantity: 2 },
+  ];
+  const revised = applyPatch(base, { custom });
+  const price = priceDesign(revised);
+  assert.equal(price.provisional, true);
+  assert.equal(price.lines.some(line => line.sku.startsWith("EDGE-")), false);
+  assert.ok(price.lines.some(line => line.sku === "MULCH-BLACK"));
+  assert.deepEqual(price.lines.filter(line => line.allowance).map(line => line.qty), [60, 24, 2]);
+  const sheet = conciergeSheetSnapshot(revised);
+  assert.deepEqual(priceScope(conciergeDraft(revised).scope, sheet.items, sheet), price);
+  assert.deepEqual(priceDesign(applyPatch(revised, { custom: [] })), priceDesign(base));
+  assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(revised))), revised);
+});

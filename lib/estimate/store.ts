@@ -53,7 +53,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
         summary: draft.summary,
         observations: draft.observations,
         concept: draft.concept,
-        range: pricing && types.has("estimate_priced") ? { low: pricing.low, high: pricing.high, lines: pricing.lines.length } : null,
+        range: pricing && types.has("estimate_priced") ? { low: pricing.low, high: pricing.high, lines: pricing.lines.length, provisional: pricing.provisional } : null,
       }
     : null;
   return {

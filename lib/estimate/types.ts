@@ -58,7 +58,7 @@ export type EstimatePreview = {
   summary: string;
   observations: string[];
   concept: { title: string; description: string };
-  range: { low: number; high: number; lines: number } | null;
+  range: { low: number; high: number; provisional?: boolean; lines: number } | null;
 };
 
 /** `index` is the position among this lead's photos; a rendering carries the index of the photo it was drawn from. */

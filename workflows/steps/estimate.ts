@@ -34,7 +34,7 @@ export async function scopeFromPhotos(quoteId: string) {
     await query(
       `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,'design',null,0,$4)
        on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
-      [quoteId, q.t.id, JSON.stringify(draft), JSON.stringify(conciergeSheetSnapshot())],
+      [quoteId, q.t.id, JSON.stringify(draft), JSON.stringify(conciergeSheetSnapshot(design))],
     );
     await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${draft.scope.length} line items`);
     return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
