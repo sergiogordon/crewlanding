@@ -143,7 +143,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
         setIdeas([]);
         setDraft(raw);
       }
-      setNotice("Eve couldn't be reached. Try again in a moment, or use the project planner on this page.");
+      setNotice("Eve couldn't be reached. Try again in a moment.");
     } finally {
       setSending(false);
     }
@@ -216,14 +216,27 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   useEffect(() => {
     function syncLocation() {
+      if (location.hash === "#quote" || location.hash === "#design-studio") {
+        history.replaceState(history.state, "", "#eve");
+      }
       if (location.hash === "#eve") {
         launcher.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setOpen(true);
       } else setOpen(false);
     }
+    function selectService(event: MouseEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-quote-service][href="#eve"]') : null;
+      const service = link?.dataset.quoteService;
+      if (service) setDraft(current => current || `I’m interested in ${service}.`);
+    }
     syncLocation();
     window.addEventListener("hashchange", syncLocation);
-    return () => window.removeEventListener("hashchange", syncLocation);
+    document.addEventListener("click", selectService);
+    return () => {
+      window.removeEventListener("hashchange", syncLocation);
+      document.removeEventListener("click", selectService);
+    };
   }, []);
 
   // Mobile keyboards can shrink the visual viewport without changing CSS dvh.
@@ -304,7 +317,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
               {agent.messages.map((m) => <div key={m.id} data-turn><Message message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} /></div>)}
               {working && !approvalOpen && !toolStatusVisible && <Status>{uploading ? "Uploading yard photos…" : "Eve is planning your dream yard…"}</Status>}
               {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
-              {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
+              {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Please try again.</p>}
               {photos.length === 0 && !approvalOpen && (
                 <details open={agent.messages.length === 0} className="border-t pt-3">
                   <summary className="cursor-pointer py-1 text-sm font-medium">Try an example yard</summary>
@@ -320,7 +333,6 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                   </div>
                 </details>
               )}
-              <a href="#quote" className="inline-block py-2 text-sm text-muted-foreground underline underline-offset-4">Use the guided planner instead</a>
             </div>
           </div>
 
