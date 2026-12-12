@@ -23,7 +23,7 @@ Prefer a form? The [guided planner](https://brazos-valley.crewlanding.sergiogord
 | Vercel Eve | The design workspace uses three [tools](agent/tools) to update a design, render it and submit an approved quote. The guided planner only collects a brief. |
 | Vercel Workflow | Runs the estimate in durable steps so a homeowner can follow progress without keeping the form open. |
 | AI SDK and AI Gateway | Help scope work from photos and text and produce concept renderings. A deterministic pricing engine uses the crew’s cost sheet. |
-| Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history; CrewLanding’s Leads dashboard reads from Postgres. |
+| Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history. |
 | BotID | Helps protect the public quote form from automated submissions. |
 
 The assessment shows one crew. Edge Config supports storefront routing for additional crews; see the [architecture walkthrough](docs/WALKTHROUGH.md).

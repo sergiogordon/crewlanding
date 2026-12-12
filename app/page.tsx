@@ -8,7 +8,7 @@ import {
   ClipboardList,
   Layers3,
 } from "lucide-react";
-import { appUrl, rootUrl, siteUrl } from "@/lib/hosts";
+import { rootUrl, siteUrl } from "@/lib/hosts";
 import {
   PilotPlate,
   PilotStudy,
@@ -57,9 +57,6 @@ export default function Presentation() {
               Brazos Valley <ArrowUpRight size={14} />
             </a>
           </nav>
-          <a className="field-workspace" href={appUrl("/sign-in")}>
-            Workspace <ArrowUpRight size={16} />
-          </a>
         </div>
       </header>
       <main id="proposal" tabIndex={-1}>
@@ -201,7 +198,6 @@ export default function Presentation() {
             <Layers3 aria-hidden /> CrewLanding
           </span>
           <span>Field pilot · Godley, TX</span>
-          <a href={appUrl("/sign-in")}>Owner workspace ↗</a>
         </div>
       </footer>
     </div>

@@ -37,7 +37,7 @@ export async function notifyOwnerStep(quoteId: string) {
       q.address ? `Address: ${q.address}` : null,
       q.message ? `\n"${q.message}"` : null,
       demo ? "\nDemo request. No outbound email is sent." : q.t.instant_estimates !== false ? `\nAn estimate with ${/landscap|lawn|garden|yard/i.test(q.t.trade) ? "concept renderings" : "a first read of the photos"} is being prepared and will be sent to them automatically.` : null,
-      demo ? null : `\nCall them back within ${q.t.follow_up_minutes} minutes, then mark it contacted in the dashboard.`,
+      demo ? null : `\nCall them back within ${q.t.follow_up_minutes} minutes.`,
     ]
       .filter(Boolean)
       .join("\n"),
@@ -79,7 +79,7 @@ export async function markOverdueAndNudge(quoteId: string) {
     kind: "overdue_nudge",
     to: null,
     subject: `Reminder: ${q.name} is still waiting for a call`,
-    body: `${q.name} (${q.phone}) asked for a quote and hasn't been called yet. Call them back, then mark it contacted in the dashboard.`,
+    body: `${q.name} (${q.phone}) asked for a quote and hasn't been called yet. Call them back.`,
   });
   if (via !== "duplicate") await logEvent(quoteId, "overdue_nudge");
   return true;
