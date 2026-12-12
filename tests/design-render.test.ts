@@ -140,13 +140,13 @@ test("two simultaneous asks for the same drawing make one model call", async () 
   assert.equal(a.status === "ready" && b.status === "ready" && a.url, b.status === "ready" && b.url);
 });
 
-test("the edit prompt preserves the scene and only changes the designed bed", () => {
+test("the edit prompt preserves the scene and limits changes to the designed bed and lawn", () => {
   const p = d.buildRenderPrompt(design());
-  for (const must of ["Change ONLY the ground inside the designed bed", "Preserve the existing scene", "all other existing landscaping", "Do not remove, replace or restyle existing plantings outside the designed bed", "Never invent a different house or yard"]) {
+  for (const must of ["Limit edits to the designed bed and the visible lawn finish", "Preserve the existing scene", "all other existing landscaping", "Do not remove, replace or restyle existing non-lawn plantings outside the designed bed", "Never invent a different house or yard"]) {
     assert.ok(p.includes(must), `missing: ${must}`);
   }
   assert.ok(dr.editInstruction(design()).includes("recognizably the same photograph"));
-  assert.ok(d.RENDER_PROMPT_VERSION >= 3, "old cached renders must not be reused");
+  assert.ok(d.RENDER_PROMPT_VERSION >= 4, "old cached renders must not be reused");
   for (const fixture of ["young trees", "posts", "lamp posts", "mailboxes", "do not remove, move or hide any of them", "plantings outside the bed area stay as photographed"]) {
     assert.ok(p.includes(fixture), `missing fixture rule: ${fixture}`);
   }
@@ -208,4 +208,13 @@ test("explicit model choice cannot reuse another model’s cached image or silen
   const cached = await dr.renderDesignOnPhoto({ ...request, imageModel: "openai/gpt-image-2.6-flare" as const }, repeat.deps);
   assert.ok(cached.status === "ready" && cached.cached);
   assert.deepEqual(repeat.calls, []);
+});
+
+test("Eve, guided estimates and revisions share the same lawn finish", async () => {
+  const { yardPhotoPrompt, conceptEditPrompt } = await import("../lib/estimate/concepts");
+  for (const prompt of [dr.editInstruction(design()), yardPhotoPrompt("Plant roses"), conceptEditPrompt("Add a border")]) {
+    assert.match(prompt, /vibrant green grass with crisp, parallel mowing lines/);
+    assert.match(prompt, /Never cover planting beds, paths, driveways/);
+    assert.match(prompt, /Honor explicit requests to change or remove turf/);
+  }
 });

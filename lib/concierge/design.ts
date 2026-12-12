@@ -1,3 +1,4 @@
+import { LAWN_FINISH } from "../estimate/concepts";
 /**
  * The designer concierge's design model. Pure functions, no I/O, safe on the
  * client and in the Eve agent's tools.
@@ -356,7 +357,7 @@ export function conciergeDraft(d: Design, p: Pricing = priceDesign(d)): Estimate
 // design, so the concierge preview and the estimate page ask for exactly the same picture.
 
 /** Bump when the prompt changes meaning, so cached renderings are drawn again. */
-export const RENDER_PROMPT_VERSION = 3;
+export const RENDER_PROMPT_VERSION = 4;
 
 const MULCH_LOOK: Record<Mulch, string> = {
   hardwood: "natural medium-brown shredded hardwood mulch",
@@ -402,7 +403,8 @@ export function buildRenderPrompt(d: Design): string {
     : `about ${count} clipped evergreen hedge shrubs (3 gallon size) in a row along the front border, roughly 4 ft apart`;
   return [
     "Edit this photo of a real yard. Show the finished front planting bed designed below, applied to the same yard.",
-    "This is a local edit, not a new picture. Change ONLY the ground inside the designed bed: its mulch, its edging and the plants chosen below. Every other pixel of the scene must stay as photographed.",
+    "This is a local edit, not a new picture. Limit edits to the designed bed and the visible lawn finish. Keep the rest of the scene as photographed.",
+    LAWN_FINISH,
     `Bed: about ${areaOf(d)} sq ft. Scale it to the house, doors and windows in the photo; use the existing bed area or the strip of ground along the foundation and keep it a believable size for that yard.`,
     `Mulch: ${MULCH_LOOK[d.mulch]}, about 3 in deep, covering the whole bed.`,
     `Edging: ${edging}.`,
@@ -411,8 +413,8 @@ export function buildRenderPrompt(d: Design): string {
     `Stone: ${STONE_LOOK[d.stones]}.`,
     STYLE_LOOK[d.style],
     "Use only the materials listed. Do not add anything else to the yard.",
-    "Keep every fixture that stands in or beside the bed exactly where it is: existing trees (including young trees), posts, lamp posts, lights, mailboxes, signs, boulders, statues, hose reels, planters and downspouts. Draw the new mulch, edging and plants around them; do not remove, move or hide any of them. Redesigning the existing bed in place is fine, but plantings outside the bed area stay as photographed.",
-    "Preserve the existing scene: keep all other existing landscaping (shrubs, flowers, planters, trees, lawn, rock and garden features outside the bed), the house, roof, windows, doors, garage, driveway, walkway, fences, vehicles, sky, lighting and camera angle exactly as in the photo. Do not remove, replace or restyle existing plantings outside the designed bed. Never invent a different house or yard; if the photo is not a yard, change nothing.",
+    "Keep every fixture that stands in or beside the bed exactly where it is: existing trees (including young trees), posts, lamp posts, lights, mailboxes, signs, boulders, statues, hose reels, planters and downspouts. Draw the new mulch, edging and plants around them; do not remove, move or hide any of them. Redesigning the existing bed in place is fine, but non-lawn plantings outside the bed area stay as photographed.",
+    "Preserve the existing scene: keep all other existing landscaping (shrubs, flowers, planters, trees, rock and garden features outside the bed), the house, roof, windows, doors, garage, driveway, walkway, fences, vehicles, sky, lighting and camera angle exactly as in the photo. Do not remove, replace or restyle existing non-lawn plantings outside the designed bed. Never invent a different house or yard; if the photo is not a yard, change nothing.",
     "Photorealistic, achievable in one install.",
   ].join("\n");
 }
