@@ -32,13 +32,18 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
   const refresh = useCallback(async () => {
     const res = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error("Couldn’t load the saved concepts.");
-    const body = (await res.json()) as { versions: ConceptVersion[] };
+    const body = (await res.json().catch(() => null)) as { versions?: ConceptVersion[] } | null;
+    // A reply without a version list must surface as an error, never as an endless "Loading".
+    if (!Array.isArray(body?.versions)) throw new Error("Couldn’t load the saved concepts.");
     setVersions(body.versions);
+    setFailure("");
     return body.versions;
   }, [endpoint]);
 
   useEffect(() => {
-    void refresh().catch(() => setFailure("Couldn’t load the saved concepts."));
+    // One quiet retry covers a cold database or a dropped first request.
+    void refresh().catch(() => new Promise((resolve) => window.setTimeout(resolve, 1500)).then(() => refresh()))
+      .catch(() => setFailure("Couldn’t load the saved concepts."));
   }, [refresh]);
 
   const items = versions ?? [];

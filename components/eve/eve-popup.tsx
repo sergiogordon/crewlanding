@@ -31,6 +31,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const [sending, setSending] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadingExample, setLoadingExample] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const stickToLatest = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -53,6 +54,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
   const busy = agent.status !== "idle";
   const approvalOpen = waitingOnApproval(agent.messages);
   const toolStatusVisible = agent.messages.some((message) => message.parts.some((part) => part.type === "tool" && toolStatus(part)));
+  const working = busy || uploading || sending || answering;
   const inputDisabled = busy || uploading || sending || answering || approvalOpen;
   const rendered = agent.messages.flatMap((message) => message.parts.flatMap((part) => {
     const concept = part.type === "tool" ? completedConcept(part) : null;
@@ -83,7 +85,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   useEffect(() => {
     if (log.current && stickToLatest.current && (agent.messages.length || notice || busy)) log.current.scrollTop = log.current.scrollHeight;
-  }, [agent.messages, busy, open, notice, viewingConcept]);
+  }, [agent.messages, busy, uploading, sending, open, notice, viewingConcept]);
 
   async function send(raw: string, photoList = photos, fromComposer = false) {
     const text = raw.trim().slice(0, TURN_MAX);
@@ -117,6 +119,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     if (inputDisabled || photos.length >= MAX_PHOTOS) return;
     setUploading(true);
     setNotice(null);
+    if (!(source instanceof File)) setLoadingExample(source.key);
     try {
       const sample = source instanceof File ? null : source;
       const next = [...photos, await uploadPhoto(source)];
@@ -126,6 +129,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
       setNotice(err instanceof Error ? err.message : "That photo couldn't be uploaded.");
     } finally {
       setUploading(false);
+      setLoadingExample(null);
     }
   }
 
@@ -235,7 +239,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                 </div>
               )}
               {agent.messages.map((m) => <div key={m.id} data-turn><Message message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} /></div>)}
-              {busy && !approvalOpen && !toolStatusVisible && <Status>Eve is working…</Status>}
+              {working && !approvalOpen && !toolStatusVisible && <Status>{agent.messages.length === 0 && (uploading || sending) ? "Opening your yard with Eve…" : "Eve is working…"}</Status>}
               {notice && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{notice}</p>}
               {!notice && agent.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">Eve couldn&apos;t finish that request. Try again, or use the project planner on this page.</p>}
               {photos.length === 0 && !approvalOpen && (
@@ -243,9 +247,10 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                   <summary className="cursor-pointer py-1 text-sm font-medium">Try an example yard</summary>
                   <div className="mt-2 grid grid-cols-2 gap-3">
                     {SAMPLE_PHOTOS.landscaping.map((sample) => (
-                      <button key={sample.key} type="button" disabled={inputDisabled} onClick={() => void addPhoto(sample)}
-                        className="overflow-hidden rounded-xl border text-left hover:border-brand disabled:opacity-60">
+                      <button key={sample.key} type="button" disabled={inputDisabled} aria-busy={loadingExample === sample.key} onClick={() => void addPhoto(sample)}
+                        className={cn("relative overflow-hidden rounded-xl border text-left hover:border-brand disabled:opacity-60", loadingExample === sample.key && "border-brand disabled:opacity-100")}>
                         <img src={sample.src} alt="" className="aspect-[2/1] w-full object-cover" />
+                        {loadingExample === sample.key && <span className="absolute inset-x-0 top-0 grid aspect-[2/1] place-items-center bg-background/60"><Loader2 className="size-6 animate-spin text-brand" aria-hidden /></span>}
                         <span className="block p-2 text-xs font-medium sm:text-sm">{sample.label}</span>
                       </button>
                     ))}
@@ -300,8 +305,8 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
         {activeConcept && (
           <div ref={conceptPane} role="region" aria-label="Concept viewer" tabIndex={-1}
             className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background/80 px-3.5 pt-4 pb-5 outline-none sm:px-6 sm:pt-5",
-              viewingConcept ? "block" : "hidden", "lg:block lg:border-l lg:px-7 lg:pt-6")}>
-            <Button ref={conceptBack} type="button" variant="ghost" size="sm" className={cn("mb-3 -ml-2", "lg:hidden")} onClick={backToChat}>
+              viewingConcept ? "flex flex-col" : "hidden", "lg:flex lg:border-l lg:px-7 lg:pt-6")}>
+            <Button ref={conceptBack} type="button" variant="ghost" size="sm" className={cn("mb-2 -ml-2 self-start", "lg:hidden")} onClick={backToChat}>
               <ArrowLeft aria-hidden /> Back to chat
             </Button>
             <EveConceptCard key={activeConcept.callId} initial={activeConcept} revisions={revisions[activeConcept.callId] ?? []}
