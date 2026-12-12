@@ -55,6 +55,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body && dialog.current?.contains(active)) active.blur();
     input.current?.blur();
+    window.scrollTo(0, 0);
   }
 
   const { agent, getToken, uploadPhoto } = useYardSession(tenantId);
@@ -90,6 +91,17 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
       requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
     },
   };
+
+  // A disabled textarea can't be tapped away from on iOS, so the keyboard sticks open while Eve works.
+  // Drop focus as soon as the composer locks, and again when a new concept lands, then reset any page offset.
+  const conceptCount = rendered.length;
+  useEffect(() => {
+    if (!open || !(inputDisabled || conceptCount)) return;
+    if (document.activeElement === input.current) {
+      input.current?.blur();
+      window.scrollTo(0, 0);
+    }
+  }, [open, inputDisabled, conceptCount]);
 
   useEffect(() => {
     if (log.current && stickToLatest.current && (agent.messages.length || notice || busy)) log.current.scrollTop = log.current.scrollHeight;
@@ -321,7 +333,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                     if (!inputDisabled) void send(draft, photos, true);
                   }} />
                 <Button type="button" variant="brand" size="icon" className="rounded-lg"
-                  onClick={() => void send(draft, photos, true).finally(() => input.current?.focus({ preventScroll: true }))}
+                  onClick={() => void send(draft, photos, true).finally(() => { if (!window.matchMedia("(max-width: 639px)").matches) input.current?.focus({ preventScroll: true }); })}
                   disabled={inputDisabled || !draft.trim()} aria-label="Send to Eve"><ArrowUp aria-hidden /></Button>
               </div>
             </div>
