@@ -100,8 +100,8 @@ export default function Presentation() {
             <h2>
               Less desk time. <em>More field time.</em>
             </h2>
-            <a className="field-link" href={yard + "#quote"}>
-              Open the project planner <ArrowUpRight size={16} />
+            <a className="field-link" href={yard + "#eve"}>
+              Start designing with Eve <ArrowUpRight size={16} />
             </a>
           </div>
           <ol className="process-cards">

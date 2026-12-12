@@ -9,8 +9,7 @@ import { MAX_CONCEPT_EDIT_LENGTH, type ConceptVersion } from "@/lib/estimate/con
 import { originalPhotoForConcept } from "@/lib/estimate/concept-comparison";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
-import { ImageModelPicker } from "./image-model-picker";
-import { IMAGE_MODELS, isImageModel, type ImageModel } from "@/lib/estimate/image-models";
+import { isImageModel } from "@/lib/estimate/image-models";
 
 function labelFor(version: ConceptVersion, versions: ConceptVersion[]): string {
   const peers = versions.filter((item) => item.kind === version.kind);
@@ -24,8 +23,7 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<"source" | "photo">("source");
   const [note, setNote] = useState("");
-  const [imageModel, setImageModel] = useState<ImageModel>();
-  const chosenModel = imageModel ?? (isImageModel(view.requestedImageModel) ? view.requestedImageModel : undefined);
+  const chosenModel = isImageModel(view.requestedImageModel) ? view.requestedImageModel : undefined;
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,7 +56,6 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
   const showingPhoto = Boolean(photo && (baseline === "photo" || !source?.url));
   const before = showingPhoto ? photo?.url : source?.url;
   const beforeLabel = showingPhoto ? "Original photo" : source ? labelFor(source, items) : "";
-  const savedModel = IMAGE_MODELS.find((model) => model.id === (active?.kind === "initial" ? view.requestedImageModel && view.renderModel : active?.imageModel));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -149,7 +146,6 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
           </figure>
 
           <div className="grid max-w-2xl gap-4 rounded-2xl border bg-card p-4 sm:p-6">
-            {savedModel && <p className="text-xs text-muted-foreground">Rendered with {savedModel.label.replace(" (default)", "")}</p>}
             {active.instructions && <p className="text-sm text-muted-foreground"><strong className="text-foreground">Change requested:</strong> {active.instructions}</p>}
             {active.url ? (
               <form onSubmit={save} className="grid gap-3">
@@ -157,7 +153,6 @@ export function EstimateRevisions({ view }: { view: EstimateView }) {
                 <Textarea id="concept-edit-note" aria-describedby="concept-edit-help" value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_CONCEPT_EDIT_LENGTH}
                   placeholder="Add a low stone wall around the flower bed and around both trees. Keep everything else the same." rows={4} disabled={working} />
                 <p id="concept-edit-help" className="text-xs text-muted-foreground">Editing: {currentLabel}. This changes the picture only, not the estimate or any booking.</p>
-                <ImageModelPicker value={chosenModel} onChange={setImageModel} disabled={working || anyPending} />
                 <Button type="submit" variant="brand" disabled={working || anyPending || note.trim().length < 5}>
                   {working ? <Loader2 className="animate-spin" aria-hidden /> : <Pencil aria-hidden />}
                   {working ? "Creating revised rendering…" : "Generate revised rendering"}
