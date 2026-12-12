@@ -299,8 +299,7 @@
 .process-cards p,
 .rollout p,
 .field-text,
-.field-notes p,
-.brazos-comparison p {
+.field-notes p {
   color: var(--slate);
   font-size: 16px;
   line-height: 1.6;
@@ -374,62 +373,66 @@
   --brand-foreground: var(--paper);
 }
 .brazos-cover {
-  position: relative;
-  isolation: isolate;
   display: grid;
-  align-items: end;
-  min-height: clamp(500px, 48vw, 740px);
+  grid-template-columns: 40% 60%;
   background: var(--pine);
   color: var(--paper);
 }
-.brazos-cover > img {
-  z-index: -2;
-}
-.brazos-cover:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(90deg, #132b23ef, #132b23a8 45%, transparent 88%),
-    linear-gradient(0deg, #132b2377, transparent);
-}
 .brazos-caption {
-  width: min(1180px, 90%);
-  margin-inline: auto;
-  padding-block: 58px;
+  align-self: center;
+  padding: clamp(40px, 5vw, 88px) 3vw clamp(40px, 5vw, 88px) 5vw;
 }
 .brazos-caption h1 {
+  font-size: clamp(48px, 5vw, 94px);
   font-weight: 420;
   letter-spacing: -0.055em;
-  line-height: 1.03;
-  max-width: 17ch;
-  font-size: clamp(48px, 5.5vw, 86px);
+  line-height: 1.02;
   margin-block: 20px;
 }
+.brazos-caption em {
+  color: var(--shoot);
+}
 .brazos-caption > p:not(.field-label) {
-  max-width: 52ch;
-  line-height: 1.6;
-  font-size: 18px;
+  max-width: 37ch;
+  line-height: 1.55;
+  font-size: clamp(16px, 1.24vw, 20px);
 }
 .brazos-caption .field-actions > a:first-child {
   background: var(--shoot);
   color: var(--pine);
 }
-.brazos-comparison {
-  padding: 56px 5%;
-  display: grid;
-  grid-template-columns: 0.8fr 1.2fr;
-  align-items: center;
-  gap: 10%;
-  background: var(--wash);
+.brazos-cover .brazos-slider {
+  aspect-ratio: auto;
+  height: 100%;
+  min-height: min(45vw, 80svh);
+  border-radius: 0;
+  cursor: ew-resize;
+}
+.brazos-slider > span {
+  top: 5%;
+  font-size: 13px;
+  padding: 6px 14px;
+}
+.brazos-slider > span:first-of-type { left: 4%; }
+.brazos-slider > span:last-of-type { right: 4%; }
+.brazos-slider > div > span {
+  width: 48px;
+  height: 48px;
   color: var(--pine);
 }
-.brazos-comparison h2 {
-  font-size: clamp(32px, 4vw, 64px);
-  line-height: 1.1;
-  letter-spacing: -0.05em;
-  margin: 12px 0;
+.brazos-slider svg { width: 24px; height: 24px; }
+@media (max-width: 839px) {
+  .brazos-cover { grid-template-columns: 1fr; }
+  .brazos-cover .brazos-slider {
+    grid-row: 1;
+    aspect-ratio: 4 / 3;
+    height: auto;
+    max-height: 52svh;
+    min-height: 0;
+  }
+  .brazos-cover .brazos-caption { padding: 28px 5% 34px; }
+  .brazos-caption h1 { font-size: clamp(40px, 10vw, 60px); margin-block: 12px; }
+  .brazos-caption .field-actions { gap: 16px; }
 }
 .trade-site[data-brazos] #design-studio {
   background: var(--paper);
@@ -454,8 +457,7 @@
 }
 @media (max-width: 839px) {
   .field-grid,
-  .field-study,
-  .brazos-comparison {
+  .field-study {
     grid-template-columns: 1fr;
     gap: 32px;
   }
@@ -547,14 +549,18 @@
   text-wrap: balance;
 }
 @media (max-width: 640px) {
+  [data-brazos] header > div { gap: 10px; }
+  [data-brazos] header a[href="#eve"] {
+    white-space: nowrap;
+    font-size: 13px;
+    padding-inline: 12px;
+  }
   [data-brazos] header .truncate {
     white-space: normal;
     font-size: 16px;
     line-height: 1.1;
   }
-  .brazos-cover:before {
-    background: linear-gradient(90deg, #132b23ed, #132b239e);
-  }
+
 }
 @media (prefers-reduced-motion: reduce) {
   html:has(.fieldbook),

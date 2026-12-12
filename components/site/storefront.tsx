@@ -8,7 +8,7 @@ import { QuoteIntake } from "@/components/quote/quote-intake";
 import { EvePopup } from "@/components/eve/eve-popup";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { ServiceIcon } from "@/components/icon";
-import { BRAZOS_DEMO_PAIR, HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
@@ -355,6 +355,29 @@ function Footer({ site, preview, treatment }: P) {
 
 const hasLandscapePlanner = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
 
+function BrazosHero({ preview }: P) {
+  return (
+    <section className="brazos-cover" aria-labelledby="yard-heading">
+      <div className="brazos-caption">
+        <p className="field-label">LANDSCAPE DESIGN &amp; CARE</p>
+        <h1 id="yard-heading" className="font-serif">See what your yard <em>could be.</em></h1>
+        <p>Show Eve a photo of your yard. Try new plants, borders and colors, then see what it would cost.</p>
+        <div className="field-actions">
+          {preview ? <QuoteCta>Get an estimate for my yard</QuoteCta> : (
+            <Button asChild variant="brand" size="lg"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>
+          )}
+          <a className="field-link" href={preview ? "#how" : "#quote"}>
+            {preview ? "Our process" : "Guided planner"} <ArrowRight size={16} />
+          </a>
+        </div>
+      </div>
+      <Compare before="/samples/modern-front.jpg" after="/showcase/deck-modern-concept.jpg"
+        alt="The front yard of a modern stucco home" beforeLabel="Before" afterLabel="Eve’s concept"
+        className="brazos-slider" reveal />
+    </section>
+  );
+}
+
 export function Storefront({ site, preview = false }: { site: PublishedSite; preview?: boolean }) {
   const treatment = treatmentFor(site.tenant);
   const props: P = { site, preview, treatment, profile: tradeProfile(treatment) };
@@ -362,9 +385,8 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
     <div data-brazos={site.tenant.id === 't_demo_brazos' || undefined} data-theme={treatment} className="trade-site min-h-dvh bg-background text-foreground">
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
-        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions">{preview ? <QuoteCta>Get an estimate for my yard</QuoteCta> : <Button asChild variant="brand" size="lg"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>}<a className="field-link" href={preview ? '#how' : '#quote'}>{preview ? 'Our process' : 'Use the guided planner'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
+        {site.tenant.id === "t_demo_brazos" ? <BrazosHero {...props} /> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
-        {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={BRAZOS_DEMO_PAIR.src} after={BRAZOS_DEMO_PAIR.after} alt="The front yard of a modern home"/></section>}
         <About {...props} />
         <Quote {...props} />
         <Faq {...props} />
