@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Camera, Download, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useYardSession, MAX_PHOTOS, type Photo } from "./use-yard-session";
+import { YardIdeas } from "./yard-ideas";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,12 +15,12 @@ import type { EveConcept } from "@/lib/estimate/eve-concept";
 import { cn } from "@/lib/utils";
 
 const TURN_MAX = 500;
-const STARTERS = ["Refresh my front bed", "Low-water plants", "Add roses"];
 
 export function EvePopup({ tenantId, business }: { tenantId: string; business: string }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(null);
+  const [ideas, setIdeas] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [revisions, setRevisions] = useState<Record<string, EveConcept[]>>({});
@@ -107,9 +108,15 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     if (log.current && stickToLatest.current && (agent.messages.length || notice || busy)) log.current.scrollTop = log.current.scrollHeight;
   }, [agent.messages, busy, uploading, sending, open, notice, viewingConcept]);
 
+  const starting = agent.messages.length === 0;
+  const ideaText = starting && ideas.length ? "My yard ideas: " + ideas.join(", ") + "." : "";
+  const message = [ideaText, draft.trim()].filter(Boolean).join("\n") ||
+    (starting && photos.length ? "Help me design the front bed in my photo." : "");
+  const overLimit = message.length > TURN_MAX;
+
   async function send(raw: string, photoList = photos, fromComposer = false) {
-    const text = raw.trim().slice(0, TURN_MAX);
-    if (!text) return;
+    const text = raw.trim();
+    if (!text || text.length > TURN_MAX) return;
     stickToLatest.current = true;
     if (fromComposer) setDraft("");
     setSending(true);
@@ -125,10 +132,17 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           ...(fromComposer && designRevision ? { designRevision } : {}),
         },
       });
-      if (fromComposer) setDesignRevision(null);
+      if (fromComposer) {
+        setIdeas([]);
+        setDesignRevision(null);
+      }
       setSelectedConceptId(null);
     } catch {
-      if (fromComposer) setDraft((current) => current || raw);
+      if (fromComposer) {
+        // The agent may already have appended the first turn, hiding the picker.
+        setIdeas([]);
+        setDraft(raw);
+      }
       setNotice("Eve couldn't be reached. Try again in a moment, or use the project planner on this page.");
     } finally {
       setSending(false);
@@ -141,10 +155,9 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
     setNotice(null);
     if (!(source instanceof File)) setLoadingExample(source.key);
     try {
-      const sample = source instanceof File ? null : source;
       const next = [...photos, await uploadPhoto(source)];
       setPhotos(next);
-      await send(sample ? `Let’s design the front bed of this example: ${sample.label}.` : next.length === 1 ? "I added a photo of my yard." : "I added another photo.", next);
+      if (!starting) await send(next.length === 1 ? "I added a photo of my yard." : "I added another photo.", next);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "That photo couldn't be uploaded.");
     } finally {
@@ -169,6 +182,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
 
   function restart() {
     agent.newSession();
+    setIdeas([]);
     setDraft("");
     setPhotos([]);
     setRevisions({});
@@ -258,14 +272,12 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="mx-auto max-w-xl space-y-3 px-3.5 py-4 text-sm sm:px-5">
               {agent.messages.length === 0 && (
-                <div className="space-y-5 py-2 sm:py-6">
+                <div className="space-y-3 py-1 sm:py-3">
                   <div>
                     <h3 className="font-display text-2xl min-[370px]:text-3xl font-semibold tracking-tight sm:text-4xl">What would you change about your yard?</h3>
-                    <p className="mt-2 leading-relaxed text-muted-foreground">Describe your idea or add a photo. I’ll sketch the changes and price them before you decide.</p>
+                    <p className="mt-2 leading-relaxed text-muted-foreground">Mix ideas, add a photo or write your own request. Send when you’re ready.</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {STARTERS.map((s) => <Button key={s} type="button" variant="outline" className="h-auto min-h-11 whitespace-normal rounded-full text-sm" disabled={inputDisabled} onClick={() => void send(s)}>{s}</Button>)}
-                  </div>
+                  <YardIdeas selected={ideas} onChange={setIdeas} disabled={inputDisabled} />
                 </div>
               )}
               {agent.messages.map((m) => <div key={m.id} data-turn><Message message={m} onAnswer={answer} answering={answering || busy} concepts={concepts} /></div>)}
@@ -294,17 +306,21 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
           <footer className="shrink-0 border-t bg-card px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
             <div className="mx-auto max-w-xl">
               {photos.length > 0 && (
-                <ul aria-label="Your photos" className="mb-2 flex gap-2">
-                  {photos.map((p) => <li key={p.id}>
+                <ul aria-label="Your photos" className="mb-2 flex gap-4">
+                  {photos.map((p) => <li key={p.id} className="relative">
                     <a href={eveDownloadUrl(p.url)} download aria-label={`Download ${p.label}`} title={`Download ${p.label}`}
                       className="relative block rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={p.url} alt={p.label} className="size-10 rounded-md border object-cover" />
                       <span className="absolute right-0 bottom-0 rounded-tl-md rounded-br-md bg-black/75 p-0.5 text-white"><Download className="size-3" aria-hidden /></span>
                     </a>
+                    {starting && <button type="button" disabled={inputDisabled} aria-label={`Remove ${p.label}`}
+                      onClick={() => setPhotos(photos.filter(photo => photo.id !== p.id))}
+                      className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border bg-card shadow-sm"><X className="size-3" aria-hidden /></button>}
                   </li>)}
                 </ul>
               )}
+              {overLimit && <p role="alert" className="mb-2 text-sm text-destructive">Shorten your note by {message.length - TURN_MAX} characters or remove an idea.</p>}
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPhoto(f); }} />
               {designRevision && <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-brand-soft/70 px-3 py-1 text-xs font-medium">
@@ -316,7 +332,7 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                   {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />}
                 </Button>
                 <label htmlFor="eve-popup-input" className="sr-only">Message Eve</label>
-                <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : "Message Eve…"}
+                <Textarea ref={input} id="eve-popup-input" rows={1} value={draft} readOnly={sending} maxLength={TURN_MAX} placeholder={designRevision ? "Describe your design change…" : ideaText ? "Add a detail…" : "Message Eve…"}
                   className="max-h-24 min-h-10 text-base resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0"
                   onChange={(e) => setDraft(e.target.value)}
                   onFocus={() => {
@@ -330,11 +346,11 @@ export function EvePopup({ tenantId, business }: { tenantId: string; business: s
                   onKeyDown={(e) => {
                     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                     e.preventDefault();
-                    if (!inputDisabled) void send(draft, photos, true);
+                    if (!inputDisabled) void send(message, photos, true);
                   }} />
-                <Button type="button" variant="brand" size="icon" className="rounded-lg"
-                  onClick={() => void send(draft, photos, true).finally(() => { if (!window.matchMedia("(max-width: 639px)").matches) input.current?.focus({ preventScroll: true }); })}
-                  disabled={inputDisabled || !draft.trim()} aria-label="Send to Eve"><ArrowUp aria-hidden /></Button>
+                <Button type="button" variant="brand" size={starting && message ? "default" : "icon"} className="rounded-lg"
+                  onClick={() => void send(message, photos, true).finally(() => { if (!window.matchMedia("(max-width: 639px)").matches) input.current?.focus({ preventScroll: true }); })}
+                  disabled={inputDisabled || !message || overLimit} aria-label="Send to Eve">{starting && message && "Send"}<ArrowUp aria-hidden /></Button>
               </div>
             </div>
           </footer>
