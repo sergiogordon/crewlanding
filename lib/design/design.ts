@@ -1,4 +1,4 @@
-import { LAWN_FINISH } from "../estimate/concepts";
+import { LAWN_FINISH } from "../rendering/concepts";
 /**
  * The designer concierge's design model. Pure functions, no I/O, safe on the
  * client and in the Eve agent's tools.
@@ -8,7 +8,7 @@ import { LAWN_FINISH } from "../estimate/concepts";
  * same priceScope() the estimate flow uses. The assistant never states a price.
  * All figures are made up for the demo.
  */
-import { priceScope, type CostItem, type Pricing, type ScopeLine } from "../estimate/pricing";
+import { priceScope, type CostItem, type Pricing, type ScopeLine } from "../pricing/pricing";
 import type { EstimateDraft } from "../estimate/types";
 
 export const MULCHES = ["hardwood", "cedar", "black"] as const;

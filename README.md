@@ -13,14 +13,34 @@ Built for the Vercel Solutions Architect take-home, inspired by a conversation w
 3. Change the design to recalculate the estimate. Use **Edit image** for a visual revision that leaves pricing alone.
 4. Ask for a quote and approve it. Open the estimate to see the priced lines and concept. The crew confirms the final scope on site.
 
-Prefer a form? The [guided planner](https://brazos-valley.crewlanding.sergiogordon.us/#quote) collects services, photos and a brief. Both paths use the [same submission service](lib/quote-submit.ts) and [workflow](workflows/quote-follow-up.ts). The planner remains available when Eve is offline.
+## Follow a quote through the code
+
+| Step | Where to start |
+| --- | --- |
+| 1. Gather design intent | [Eve instructions](agent/instructions/designer.ts) define the conversation. [update_design](agent/tools/update_design.ts) updates the session design and returns the estimate range. |
+| 2. Preview the design | [render_concept](agent/tools/render_concept.ts) asks the app to draw the current design on the homeowner’s photo. |
+| 3. Approve and save | [submit_quote](agent/tools/submit_quote.ts) asks for approval. The [Eve actions route](app/api/eve/actions/route.ts) calls [submitQuote](lib/quotes/submit.ts) to save the lead and start Workflow. |
+| 4. Scope, price, render, deliver | [quote-follow-up.ts](workflows/quote-follow-up.ts) runs the [estimate](workflows/steps/estimate.ts), [rendering](workflows/steps/render.ts), and [owner follow-up](workflows/steps/owner.ts) steps. The price is saved before rendering. |
+| 5. Show the result | The [estimate page](components/estimate/estimate-live.tsx) reads progress from the [estimate API](app/api/estimate/%5Btoken%5D/route.ts). Visual edits preserve the priced scope. |
+
+The model interprets what the homeowner wants. [Pricing code](lib/pricing/pricing.ts) applies the cost sheet. Off-sheet requests appear as provisional allowances marked with an asterisk. The crew confirms materials, measurements, and final pricing on site.
+
+| Folder | Responsibility |
+| --- | --- |
+| [agent/](agent/) | Model configuration, channel, instructions, and tools |
+| [lib/design/](lib/design/) | Design state, validation, and scope mapping |
+| [lib/pricing/](lib/pricing/) | Cost sheets and deterministic pricing |
+| [lib/rendering/](lib/rendering/) | Concept generation, media, and revision history |
+| [lib/quotes/](lib/quotes/) | Quote submission, service selection, and duplicate protection |
+| [lib/estimate/](lib/estimate/) | AI-assisted scoping and the estimate read model |
+| [workflows/](workflows/) | Durable orchestration and step implementations |
 
 ## How it works
 
 | Layer | What it does |
 | --- | --- |
-| Next.js on Vercel | Serves the Brazos Valley storefront, quote form, and live estimate page where homeowners can compare and revise renderings. |
-| Vercel Eve | The design workspace uses three [tools](agent/tools) to update a design, render it and submit an approved quote. The guided planner only collects a brief. |
+| Next.js on Vercel | Serves the Brazos Valley storefront, design workspace, and live estimate page where homeowners can compare and revise renderings. |
+| Vercel Eve | The design workspace uses three [tools](agent/tools) to update a design, render it and submit an approved quote. |
 | Vercel Workflow | Runs the estimate in durable steps so a homeowner can follow progress without keeping the form open. |
 | AI SDK and AI Gateway | Help scope work from photos and text and produce concept renderings. A deterministic pricing engine uses the crew’s cost sheet. |
 | Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history. |
@@ -42,7 +62,7 @@ cp .env.example .env.local
 EVE_DISABLED=1 AI_FORCE_FALLBACK=1 pnpm dev
 ```
 
-Open [the local landscaping demo](http://localhost:3000/s/brazos-valley). The default local database is embedded PGlite. The command above uses labeled template fallbacks so you can explore without Gateway credentials. See [`.env.example`](.env.example) for live integrations. Run `pnpm typecheck`, `pnpm test`, and `node --test tests/*.test.mjs` for local checks. With Eve disabled, use the guided planner. Live chat requires the configured agent and Gateway.
+Open [the local landscaping demo](http://localhost:3000/s/brazos-valley). The default local database is embedded PGlite. The command above uses labeled template fallbacks so you can explore without Gateway credentials. See [`.env.example`](.env.example) for live integrations. Run `pnpm typecheck`, `pnpm test`, and `node --test tests/*.test.mjs` for local checks. With Eve disabled, open [the sample estimate](http://localhost:3000/sample-estimate) or try the [plumbing quote form](http://localhost:3000/s/cedar-creek#quote). For the complete Eve experience, use the hosted demo or configure the agent and AI Gateway locally.
 
 ## Demo boundaries
 

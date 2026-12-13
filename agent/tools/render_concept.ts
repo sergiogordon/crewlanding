@@ -4,7 +4,7 @@
 // this very picture (same cache key), with the studio's per-hour and daily AI caps.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
-import { describeDesign } from "../../lib/concierge/design";
+import { describeDesign } from "../../lib/design/design";
 import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
 type Rendered = { ok: true; status: "ready"; url: string; beforeUrl: string; model: string; editToken?: string; designKey: string } | { ok: true; status: "unavailable"; reason: string; beforeUrl?: string } | { ok: false; error: string };

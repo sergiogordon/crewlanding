@@ -4,7 +4,7 @@
 // (update_design, render_concept, submit_quote) and the popup instructions appear.
 // Every tool re-checks the claim and scopes its work to that one business.
 import { defineState } from "eve/context";
-import { DEFAULT_DESIGN, type Design } from "../../lib/concierge/design";
+import { DEFAULT_DESIGN, type Design } from "../../lib/design/design";
 import { EVE_POPUP_SURFACE, EVE_POPUP_TENANTS } from "../../lib/concierge/token";
 import { EVE_VISITOR_PATTERN } from "../../lib/concierge/popup-visitor";
 import type { EveActionClaims } from "../../lib/eve-actions";

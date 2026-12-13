@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { readBoundedJson } from "@/lib/bounded-json";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
-import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/estimate/concepts";
-import { conceptSource, conceptVersions, finishConceptEdit, reserveConceptEdit } from "@/lib/estimate/concept-store";
-import { editConceptImage } from "@/lib/estimate/concept-render";
-import { IMAGE_MODEL_IDS } from "@/lib/estimate/image-models";
-import { revisionQuote } from "@/lib/estimate/revisions";
+import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/rendering/concepts";
+import { conceptSource, conceptVersions, finishConceptEdit, reserveConceptEdit } from "@/lib/rendering/concept-store";
+import { editConceptImage } from "@/lib/rendering/concept-render";
+import { IMAGE_MODEL_IDS } from "@/lib/rendering/image-models";
+import { revisionQuote } from "@/lib/rendering/revisions";
 export const maxDuration = 150;
 const MAX_BODY_BYTES = 4096;
 

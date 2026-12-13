@@ -6,7 +6,7 @@ import { imageModelChain, type ImageModel } from "./image-models";
 import type { RevisionQuote } from "./revisions";
 
 export async function editConceptImage(scope: Pick<RevisionQuote, "tenant_id" | "org_id">, versionId: string, sourceMediaId: string, instructions: string, imageModel?: ImageModel): Promise<{ mediaId: string } | { reason: string }> {
-  const ai = await import("./ai");
+  const ai = await import("../estimate/ai");
   if (!ai.gatewayAvailable()) return { reason: "Image editing is not available right now." };
   if ((await ai.estimateBudgetLeft(scope.org_id)) <= 0) return { reason: "Today's rendering allowance has been used." };
   const recent = await one<{ n: number }>(

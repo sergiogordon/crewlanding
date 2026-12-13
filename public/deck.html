@@ -368,7 +368,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
       <button type="button" class="tr-st" data-step="2" aria-controls="trPanel2"><i>02</i><b>Next.js route</b><code>POST /api/quote</code></button>
       <button type="button" class="tr-st" data-step="3" aria-controls="trPanel3"><i>03</i><b>Vercel Workflow</b><code>quote-follow-up.ts</code></button>
       <button type="button" class="tr-st" data-step="4" aria-controls="trPanel4"><i>04</i><b>Homeowner view</b><code>GET /api/estimate/:token</code></button>
-      <button type="button" class="tr-st" data-step="5" aria-controls="trPanel5"><i>05</i><b>Crew dashboard</b><code>GET /api/dashboard/leads</code></button>
+      <button type="button" class="tr-st" data-step="5" aria-controls="trPanel5"><i>05</i><b>Saved lead</b><code>quote_requests</code></button>
     </div>
     <div class="tr-panel" id="trPanel1" data-step="1">
       <div class="tr-main">
@@ -398,7 +398,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
         <ul class="tr-ticks"><li style="--k:0">Scope: AI Gateway reads the photos</li><li style="--k:1">Price: code applies the crew's cost sheet</li><li style="--k:2">Render: concept image saved to Blob</li></ul>
         <div class="tr-punch">The model scopes the job. The crew's rates set the price.</div>
       </div>
-      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/workflows/quote-follow-up.ts" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code><span>workflows/ · the run</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/estimate/ai.ts" target="_blank" rel="noopener noreferrer"><code>ai.ts</code><span>lib/estimate/ · AI Gateway for scope</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/estimate/pricing.ts" target="_blank" rel="noopener noreferrer"><code>pricing.ts</code><span>lib/estimate/ · crew cost sheet for price</span><i aria-hidden="true">↗</i></a></div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/workflows/quote-follow-up.ts" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code><span>workflows/ · the run</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/estimate/ai.ts" target="_blank" rel="noopener noreferrer"><code>ai.ts</code><span>lib/estimate/ · AI Gateway for scope</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/pricing/pricing.ts" target="_blank" rel="noopener noreferrer"><code>pricing.ts</code><span>lib/estimate/ · crew cost sheet for price</span><i aria-hidden="true">↗</i></a></div>
     </div>
     <div class="tr-panel" id="trPanel4" data-step="4">
       <div class="tr-main">
@@ -412,13 +412,13 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
     </div>
     <div class="tr-panel" id="trPanel5" data-step="5">
       <div class="tr-main">
-        <div class="label">05 · Crew dashboard</div>
-        <h2>The crew sees the lead</h2>
-        <p>A branch from step 02. Neon Postgres feeds the CrewLanding Leads dashboard, which reads the same records for the signed-in crew.</p>
-        <ul class="tr-ticks"><li style="--k:0">Dashboard polls the same Postgres records</li><li style="--k:1">leadFeed returns leads for the signed-in crew</li><li style="--k:2">The crew calls back and confirms on site</li></ul>
+        <div class="label">05 · Saved lead</div>
+        <h2>The lead is saved before the estimate</h2>
+        <p>Once the homeowner approves, the app records the request in Neon Postgres before starting the estimate.</p>
+        <ul class="tr-ticks"><li style="--k:0">Postgres stores the approved request</li><li style="--k:1">A retry reuses the original request</li><li style="--k:2">The crew calls back and confirms on site</li></ul>
         <div class="tr-punch">Saved leads stay visible even if the estimate fails.</div>
       </div>
-      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/app/api/dashboard/leads/route.ts" target="_blank" rel="noopener noreferrer"><code>GET /api/dashboard/leads?tenant=…</code><span>app/api/dashboard/leads/route.ts</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/lead-feed.ts" target="_blank" rel="noopener noreferrer"><code>lead-feed.ts</code><span>lib/ · reads leads for the crew</span><i aria-hidden="true">↗</i></a></div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/quotes/submit.ts" target="_blank" rel="noopener noreferrer"><code>submitQuote()</code><span>lib/quotes/submit.ts</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/schema.ts" target="_blank" rel="noopener noreferrer"><code>quote_requests</code><span>lib/schema.ts</span><i aria-hidden="true">↗</i></a></div>
     </div>
   </div>
   <div class="route-boundary rv" style="--i:3">

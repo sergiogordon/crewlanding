@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { one } from "@/lib/db";
-import { parseDesign } from "@/lib/concierge/design";
-import { loadMediaBytes } from "@/lib/estimate/media";
-import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
+import { parseDesign } from "@/lib/design/design";
+import { loadMediaBytes } from "@/lib/rendering/media";
+import { renderDesignOnPhoto } from "@/lib/rendering/design-render";
 import { treatmentFor } from "@/lib/trades";
 
 // Worst case: 15 s to load the photo, 15 s for the yard check, two image attempts of 50 s each

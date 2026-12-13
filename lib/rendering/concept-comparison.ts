@@ -1,5 +1,5 @@
 import type { ConceptVersion } from "./concepts";
-import type { EstimateView } from "./types";
+import type { EstimateView } from "../estimate/types";
 
 export function originalPhotoForConcept(
   version: ConceptVersion,

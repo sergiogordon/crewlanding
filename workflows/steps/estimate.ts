@@ -5,9 +5,9 @@ export async function scopeFromPhotos(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
   const { query } = await import("@/lib/db");
-  const { costSheetFor } = await import("@/lib/estimate/cost-sheet");
+  const { costSheetFor } = await import("@/lib/pricing/cost-sheet");
   const { readAndScope } = await import("@/lib/estimate/ai");
-  const { loadMediaBytes } = await import("@/lib/estimate/media");
+  const { loadMediaBytes } = await import("@/lib/rendering/media");
   const { tradeProfile } = await import("@/lib/trades");
 
   const q = await quoteWithTenant(quoteId);
@@ -20,10 +20,10 @@ export async function scopeFromPhotos(quoteId: string) {
   const media = await query<{ id: string }>("select id from media where quote_id = $1 and kind = 'photo' order by sort, created_at limit 3", [quoteId]);
 
   // Reuse Eve’s approved design and sheet so the final price matches the chat.
-  const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
+  const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/design/design");
   const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
   if (design) {
-    const { splitQuoteServices } = await import("@/lib/quote-services");
+    const { splitQuoteServices } = await import("@/lib/quotes/services");
     const services = splitQuoteServices(q.service);
     const designService = conciergeService(services);
     const extras = services.filter((service) => service !== designService);
@@ -69,8 +69,8 @@ export async function priceFromCostSheet(quoteId: string) {
   "use step";
   const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
   const { one, query } = await import("@/lib/db");
-  const { costSheetFor } = await import("@/lib/estimate/cost-sheet");
-  const { priceScope } = await import("@/lib/estimate/pricing");
+  const { costSheetFor } = await import("@/lib/pricing/cost-sheet");
+  const { priceScope } = await import("@/lib/pricing/pricing");
 
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);

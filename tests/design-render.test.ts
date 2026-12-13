@@ -9,13 +9,13 @@ delete process.env.BLOB_READ_WRITE_TOKEN;
 (process.env as Record<string, string>).NODE_ENV = "test";
 
 let q: typeof import("../lib/db");
-let dr: typeof import("../lib/estimate/design-render");
-let d: typeof import("../lib/concierge/design");
+let dr: typeof import("../lib/rendering/design-render");
+let d: typeof import("../lib/design/design");
 
 before(async () => {
   q = await import("../lib/db");
-  dr = await import("../lib/estimate/design-render");
-  d = await import("../lib/concierge/design");
+  dr = await import("../lib/rendering/design-render");
+  d = await import("../lib/design/design");
   for (const id of ["tr1", "tr2"]) {
     await q.query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id) values ($1,$1,'B','landscaping','Waco','555-0100','org_r')", [id]);
   }
@@ -24,9 +24,9 @@ before(async () => {
 const PHOTO = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9]), contentType: "image/jpeg" };
 const OTHER_PHOTO = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 9, 9, 9, 9, 9, 9, 9, 9, 9]), contentType: "image/jpeg" };
 const RESULT = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 7, 7, 7, 7]), contentType: "image/jpeg" };
-const design = (patch: Partial<import("../lib/concierge/design").Design> = {}) => d.applyPatch(d.DEFAULT_DESIGN, patch);
+const design = (patch: Partial<import("../lib/design/design").Design> = {}) => d.applyPatch(d.DEFAULT_DESIGN, patch);
 
-function deps(edit: (model: string) => Promise<typeof RESULT | null>, over: Partial<import("../lib/estimate/design-render").RenderDeps> = {}) {
+function deps(edit: (model: string) => Promise<typeof RESULT | null>, over: Partial<import("../lib/rendering/design-render").RenderDeps> = {}) {
   const calls: string[] = [];
   return {
     calls,
@@ -211,7 +211,7 @@ test("explicit model choice cannot reuse another model’s cached image or silen
 });
 
 test("Eve, guided estimates and revisions share the same lawn finish", async () => {
-  const { yardPhotoPrompt, conceptEditPrompt } = await import("../lib/estimate/concepts");
+  const { yardPhotoPrompt, conceptEditPrompt } = await import("../lib/rendering/concepts");
   for (const prompt of [dr.editInstruction(design()), yardPhotoPrompt("Plant roses"), conceptEditPrompt("Add a border")]) {
     assert.match(prompt, /vibrant green grass with crisp, parallel mowing lines/);
     assert.match(prompt, /Never cover planting beds, paths, driveways/);

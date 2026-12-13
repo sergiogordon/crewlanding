@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { one, query } from "@/lib/db";
 import { authSecret } from "@/lib/secrets";
-import { conciergeService, designBrief, parseDesign, renderSignature } from "@/lib/concierge/design";
-import { eveDesignKey } from "@/lib/concierge/eve-design-key";
+import { conciergeService, designBrief, parseDesign, renderSignature } from "@/lib/design/design";
+import { eveDesignKey } from "@/lib/design/eve-design-key";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { eveQuoteKey, verifyEveActionToken } from "@/lib/eve-actions";
-import { loadMediaBytes } from "@/lib/estimate/media";
-import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
-import { signEveConcept } from "@/lib/estimate/eve-concept";
+import { loadMediaBytes } from "@/lib/rendering/media";
+import { renderDesignOnPhoto } from "@/lib/rendering/design-render";
+import { signEveConcept } from "@/lib/rendering/eve-concept";
 import { ContactSchema } from "@/lib/contact";
-import { submitQuote } from "@/lib/quote-submit";
+import { submitQuote } from "@/lib/quotes/submit";
 import { treatmentFor } from "@/lib/trades";
 
 // WALKTHROUGH: where the Eve popup's actions run. The agent is its own service, so its

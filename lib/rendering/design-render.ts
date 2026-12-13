@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { one } from "@/lib/db";
-import { buildRenderPrompt, renderSignature, RENDER_PROMPT_VERSION, type Design } from "@/lib/concierge/design";
+import { buildRenderPrompt, renderSignature, RENDER_PROMPT_VERSION, type Design } from "@/lib/design/design";
 import { saveMedia } from "./media";
 import { imageModelChain, type ImageModel } from "./image-models";
 
@@ -43,7 +43,7 @@ export const ATTEMPT_TIMEOUT_MS = 50_000;
 export const FRESH_PREVIEW_CAP_PER_HOUR = 40;
 
 async function defaultDeps(): Promise<RenderDeps> {
-  const ai = await import("./ai");
+  const ai = await import("../estimate/ai");
   return {
     available: ai.gatewayAvailable,
     budgetLeft: ai.estimateBudgetLeft,

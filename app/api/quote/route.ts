@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { query } from "@/lib/db";
-import { MAX_QUOTE_SERVICES } from "@/lib/quote-services";
-import { parseIdempotencyKey } from "@/lib/quote-idempotency";
-import { IMAGE_MODEL_IDS } from "@/lib/estimate/image-models";
-import { submitQuote } from "@/lib/quote-submit";
+import { MAX_QUOTE_SERVICES } from "@/lib/quotes/services";
+import { parseIdempotencyKey } from "@/lib/quotes/idempotency";
+import { IMAGE_MODEL_IDS } from "@/lib/rendering/image-models";
+import { submitQuote } from "@/lib/quotes/submit";
 
 // WALKTHROUGH: the entry point of quote -> estimate -> lead saved for the business.
 //   POST /api/quote -> insert quote_requests (id q_..., public estimate token, concierge design)

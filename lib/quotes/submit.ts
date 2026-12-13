@@ -4,10 +4,10 @@ import { logEvent, logEventOnce } from "@/lib/leads";
 import { quoteContactSchema } from "@/lib/contact";
 import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
-import { parseDesign } from "@/lib/concierge/design";
-import { formatQuoteServices, orderedQuoteServices } from "@/lib/quote-services";
-import { claimWorkflowStart, createQuoteOnce, quoteInitialized } from "@/lib/quote-idempotency";
-import { hasImageModelPicker, type ImageModel } from "@/lib/estimate/image-models";
+import { parseDesign } from "@/lib/design/design";
+import { formatQuoteServices, orderedQuoteServices } from "@/lib/quotes/services";
+import { claimWorkflowStart, createQuoteOnce, quoteInitialized } from "@/lib/quotes/idempotency";
+import { hasImageModelPicker, type ImageModel } from "@/lib/rendering/image-models";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
 // WALKTHROUGH: the one way a quote is created. Two callers share it:

@@ -7,11 +7,11 @@ delete process.env.POSTGRES_URL;
 (process.env as Record<string, string>).NODE_ENV = "test";
 
 let db: typeof import("../lib/db");
-let submit: typeof import("../lib/quote-submit");
+let submit: typeof import("../lib/quotes/submit");
 
 before(async () => {
   db = await import("../lib/db");
-  submit = await import("../lib/quote-submit");
+  submit = await import("../lib/quotes/submit");
   await db.query(
     `insert into media (id, tenant_id, kind, url, content_type, data, eve_visitor) values
       ('m_eve1','t_demo_brazos','photo','/api/media/m_eve1','image/jpeg','AAAA','visitor-a'),

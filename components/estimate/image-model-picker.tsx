@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { DEFAULT_IMAGE_MODEL, IMAGE_MODELS, isImageModel, type ImageModel } from "@/lib/estimate/image-models";
+import { DEFAULT_IMAGE_MODEL, IMAGE_MODELS, isImageModel, type ImageModel } from "@/lib/rendering/image-models";
 
 export function ImageModelPicker({ value, onChange, disabled }: {
   value: ImageModel | undefined;

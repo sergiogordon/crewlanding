@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { areaOf, describeDesign, edgeOf, STONE_LABELS, type Design } from "@/lib/concierge/design";
+import { areaOf, describeDesign, edgeOf, STONE_LABELS, type Design } from "@/lib/design/design";
 
 /**
  * The studio's drawing: a landscape architect's planting plan of the front bed, seen

@@ -28,7 +28,7 @@ How CrewLanding is put together, where things live, and why. The presentation is
 | Stage | Open the code |
 | --- | --- |
 | 01 · Upload the photo | [`POST /api/quote/upload`](../app/api/quote/upload/route.ts) |
-| 02 · Save the lead | [`POST /api/quote`](../app/api/quote/route.ts) |
+| 02 · Save the approved quote | [`POST /api/eve/actions`](../app/api/eve/actions/route.ts) → [submitQuote](../lib/quotes/submit.ts) |
 | 03 · Run the workflow | [`quoteFollowUp()`](../workflows/quote-follow-up.ts) |
 | 04 · Show the estimate | [`GET /api/estimate/:token`](../app/api/estimate/%5Btoken%5D/route.ts) |
 | 05 · Revise the image | [`GET / POST …/revisions`](../app/api/estimate/%5Btoken%5D/revisions/route.ts) |
@@ -52,18 +52,18 @@ flowchart TD
 
 ### The lead and estimate run
 
-Start with [Design with Eve](#design-with-eve) for the conversational flow. The steps below trace the alternative guided planner. Both use [submitQuote](../lib/quote-submit.ts). The [owner steps](../workflows/steps/owner.ts) track callback timing independently of rendering.
+Start with [Design with Eve](#design-with-eve) for the conversational flow. The public Brazos Valley storefront starts in Eve. The form route for other storefronts also uses [submitQuote](../lib/quotes/submit.ts). The [owner steps](../workflows/steps/owner.ts) track callback timing independently of rendering.
 
-1. **Gather design intent.** In [Services → Photos → Design](../components/quote/quote-intake.tsx), Eve asks follow-up questions. The [planner](../components/quote/planner-concierge.tsx) uses `update_project_brief` to capture intent and combines the internal summary with the visitor’s notes. Eve neither submits the form nor sets the price.
-2. **Save and start.** The homeowner submits the quote. [`POST /api/quote`](../app/api/quote/route.ts) validates it with BotID and the form schema, saves the lead in Postgres, attaches the photos, then starts [the Workflow run](../workflows/quote-follow-up.ts). The lead is already saved if starting the workflow fails. There’s no external CRM handoff in the assessment.
+1. **Gather design intent.** [Eve](../agent/instructions/designer.ts) uses [update_design](../agent/tools/update_design.ts) to store the current design. Code calculates the range and marks off-sheet allowances as provisional.
+2. **Approve, save, and start.** [submit_quote](../agent/tools/submit_quote.ts) asks the homeowner to approve. [The Eve actions route](../app/api/eve/actions/route.ts) calls [submitQuote](../lib/quotes/submit.ts), which saves the lead and attaches photos before starting [the workflow](../workflows/quote-follow-up.ts). A workflow startup failure leaves the lead available for the crew.
 3. **Scope.** With a valid saved concierge design, [the workflow reuses that design and its pricing inputs](../workflows/steps/estimate.ts). Otherwise, [`readAndScope()`](../lib/estimate/ai.ts) uses notes and up to three photos. The model sees allowed items and units, not prices, and returns quantities and assumptions or falls back to a template.
-4. **Price, then render.** [`priceScope()`](../lib/estimate/pricing.ts) applies the saved cost sheet. Material is quantity × unit cost × (1 + markup); labor is quantity × minutes per unit ÷ 60 × crew rate. The workflow persists pricing before rendering. A skipped image doesn’t erase the estimate.
+4. **Price, then render.** [`priceScope()`](../lib/pricing/pricing.ts) applies the saved cost sheet. Material is quantity × unit cost × (1 + markup); labor is quantity × minutes per unit ÷ 60 × crew rate. The workflow persists pricing before rendering. A skipped image doesn’t erase the estimate.
 5. **Show progress and allow edits.** The [estimate page](../components/estimate/estimate-live.tsx) polls its status endpoint every 1.5 seconds while the work is in progress. The price can appear while the concept is still drawing.
 6. **Follow up when enabled.** The contact hook and callback timer run alongside estimation. The owner can mark a lead contacted; the workflow may mark an unanswered lead overdue, nudge the owner, and eventually mark it stale. This timer path is not part of the public demo.
 
 ### Workflow: what happens when a step fails?
 
-- [Quote startup](../lib/quote-submit.ts): saving the lead happens first. A failed start stops the customer’s wait, but there’s still a lead for the crew to follow up on.
+- [Quote startup](../lib/quotes/submit.ts): saving the lead happens first. A failed start stops the customer’s wait, but there’s still a lead for the crew to follow up on.
 - [Durable estimate steps](../workflows/quote-follow-up.ts): scope → price → render → send. Separate steps keep a failed image from redoing completed pricing or scoping. The demo shows the result on-screen, not by customer email.
 - [Render failure](../workflows/steps/render.ts): a failed concept is recorded as skipped. The saved price remains available.
 
@@ -71,20 +71,20 @@ Start with [Design with Eve](#design-with-eve) for the conversational flow. The 
 
 1. [GET revisions](../app/api/estimate/%5Btoken%5D/revisions/route.ts) loads the version library for the estimate token.
 2. [POST revisions](../app/api/estimate/%5Btoken%5D/revisions/route.ts) takes the selected rendering, edit instructions, and optional model. It resolves the source within that estimate and reserves an edit before making the model call.
-3. [Image edit](../lib/estimate/concept-render.ts) saves a new version; the previous rendering and the estimate’s line items and price remain unchanged.
-4. [Compare baselines](../lib/estimate/concept-comparison.ts): switch between the immediate source rendering and the original photo for that lineage. That changes the slider only, not the source of the next edit.
+3. [Image edit](../lib/rendering/concept-render.ts) saves a new version; the previous rendering and the estimate’s line items and price remain unchanged.
+4. [Compare baselines](../lib/rendering/concept-comparison.ts): switch between the immediate source rendering and the original photo for that lineage. That changes the slider only, not the source of the next edit.
 
 
-Vercel OIDC is separate from lead handling: the [Eve channel](../agent/channels/eve.ts) accepts it for service-to-service authentication, and [AI Gateway availability](../lib/estimate/ai.ts) supports Vercel-provided identity. The homeowner’s planner uses a short-lived token instead.
+Vercel OIDC is separate from lead handling: the [Eve channel](../agent/channels/eve.ts) accepts it for service-to-service authentication, and [AI Gateway availability](../lib/estimate/ai.ts) supports Vercel-provided identity. The homeowner’s browser uses a short-lived token.
 
 ### Design with Eve
 
 The "Design with Eve" button on the storefront opens a chat that runs the full flow: what the homeowner wants, a photo, a concept on that photo, and an estimate, then a new estimate whenever the design changes. Eve takes actions, but every number and every side effect stays in code the business controls.
 
 1. The popup asks for a token with signed `surface`, `tenant` and `visitor` claims. An HTTP-only cookie keeps the popup's identity stable across token renewals. [Popup token](../app/api/concierge/token/route.ts)
-2. [Popup scope](../agent/lib/popup.ts): tools and [instructions](../agent/instructions/popup.ts) appear only when those claims are present, and the design lives in per-session Eve state.
-3. [update_design](../agent/tools/update_design.ts): the model sends a patch (black mulch, roses, 400 sq ft). Code re-prices it with `priceDesign`, the same function the estimate uses, and the popup shows the new range and lines.
-4. [render_concept](../agent/tools/render_concept.ts) and [submit_quote](../agent/tools/submit_quote.ts): the agent runs as its own service, so these call [/api/eve/actions](../app/api/eve/actions/route.ts) with a two-minute token. That route uses the same render path as the studio and the same [quote path](../lib/quote-submit.ts) as the form: lead saved, workflow started.
+2. [Popup scope](../agent/lib/popup.ts): tools and [instructions](../agent/instructions/designer.ts) appear only when those claims are present, and the design lives in per-session Eve state.
+3. [update_design](../agent/tools/update_design.ts): the model sends a patch (black mulch, roses, 400 sq ft). Code prices the design using `priceDesign`. The saved estimate uses the same pricing engine and design-derived cost sheet snapshot.
+4. [render_concept](../agent/tools/render_concept.ts) and [submit_quote](../agent/tools/submit_quote.ts): the agent runs as its own service, so these call [/api/eve/actions](../app/api/eve/actions/route.ts) with a two-minute token. That route uses the same render path as the studio and the same [quote path](../lib/quotes/submit.ts) as the form: lead saved, workflow started.
 5. `submit_quote` waits for the homeowner to press **Yes, send it**. Repeating the same design, photos and note returns the same estimate. A changed request produces a new estimate with its own references to the homeowner's uploaded photos.
 
 Protected Vercel previews can use the agent's runtime OIDC identity when the app callback targets the same deployment. An explicitly configured automation bypass secret takes precedence.

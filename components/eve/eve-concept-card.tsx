@@ -6,8 +6,8 @@ import { DropdownMenu } from "radix-ui";
 import { Compare } from "@/components/estimate/compare";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/estimate/concepts";
-import type { EveConcept } from "@/lib/estimate/eve-concept";
+import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/rendering/concepts";
+import type { EveConcept } from "@/lib/rendering/eve-concept";
 
 /** Vercel Blob and the local media route both serve attachments when download=1. */
 export function eveDownloadUrl(src: string): string {

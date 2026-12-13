@@ -5,7 +5,7 @@ import { ImagePlus, Loader2, RefreshCw, Trash2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { prepareImage } from "@/lib/client/images";
-import { renderSignature, type BriefPhoto, type Design } from "@/lib/concierge/design";
+import { renderSignature, type BriefPhoto, type Design } from "@/lib/design/design";
 
 type Sample = { key: string; src: string; label: string };
 type Drawn = { url: string; signature: string };

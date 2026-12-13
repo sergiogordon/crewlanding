@@ -8,7 +8,7 @@ import { QuoteIntake } from "@/components/quote/quote-intake";
 import { EvePopup } from "@/components/eve/eve-popup";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { ServiceIcon } from "@/components/icon";
-import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { HERO_SAMPLE, SAMPLE_PHOTOS } from "@/lib/rendering/samples";
 import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,7 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_DESIGN } from "../lib/concierge/design";
-import { eveDesignKey } from "../lib/concierge/eve-design-key";
+import { DEFAULT_DESIGN } from "../lib/design/design";
+import { eveDesignKey } from "../lib/design/eve-design-key";
 
 process.env.PGLITE_DIR = "memory://";
 delete process.env.DATABASE_URL;
@@ -10,16 +10,16 @@ delete process.env.POSTGRES_URL;
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret-00";
 
 let db: typeof import("../lib/db");
-let eve: typeof import("../lib/estimate/eve-concept");
-let store: typeof import("../lib/estimate/concept-store");
+let eve: typeof import("../lib/rendering/eve-concept");
+let store: typeof import("../lib/rendering/concept-store");
 let estimateToken = "";
 const tenant = "t_demo_brazos";
 
 before(async () => {
   db = await import("../lib/db");
-  eve = await import("../lib/estimate/eve-concept");
-  store = await import("../lib/estimate/concept-store");
-  const { submitQuote } = await import("../lib/quote-submit");
+  eve = await import("../lib/rendering/eve-concept");
+  store = await import("../lib/rendering/concept-store");
+  const { submitQuote } = await import("../lib/quotes/submit");
   await db.query(
     `insert into media (id, tenant_id, kind, url, content_type, data, eve_visitor) values
       ('m_yard','t_demo_brazos','photo','/api/media/m_yard','image/jpeg','AAAA','visitor-a'),
@@ -67,7 +67,7 @@ test("another browser, or a photo that isn't on the quote, can't add images", as
 });
 
 test("a changed quote cannot inherit old design edits even when it uses the same yard photo", async () => {
-  const { submitQuote } = await import("../lib/quote-submit");
+  const { submitQuote } = await import("../lib/quotes/submit");
   const changed = { ...DEFAULT_DESIGN, mulch: "black" as const, area: 420 };
   const result = await submitQuote({
     tenantId: tenant, design: changed, mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,

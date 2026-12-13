@@ -5,11 +5,11 @@ import { ImageOff, Loader2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MAX_CONCEPT_EDIT_LENGTH, type ConceptVersion } from "@/lib/estimate/concepts";
-import { originalPhotoForConcept } from "@/lib/estimate/concept-comparison";
+import { MAX_CONCEPT_EDIT_LENGTH, type ConceptVersion } from "@/lib/rendering/concepts";
+import { originalPhotoForConcept } from "@/lib/rendering/concept-comparison";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
-import { isImageModel } from "@/lib/estimate/image-models";
+import { isImageModel } from "@/lib/rendering/image-models";
 
 function labelFor(version: ConceptVersion, versions: ConceptVersion[]): string {
   const peers = versions.filter((item) => item.kind === version.kind);

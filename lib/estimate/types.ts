@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Pricing } from "./pricing";
+import type { Pricing } from "../pricing/pricing";
 
 /**
  * What the vision model may say about a lead. Prices are deliberately absent.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendQuoteNote, nextQuoteNoteSuggestion } from "../lib/quote-note-suggestions";
+import { appendQuoteNote, nextQuoteNoteSuggestion } from "../lib/quotes/note-suggestions";
 
 test("landscaping note starts with copy tailored to the chosen service and offers related follow-ups", () => {
   const services = ["Tree and shrub trimming", "Flower beds and mulch"];

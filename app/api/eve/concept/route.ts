@@ -3,8 +3,8 @@ import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { readBoundedJson } from "@/lib/bounded-json";
 import { EVE_VISITOR_COOKIE, eveVisitorId } from "@/lib/concierge/popup-visitor";
-import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/estimate/concepts";
-import { reviseEveConcept, verifyEveConcept } from "@/lib/estimate/eve-concept";
+import { MAX_CONCEPT_EDIT_LENGTH } from "@/lib/rendering/concepts";
+import { reviseEveConcept, verifyEveConcept } from "@/lib/rendering/eve-concept";
 
 export const maxDuration = 150;
 // Revision tokens carry the edit instructions, so allow for long multi-byte text.

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import {
   applyPatch, AREA_RANGE, areaOf, changedFields, claimsUnpricedSize, cleanPatch, CONCIERGE_BRIEF_EVENT, DEFAULT_DESIGN, describeChange, EDGE_RANGE, edgeOf, designBrief, interpret, money, MULCHES, parseSize, priceDesign, SAMPLE_AREA, SAMPLE_EDGE, sizePatch, STONE_LABELS, STONE_SCALES, STYLES,
   type BriefPhoto, type ConciergeBriefDetail, type Design, type DesignPatch, type Planting, type Style,
-} from "@/lib/concierge/design";
+} from "@/lib/design/design";
 import { DesignPreview, type Keynotes } from "./design-preview";
 import { YardRender } from "./yard-render";
 

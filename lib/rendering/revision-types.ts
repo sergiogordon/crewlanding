@@ -1,5 +1,5 @@
-import type { Design } from "@/lib/concierge/design";
-import type { Pricing } from "@/lib/estimate/pricing";
+import type { Design } from "@/lib/design/design";
+import type { Pricing } from "@/lib/pricing/pricing";
 
 export type RevisionRenderStatus = "pending" | "ready" | "unavailable" | "no_photo";
 
