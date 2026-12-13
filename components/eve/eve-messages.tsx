@@ -1,11 +1,11 @@
-import { ALLOWANCE_NOTE } from "@/lib/estimate/pricing";
+import { ALLOWANCE_NOTE } from "@/lib/pricing/pricing";
 import { useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
 import type { EveMessage, EveToolPart } from "eve/react";
 import { Button } from "@/components/ui/button";
 import { DesignerReply } from "@/components/quote/designer-reply";
 import { saveEveQuoteEdits, type EveQuoteEditPlan } from "@/lib/concierge/eve-quote-edits";
-import type { EveConcept } from "@/lib/estimate/eve-concept";
+import type { EveConcept } from "@/lib/rendering/eve-concept";
 import { cn } from "@/lib/utils";
 
 export type ConceptControls = {

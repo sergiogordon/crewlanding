@@ -8,10 +8,10 @@ import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Message, Status, completedConcept, toolStatus, waitingOnApproval, type ConceptControls } from "./eve-messages";
-import { SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import { SAMPLE_PHOTOS } from "@/lib/rendering/samples";
 import { EveConceptCard, eveDownloadUrl, INITIAL_CONCEPT_EDITOR, type ConceptEditor } from "./eve-concept-card";
 import { eveQuoteEdits } from "@/lib/concierge/eve-quote-edits";
-import type { EveConcept } from "@/lib/estimate/eve-concept";
+import type { EveConcept } from "@/lib/rendering/eve-concept";
 import { cn } from "@/lib/utils";
 
 const TURN_MAX = 500;

@@ -5,7 +5,7 @@
 import { defineDynamic, defineTool } from "eve/tools";
 import { always } from "eve/tools/approval";
 import { z } from "zod";
-import { describeDesign, money, priceDesign } from "../../lib/concierge/design";
+import { describeDesign, money, priceDesign } from "../../lib/design/design";
 import { PHOTO_ID, callApp, popupActionClaims, popupDesign, popupTenant } from "../lib/popup";
 
 type Submitted = { ok: true; estimateUrl: string; duplicate: boolean; photos: number; photoIds: string[]; designKey: string } | { ok: false; error: string };

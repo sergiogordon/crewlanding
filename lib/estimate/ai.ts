@@ -1,12 +1,12 @@
-import { yardPhotoPrompt } from "./concepts";
+import { yardPhotoPrompt } from "../rendering/concepts";
 import { generateImage, generateText, Output } from "ai";
 import { gateway } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
-import { splitQuoteServices } from "@/lib/quote-services";
-import type { CostItem } from "./pricing";
-import { DEFAULT_IMAGE_MODEL, imageModelChain, type ImageModel } from "./image-models";
+import { splitQuoteServices } from "@/lib/quotes/services";
+import type { CostItem } from "../pricing/pricing";
+import { DEFAULT_IMAGE_MODEL, imageModelChain, type ImageModel } from "../rendering/image-models";
 import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 
 /**

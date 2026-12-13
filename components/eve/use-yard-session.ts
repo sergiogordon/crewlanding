@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 import { useEveAgent } from "eve/react";
 import { EVE_POPUP_SURFACE } from "@/lib/concierge/token";
 import { prepareImage } from "@/lib/client/images";
-import type { SAMPLE_PHOTOS } from "@/lib/estimate/samples";
+import type { SAMPLE_PHOTOS } from "@/lib/rendering/samples";
 
 export type Photo = { id: string; url: string; label: string };
 export const MAX_PHOTOS = 4;

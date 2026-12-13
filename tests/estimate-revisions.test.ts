@@ -1,6 +1,6 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_DESIGN, priceDesign } from "../lib/concierge/design";
+import { DEFAULT_DESIGN, priceDesign } from "../lib/design/design";
 
 process.env.PGLITE_DIR = "memory://";
 delete process.env.DATABASE_URL;
@@ -8,7 +8,7 @@ delete process.env.POSTGRES_URL;
 (process.env as Record<string, string>).NODE_ENV = "test";
 
 let db: typeof import("../lib/db");
-let rev: typeof import("../lib/estimate/revisions");
+let rev: typeof import("../lib/rendering/revisions");
 const rootToken = "revisionquotetoken000000001";
 const otherToken = "revisionquotetoken000000002";
 const workingToken = "revisionquotetoken000000003";
@@ -16,7 +16,7 @@ const alternateToken = "revisionquotetoken000000004";
 
 before(async () => {
   db = await import("../lib/db");
-  rev = await import("../lib/estimate/revisions");
+  rev = await import("../lib/rendering/revisions");
   const rows = [
     ["q_rev", "t_demo_brazos", rootToken, "sent"],
     ["q_other", "t_demo_cedar", otherToken, "sent"],
@@ -72,7 +72,7 @@ test("revisions keep the initial estimate and prior rendering, and retries do no
 });
 
 test("image edits use only a rendering from this quote and chain from the immediately selected version", async () => {
-  const lib = await import("../lib/estimate/concept-store");
+  const lib = await import("../lib/rendering/concept-store");
   const quote = (await rev.revisionQuote(rootToken))!;
   const other = (await rev.revisionQuote(alternateToken))!;
   assert.equal((await lib.conceptSource(quote, "r_original"))?.id, "r_original");
@@ -101,7 +101,7 @@ test("image edits use only a rendering from this quote and chain from the immedi
 });
 
 test("a landscape revision prompt preserves the selected render and passes the requested localized edit", async () => {
-  const { conceptEditPrompt } = await import("../lib/estimate/concepts");
+  const { conceptEditPrompt } = await import("../lib/rendering/concepts");
   const prompt = conceptEditPrompt("Add a low stone wall around the flower bed and both trees.");
   assert.match(prompt, /It is the before image/);
   assert.match(prompt, /Apply only the requested local changes/);
@@ -109,7 +109,7 @@ test("a landscape revision prompt preserves the selected render and passes the r
 });
 
 test("a local quote rendering can resolve its cache alias but not another business or quote", async () => {
-  const { loadMediaBytes } = await import("../lib/estimate/media");
+  const { loadMediaBytes } = await import("../lib/rendering/media");
   const base64 = Buffer.from([1, 7, 23]).toString("base64");
   await db.query(
     `insert into media (id, tenant_id, quote_id, kind, url, content_type, data) values
@@ -125,7 +125,7 @@ test("a local quote rendering can resolve its cache alias but not another busine
 });
 
 test("same-image same-text retries coalesce, but changing models makes a different revision", async () => {
-  const lib = await import("../lib/estimate/concept-store");
+  const lib = await import("../lib/rendering/concept-store");
   const quote = (await rev.revisionQuote(rootToken))!;
   const instructions = "Add yellow flowers beside the path.";
   const first = await lib.reserveConceptEdit(quote, "r_original", "r_original", instructions, "openai/gpt-image-2.6-flare");

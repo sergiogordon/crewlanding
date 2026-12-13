@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { originalPhotoForConcept } from "../lib/estimate/concept-comparison";
-import type { ConceptVersion } from "../lib/estimate/concepts";
+import { originalPhotoForConcept } from "../lib/rendering/concept-comparison";
+import type { ConceptVersion } from "../lib/rendering/concepts";
 import type { MediaItem } from "../lib/estimate/types";
 
 const media = (kind: MediaItem["kind"], id: string, index: number): MediaItem => ({ kind, id, index, url: "/" + id, label: null });

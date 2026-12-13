@@ -1,8 +1,8 @@
 // Quote hand-off: the estimate a customer gets must reconcile with what the concierge showed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyPatch, conciergeDraft, conciergeSheetSnapshot, DEFAULT_DESIGN, designBrief, interpret, parseDesign, priceDesign, type Design } from "../lib/concierge/design";
-import { priceScope } from "../lib/estimate/pricing";
+import { applyPatch, conciergeDraft, conciergeSheetSnapshot, DEFAULT_DESIGN, designBrief, interpret, parseDesign, priceDesign, type Design } from "../lib/design/design";
+import { priceScope } from "../lib/pricing/pricing";
 
 const ask = (text: string, from: Design = DEFAULT_DESIGN) => applyPatch(from, interpret(text, from).patch);
 

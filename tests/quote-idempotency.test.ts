@@ -8,11 +8,11 @@ delete process.env.POSTGRES_URL;
 (process.env as Record<string, string>).NODE_ENV = "test";
 
 let q: typeof import("../lib/db");
-let idem: typeof import("../lib/quote-idempotency");
+let idem: typeof import("../lib/quotes/idempotency");
 
 before(async () => {
   q = await import("../lib/db");
-  idem = await import("../lib/quote-idempotency");
+  idem = await import("../lib/quotes/idempotency");
   for (const id of ["tq1", "tq2"]) {
     await q.query("insert into tenants (id, slug, business_name, trade, service_area, phone, org_id) values ($1,$1,'B','landscaping','Waco','555-0100','org_q')", [id]);
   }

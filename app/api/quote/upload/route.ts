@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkBotId } from "botid/server";
 import { one } from "@/lib/db";
 import { sniffImage, UNATTACHED_CAP, UNATTACHED_WINDOW_MIN, UPLOAD_MAX_BYTES, UPLOAD_MIN_BYTES, UPLOAD_TYPES } from "@/lib/upload-guard";
-import { saveMedia } from "@/lib/estimate/media";
-import { isSampleKey } from "@/lib/estimate/samples";
+import { saveMedia } from "@/lib/rendering/media";
+import { isSampleKey } from "@/lib/rendering/samples";
 import { EVE_POPUP_SURFACE, EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { EVE_VISITOR_COOKIE, eveVisitorId } from "@/lib/concierge/popup-visitor";
 

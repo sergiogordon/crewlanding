@@ -5,9 +5,9 @@ export async function drawConcept(quoteId: string, photoId: string, index: numbe
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { one, query } = await import("@/lib/db");
   const { renderConcept, gatewayAvailable } = await import("@/lib/estimate/ai");
-  const { loadMediaBytes, saveMedia } = await import("@/lib/estimate/media");
-  const { sampleAfterFor } = await import("@/lib/estimate/samples");
-  const { isImageModel } = await import("@/lib/estimate/image-models");
+  const { loadMediaBytes, saveMedia } = await import("@/lib/rendering/media");
+  const { sampleAfterFor } = await import("@/lib/rendering/samples");
+  const { isImageModel } = await import("@/lib/rendering/image-models");
 
   const q = await quoteWithTenant(quoteId);
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
@@ -23,10 +23,10 @@ export async function drawConcept(quoteId: string, photoId: string, index: numbe
   // Quote built from a concierge design: draw that exact design on the visitor's own photo. This is
   // the same call (same photo bytes, same design, same cache key) the concierge preview makes, so the
   // estimate shows the picture the visitor already saw. If it can't be drawn, nothing is faked.
-  const { parseDesign } = await import("@/lib/concierge/design");
+  const { parseDesign } = await import("@/lib/design/design");
   const design = est?.source === "design" ? parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design) : null;
   if (design) {
-    const { renderDesignOnPhoto } = await import("@/lib/estimate/design-render");
+    const { renderDesignOnPhoto } = await import("@/lib/rendering/design-render");
     const original = await loadMediaBytes(photoId).catch(() => null);
     if (!original) {
       await logEvent(quoteId, "render_skipped", "Photo could not be read");

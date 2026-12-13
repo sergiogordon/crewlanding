@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_DESIGN, priceDesign } from "../lib/concierge/design";
+import { DEFAULT_DESIGN, priceDesign } from "../lib/design/design";
 
 test("a no-contact demo quote keeps Eve’s price through delivery and replay", async () => {
   process.env.PGLITE_DIR = "memory://";
@@ -8,7 +8,7 @@ test("a no-contact demo quote keeps Eve’s price through delivery and replay", 
   delete process.env.DATABASE_URL;
   delete process.env.POSTGRES_URL;
   const { query } = await import("../lib/db");
-  const { createQuoteOnce } = await import("../lib/quote-idempotency");
+  const { createQuoteOnce } = await import("../lib/quotes/idempotency");
   const { quoteFollowUp } = await import("../workflows/quote-follow-up");
   const { markEstimateFailed } = await import("../workflows/steps/estimate");
   const tenantId = "t_demo_brazos";

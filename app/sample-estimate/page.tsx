@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { DEFAULT_DESIGN, money, priceDesign } from "@/lib/concierge/design";
+import { DEFAULT_DESIGN, money, priceDesign } from "@/lib/design/design";
 
 export const metadata = { title: "Sample landscape estimate | CrewLanding", description: "See an itemized example for a 240-square-foot planting bed before requesting an estimate for your own yard." };
 

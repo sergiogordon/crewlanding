@@ -3,8 +3,8 @@ import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { readBoundedJson } from "@/lib/bounded-json";
 import { EVE_VISITOR_COOKIE, eveVisitorId } from "@/lib/concierge/popup-visitor";
-import { attachEveConcepts } from "@/lib/estimate/eve-concept";
-import { REVISION_TOKEN } from "@/lib/estimate/revisions";
+import { attachEveConcepts } from "@/lib/rendering/eve-concept";
+import { REVISION_TOKEN } from "@/lib/rendering/revisions";
 
 // After Eve sends a quote, the popup posts the image edits made in chat so the estimate page shows them.
 const maxBytes = 73_728;

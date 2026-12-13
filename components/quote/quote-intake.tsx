@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { prepareImage, videoFrames } from "@/lib/client/images";
 import { contactErrors, isDemoQuoteTenant } from "@/lib/contact";
-import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
+import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quotes/services";
 import { PLANNER_BRIEF_MAX } from "@/lib/planner-brief";
 import { PlannerConcierge } from "./planner-concierge";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";

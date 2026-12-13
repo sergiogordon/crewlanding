@@ -2,7 +2,7 @@ import { one, query } from "@/lib/db";
 import type { TenantRow } from "@/lib/auth";
 import type { QuoteRow } from "@/lib/leads";
 import { treatmentFor, tradeProfile } from "@/lib/trades";
-import type { Pricing } from "./pricing";
+import type { Pricing } from "../pricing/pricing";
 import type { EstimateDraft, EstimatePreview, EstimateStage, EstimateView, MediaItem } from "./types";
 import { displayBusinessName } from "@/lib/business-name";
 import { isDemoQuoteTenant } from "@/lib/contact";

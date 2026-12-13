@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatQuoteServices, orderedQuoteServices, splitQuoteServices, toggleQuoteService } from "../lib/quote-services";
+import { formatQuoteServices, orderedQuoteServices, splitQuoteServices, toggleQuoteService } from "../lib/quotes/services";
 import { readAndScope } from "../lib/estimate/ai";
 import { tradeProfile } from "../lib/trades";
 

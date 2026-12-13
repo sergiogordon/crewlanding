@@ -4,7 +4,7 @@ import { ArrowUpRight, ScanLine } from "lucide-react";
 import QRCode from "qrcode";
 import { Compare } from "@/components/estimate/compare";
 import { getPublishedSite } from "@/lib/site-data";
-import { HERO_SAMPLE } from "@/lib/estimate/samples";
+import { HERO_SAMPLE } from "@/lib/rendering/samples";
 
 export function PilotPlate({ yard }: { yard: string }) {
   return (

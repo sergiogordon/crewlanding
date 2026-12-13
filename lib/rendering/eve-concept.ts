@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { one, query } from "@/lib/db";
-import { parseDesign } from "@/lib/concierge/design";
-import { eveDesignKey } from "@/lib/concierge/eve-design-key";
+import { parseDesign } from "@/lib/design/design";
+import { eveDesignKey } from "@/lib/design/eve-design-key";
 import { EVE_POPUP_TENANTS } from "@/lib/concierge/token";
 import { authSecret } from "@/lib/secrets";
 import { editConceptImage } from "./concept-render";

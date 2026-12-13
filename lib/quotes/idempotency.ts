@@ -1,5 +1,5 @@
-import { query, newId } from "./db";
-import type { ImageModel } from "./estimate/image-models";
+import { query, newId } from "../db";
+import type { ImageModel } from "../rendering/image-models";
 
 /**
  * Request-level idempotency for POST /api/quote.

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import {
   applyPatch, claimsUnpricedSize, conciergeDraft, conciergeSheetSnapshot, DEFAULT_DESIGN, describeChange, interpret, parseDesign, parseSize,
   priceDesign, sizePatch, type Design,
-} from "../lib/concierge/design";
-import { priceScope } from "../lib/estimate/pricing";
+} from "../lib/design/design";
+import { priceScope } from "../lib/pricing/pricing";
 
 const ask = (text: string, from: Design = DEFAULT_DESIGN) => applyPatch(from, interpret(text, from).patch);
 
@@ -107,7 +107,7 @@ test("a reply must never claim a size that wasn't priced", () => {
 });
 
 test("the concierge's category is the site's bed/mulch service, if it has one", async () => {
-  const { conciergeService } = await import("../lib/concierge/design");
+  const { conciergeService } = await import("../lib/design/design");
   assert.equal(conciergeService(["Lawn care", "Flower beds and mulch", "Patios"]), "Flower beds and mulch");
   assert.equal(conciergeService(["Garden design"]), "Garden design");
   assert.equal(conciergeService(["Roofing", "Gutters"]), undefined);

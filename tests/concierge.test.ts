@@ -1,7 +1,7 @@
 // Designer concierge engine: interpretation, patching and pricing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyPatch, cleanPatch, DEFAULT_DESIGN, designBrief, interpret, priceDesign, describeChange } from "../lib/concierge/design";
+import { applyPatch, cleanPatch, DEFAULT_DESIGN, designBrief, interpret, priceDesign, describeChange } from "../lib/design/design";
 
 const ask = (text: string, from = DEFAULT_DESIGN) => applyPatch(from, interpret(text, from).patch);
 

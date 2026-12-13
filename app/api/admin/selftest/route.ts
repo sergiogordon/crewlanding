@@ -5,9 +5,9 @@ import { generateText } from "ai";
 import { DEMO_ORG_ID } from "@/lib/auth";
 import { one, query, newId } from "@/lib/db";
 import { RENDER_MODEL, readAndScope, renderConcept } from "@/lib/estimate/ai";
-import { costSheetFor } from "@/lib/estimate/cost-sheet";
-import { saveMedia } from "@/lib/estimate/media";
-import { priceScope } from "@/lib/estimate/pricing";
+import { costSheetFor } from "@/lib/pricing/cost-sheet";
+import { saveMedia } from "@/lib/rendering/media";
+import { priceScope } from "@/lib/pricing/pricing";
 import { tradeProfile } from "@/lib/trades";
 import type { TenantRow } from "@/lib/auth";
 

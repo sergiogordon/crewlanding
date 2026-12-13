@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { newId, one, query, transaction } from "@/lib/db";
-import { parseDesign, priceDesign, renderSignature, type Design } from "@/lib/concierge/design";
-import type { Pricing } from "@/lib/estimate/pricing";
+import { parseDesign, priceDesign, renderSignature, type Design } from "@/lib/design/design";
+import type { Pricing } from "@/lib/pricing/pricing";
 import type { EstimateRevision, RevisionRenderStatus } from "./revision-types";
 
 export const MAX_REVISIONS = 8;

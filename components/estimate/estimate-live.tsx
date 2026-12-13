@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, duration, money } from "@/lib/utils";
-import { ALLOWANCE_NOTE } from "@/lib/estimate/pricing";
+import { ALLOWANCE_NOTE } from "@/lib/pricing/pricing";
 import type { EstimateView } from "@/lib/estimate/types";
 import { Compare } from "./compare";
 import { EstimateRevisions } from "./estimate-revisions";

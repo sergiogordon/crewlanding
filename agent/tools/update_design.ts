@@ -3,7 +3,7 @@
 // the estimate page uses, so every number Eve says came from the owner's price list, not the model.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
-import { CUSTOM_KINDS, type DesignPatch, applyPatch, changedFields, DEFAULT_DESIGN, describeChange, describeDesign, money, priceDesign, AREA_RANGE, EDGE_RANGE, MULCHES, PLANTINGS, STYLES } from "../../lib/concierge/design";
+import { CUSTOM_KINDS, type DesignPatch, applyPatch, changedFields, DEFAULT_DESIGN, describeChange, describeDesign, money, priceDesign, AREA_RANGE, EDGE_RANGE, MULCHES, PLANTINGS, STYLES } from "../../lib/design/design";
 import { popupDesign, popupTenant, requirePopupTenant } from "../lib/popup";
 
 const schema = z.object({
