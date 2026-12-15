@@ -4,7 +4,7 @@ How CrewLanding is put together, where things live, and why. The presentation is
 
 ## 1. Customer, problem, current stack
 
-**Customer:** a landscaping business in Godley, Texas, and the small agency (me) that runs its website and lead generation. The same agency model covers other local trades, which is why the platform is multi-tenant.
+**Customer:** a landscaping business in Godley, Texas, and the small agency (me) that runs its website and lead generation. The public assessment follows the landscaping crew. The shared storefront code can serve other trades.
 
 **Today:** a page-builder site per client, a contact form that emails an inbox, ads pointing at the form, and estimates built by hand: visit the property, measure, price against the supply yard's list, type it up.
 
@@ -35,9 +35,9 @@ How CrewLanding is put together, where things live, and why. The presentation is
 
 ```mermaid
 flowchart TD
-  P["Services → Photos → Design"] <-->|conversation and brief| V[Vercel Eve]
-  P -->|homeowner submits| Q["POST /api/quote"]
-  A["Design with Eve"] -->|approved quote| T["POST /api/eve/actions"]
+  A["Design with Eve"] -->|scope and optional concept preview| V["update_design / render_concept"]
+  A -->|homeowner approves submit_quote| T["POST /api/eve/actions"]
+  F["Other storefronts: quote form"] --> Q["POST /api/quote"]
   T --> S["submitQuote"]
   Q --> S
   S -->|save lead before workflow starts| DB[(Neon Postgres)]
@@ -111,10 +111,10 @@ Postgres is the source of truth. The schema is applied idempotently on first que
 
 ## 4. Decisions and tradeoffs
 
-- **The model never prices.** It chooses from the owner's SKUs; code does the arithmetic. An owner can defend every dollar, and changing a supplier price changes the next estimate without touching a prompt.
+- **The model never prices.** It chooses from the owner's SKUs; code does the arithmetic. The form path uses the business’s cost sheet. The Eve pilot uses a bundled demo rate card; the approved request saves a snapshot of the pricing inputs.
 - **A range, not a fixed price.** Photos hide soil, slope and access. The estimate is a first pass that earns the site visit.
 - **Workflow instead of a queue plus cron.** Durable sleep, per-step retries and resume-on-hook without a hand-built state machine. Each AI step is its own step so a failed rendering never re-runs (or re-bills) the vision call.
-- **Nano Banana 3 for renderings, Gemini Flash models as fallbacks.** The [shared renderer](../lib/estimate/ai.ts) sends the source photo and edit instructions through AI Gateway with the AI SDK's `generateText` and reads the resulting image from `files`. The initial concept and revisions share this default; scope and pricing are unchanged. Model availability depends on the project's routing and data policies. In the Brazos Valley demo, **Advanced settings** lets you choose a model for a new estimate with photos or for a saved concept revision. An explicit choice never silently switches models; the estimate remains available if the selected editor cannot render.
+- **Nano Banana 3 for renderings, Gemini Flash models as fallbacks.** The [shared renderer](../lib/estimate/ai.ts) sends the source photo and edit instructions through AI Gateway with the AI SDK's `generateText` and reads the resulting image from `files`. The initial concept and revisions share this default; scope and pricing are unchanged. Model availability depends on the project's routing and data policies. The quote form can accept a model selection, and the saved estimate exposes model selection for photo revisions. Eve’s initial preview tool uses the configured default. An explicit choice never silently switches models; the estimate remains available if the selected editor cannot render.
 - **Photos are resized in the browser; videos become three still frames.** Small uploads on a weak signal, small model input, and video never leaves the device.
 - **One shared app, not a project per client.** Clients differ in content, theme and cost sheet, not code.
 - **Optional contact in the public demo.** The two seeded showcase tenants let visitors leave contact fields blank, and demo submissions never send outbound email. Other tenants validate required contact fields. See [the contact rules](../lib/contact.ts).
@@ -138,7 +138,7 @@ The [deck](https://crewlanding.sergiogordon.us/deck) presents these as pilot tar
 
 - Estimates are first-pass ranges from photos; quantities are a model's judgment. There is no owner-approval hold for large jobs yet (planned for the canary).
 - Renderings are concepts, not plans, and image models can change things they were told to leave alone.
-- Photos are stored at unguessable public Blob URLs. A production build should use private storage with signed URLs and a retention policy.
+- Hosted uploads and renderings are public to anyone with the Blob URL. Use sample photos and fictional contact information in the demo. Before accepting real leads, use private storage, authorize access before issuing short-lived links, and set a retention policy.
 - The estimate page is protected only by its unguessable token.
 - The cost sheet is edited by hand; there is no supplier price feed.
 - No sign-in or owner workspace in the demo. No billing. No per-tenant analytics.

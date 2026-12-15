@@ -339,17 +339,17 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
       <div class="meter"><i></i></div>
     </div>
     <div class="lane now">
-      <div><div class="label">CrewLanding</div><div class="big">Minutes</div></div>
+      <div><div class="label">CrewLanding</div><div class="big">Target: minutes</div></div>
       <div class="chips">
-        <div class="chip" style="--i:0"><b>Photo or note</b><span>Or design it with the concierge</span></div>
-        <div class="chip" style="--i:1"><b>Scope</b><span>Vision model picks the owner's items</span></div>
+        <div class="chip" style="--i:0"><b>Photo and ideas</b><span>Start a design with Eve</span></div>
+        <div class="chip" style="--i:1"><b>Scope</b><span>Eve turns ideas into a design</span></div>
         <div class="chip" style="--i:2"><b>Price</b><span>Code applies costs, markup, crew rate</span></div>
         <div class="chip" style="--i:3"><b>Estimate out</b><span>A range plus a rendering, same session</span></div>
       </div>
       <div class="meter"><i></i></div>
     </div>
   </div>
-  <div class="band night rv" style="--i:8;margin-top:22px"><span class="label">Why it matters</span>Whoever answers first usually wins the job, and every unqualified site visit is a crew hour not billed.</div>
+  <div class="band night rv" style="--i:8;margin-top:22px"><span class="label">Why it matters</span>A quicker first estimate helps the crew decide which requests are worth a site visit.</div>
   <div class="foot"><span>CREWLANDING</span><span>2</span></div>
 </section>
 
@@ -365,7 +365,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
     <div class="tr-track" role="tablist" aria-label="Request stages">
       <div class="tr-rail"><span id="trFill"></span><em id="trDot"></em></div>
       <button type="button" class="tr-st" data-step="1" aria-controls="trPanel1"><i>01</i><b>Browser</b><code>POST /api/quote/upload</code></button>
-      <button type="button" class="tr-st" data-step="2" aria-controls="trPanel2"><i>02</i><b>Next.js route</b><code>POST /api/quote</code></button>
+      <button type="button" class="tr-st" data-step="2" aria-controls="trPanel2"><i>02</i><b>Next.js route</b><code>POST /api/eve/actions</code></button>
       <button type="button" class="tr-st" data-step="3" aria-controls="trPanel3"><i>03</i><b>Vercel Workflow</b><code>quote-follow-up.ts</code></button>
       <button type="button" class="tr-st" data-step="4" aria-controls="trPanel4"><i>04</i><b>Homeowner view</b><code>GET /api/estimate/:token</code></button>
       <button type="button" class="tr-st" data-step="5" aria-controls="trPanel5"><i>05</i><b>Saved lead</b><code>quote_requests</code></button>
@@ -373,10 +373,10 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
     <div class="tr-panel" id="trPanel1" data-step="1">
       <div class="tr-main">
         <div class="label">01 · Browser</div>
-        <h2>Choose services, photos, design</h2>
-        <p>The homeowner picks services, adds a yard photo and talks to the Eve designer, which gathers the brief. Then they submit the quote.</p>
-        <ul class="tr-ticks"><li style="--k:0">Photo uploaded</li><li style="--k:1">Eve gathers the design brief</li><li style="--k:2">Homeowner submits the quote</li></ul>
-        <div class="tr-punch">Eve gathers the brief. The homeowner submits.</div>
+        <h2>Design with Eve</h2>
+        <p>The homeowner adds a yard photo and describes what they want. Eve updates the scope and can preview a concept. The homeowner approves the quote before it is saved.</p>
+        <ul class="tr-ticks"><li style="--k:0">Use a sample or upload a photo</li><li style="--k:1">Eve updates the design and range</li><li style="--k:2">Homeowner approves the quote</li></ul>
+        <div class="tr-punch">Eve prepares the request. The homeowner decides when to send it.</div>
       </div>
       <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/app/api/quote/upload/route.ts" target="_blank" rel="noopener noreferrer"><code>POST /api/quote/upload</code><span>app/api/quote/upload/route.ts</span><i aria-hidden="true">↗</i></a></div>
     </div>
@@ -384,21 +384,21 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
       <div class="tr-main">
         <div class="label">02 · Next.js route</div>
         <h2>Save the lead, then start</h2>
-        <p><code>createQuoteOnce()</code> writes the lead to Postgres. <code>start(quoteFollowUp, [id])</code> starts the run, and the route returns an estimate token.</p>
-        <ul class="tr-ticks"><li style="--k:0">Lead saved in Neon Postgres</li><li style="--k:1">Workflow run started</li><li style="--k:2">Estimate token returned to the browser</li></ul>
+        <p><code>createQuoteOnce()</code> writes the lead to Postgres. <code>start(quoteFollowUp, [id])</code> starts the run, and the route returns the estimate link.</p>
+        <ul class="tr-ticks"><li style="--k:0">Lead saved in Neon Postgres</li><li style="--k:1">Workflow run started</li><li style="--k:2">Estimate link returned to the browser</li></ul>
         <div class="tr-punch">If the workflow doesn't start, the lead is still there.</div>
       </div>
-      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/app/api/quote/route.ts" target="_blank" rel="noopener noreferrer"><code>POST /api/quote</code><span>app/api/quote/route.ts</span><i aria-hidden="true">↗</i></a></div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/app/api/eve/actions/route.ts" target="_blank" rel="noopener noreferrer"><code>POST /api/eve/actions</code><span>app/api/eve/actions/route.ts</span><i aria-hidden="true">↗</i></a></div>
     </div>
     <div class="tr-panel" id="trPanel3" data-step="3">
       <div class="tr-main">
         <div class="label">03 · Vercel Workflow</div>
         <h2>Scope → price → render</h2>
-        <p>One durable run does the work in order: AI Gateway scopes the job, the crew's cost sheet prices it, and the concept image renders last. Blob stores the images.</p>
-        <ul class="tr-ticks"><li style="--k:0">Scope: AI Gateway reads the photos</li><li style="--k:1">Price: code applies the crew's cost sheet</li><li style="--k:2">Render: concept image saved to Blob</li></ul>
+        <p>The workflow reuses the approved Eve design. Requests without a saved design use AI-assisted scoping. The crew’s cost sheet prices the job before the workflow renders the concept.</p>
+        <ul class="tr-ticks"><li style="--k:0">Scope: reuse the approved design or scope from photos</li><li style="--k:1">Price: code applies the crew's cost sheet</li><li style="--k:2">Render: concept image saved to Blob</li></ul>
         <div class="tr-punch">The model scopes the job. The crew's rates set the price.</div>
       </div>
-      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/workflows/quote-follow-up.ts" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code><span>workflows/ · the run</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/estimate/ai.ts" target="_blank" rel="noopener noreferrer"><code>ai.ts</code><span>lib/estimate/ · AI Gateway for scope</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/pricing/pricing.ts" target="_blank" rel="noopener noreferrer"><code>pricing.ts</code><span>lib/estimate/ · crew cost sheet for price</span><i aria-hidden="true">↗</i></a></div>
+      <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/workflows/quote-follow-up.ts" target="_blank" rel="noopener noreferrer"><code>quote-follow-up.ts</code><span>workflows/ · the run</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/estimate/ai.ts" target="_blank" rel="noopener noreferrer"><code>ai.ts</code><span>lib/estimate/ · AI Gateway for scope</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/pricing/pricing.ts" target="_blank" rel="noopener noreferrer"><code>pricing.ts</code><span>lib/pricing/ · crew cost sheet for price</span><i aria-hidden="true">↗</i></a></div>
     </div>
     <div class="tr-panel" id="trPanel4" data-step="4">
       <div class="tr-main">
@@ -415,7 +415,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
         <div class="label">05 · Saved lead</div>
         <h2>The lead is saved before the estimate</h2>
         <p>Once the homeowner approves, the app records the request in Neon Postgres before starting the estimate.</p>
-        <ul class="tr-ticks"><li style="--k:0">Postgres stores the approved request</li><li style="--k:1">A retry reuses the original request</li><li style="--k:2">The crew calls back and confirms on site</li></ul>
+        <ul class="tr-ticks"><li style="--k:0">Postgres stores the approved request</li><li style="--k:1">A retry reuses the original request</li><li style="--k:2">Crew follow-up is a pilot target</li></ul>
         <div class="tr-punch">Saved leads stay visible even if the estimate fails.</div>
       </div>
       <div class="tr-files"><div class="label">Routes and files · open in GitHub</div><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/quotes/submit.ts" target="_blank" rel="noopener noreferrer"><code>submitQuote()</code><span>lib/quotes/submit.ts</span><i aria-hidden="true">↗</i></a><a class="tr-file" href="https://github.com/sergiogordon/crewlanding/blob/main/lib/schema.ts" target="_blank" rel="noopener noreferrer"><code>quote_requests</code><span>lib/schema.ts</span><i aria-hidden="true">↗</i></a></div>
@@ -434,11 +434,10 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
   <div class="eyebrow rv">Vercel choices</div>
   <h1 class="rv" style="--i:1">Three picks, each removing work we'd otherwise build</h1>
   <div class="picks">
-    <div class="card rv" style="--i:2"><div class="label">01 · Eve + AI Gateway</div><h3>A concierge with one tool</h3><p>Eve gathers design intent in the quote form. Its briefing tool captures “black mulch.” The homeowner submits. AI Gateway routes the model calls.</p><p class="rep">Replaces: a hand-built agent loop, provider keys and failover code.</p></div>
-    <div class="card rv" style="--i:3"><div class="label">02 · Workflow</div><h3>Estimates that finish</h3><p>Each quote runs in durable steps: scope, price, then render. The estimate page polls and can show the range before the image is ready.</p><p class="rep">Replaces: a queue, a cron and a hand-built state machine.</p></div>
+    <div class="card rv" style="--i:2"><div class="label">01 · Eve + AI Gateway</div><h3>A concierge with three tools</h3><p>Eve updates the design, renders a concept, and submits the quote after homeowner approval. AI Gateway routes the model calls.</p><p class="rep">Avoids hand-writing the agent loop and integrating each model provider separately.</p></div>
+    <div class="card rv" style="--i:3"><div class="label">02 · Workflow</div><h3>Price before rendering</h3><p>Each quote runs in durable steps: scope, price, then render. The estimate page polls and can show the range before the image is ready.</p><p class="rep">Replaces: a queue, a cron and a hand-built state machine.</p></div>
     <div class="card rv" style="--i:4"><div class="label">03 · Next.js 16 on Vercel</div><h3>A fast, editable site</h3><p>The storefront is cached with 'use cache' and refreshed on Publish with updateTag. Preview Deployments let us check changes before release.</p><p class="rep">Replaces: the page-builder site and its release process.</p></div>
   </div>
-  <div class="band night rv" style="--i:5;margin-top:22px"><span class="label">The rule</span>The model scopes the job. Code prices it from the owner's cost sheet, so the owner can defend every dollar.</div>
   <div class="foot"><span>CREWLANDING</span><span>4</span></div>
 </section>
 
@@ -463,7 +462,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
       <div class="range"><span>The homeowner sees a range,<br>because photos hide soil, slope and access.</span><strong id="rangeOut"></strong></div>
     </div>
   </div>
-  <p class="fine rv" style="--i:4">Illustrative numbers. In the app the same pure function runs on the server, and the model's output can only name items that exist on the cost sheet.</p>
+  <p class="fine rv" style="--i:4">Illustrative numbers. The app calculates prices on the server. The photo-scoping path uses cost-sheet items; custom requests in Eve can appear as provisional allowances.</p>
   <div class="foot"><span>CREWLANDING</span><span>5</span></div>
 </section>
 
@@ -494,7 +493,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
     <article class="rollout-card rv" style="--i:3">
       <div class="label"><span>02</span> CRM handoff</div>
       <h2>Connect estimates to the crew’s CRM</h2>
-      <p>Leads already land in Postgres and the crew dashboard. Sync them to the CRM with a clear owner for follow-up and retries that don’t create duplicates.</p>
+      <p>Leads already land in Postgres. Add a CRM handoff with a clear owner for follow-up and retries that don’t create duplicates.</p>
     </article>
     <article class="rollout-card rollout-owner rv" style="--i:4">
       <div class="label"><span>03</span> Homeowner dashboard</div>
@@ -508,14 +507,14 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
 <!-- 8 -->
 <section class="slide">
   <div class="eyebrow rv">Development tooling</div>
-  <h1 class="rv" style="--i:1">Built with agents, checked like production code</h1>
+  <h1 class="rv" style="--i:1">How I built and checked CrewLanding</h1>
   <div class="tool">
     <div class="card rv" style="--i:2"><div class="label">How it was built</div>
-      <ul><li>I used my Agent Board to track handoffs and reviews. Grok acted as my chief of staff and Neon handled planning.</li><li>Claude and Codex handled implementation and review. I set the scope, checked the work, and tested the customer flow before shipping.</li><li>The public repo shows the commit history and implementation decisions.</li></ul></div>
+      <ul><li>I used my Agent Board to track handoffs and reviews. Grok acted as my chief of staff and Neon was my planning agent.</li><li>Claude and Codex handled implementation and review. I set the scope, checked the work, and tested the customer flow before shipping.</li><li>The public repo shows the commit history and implementation decisions.</li></ul></div>
     <div class="card night rv" style="--i:3"><div class="label">How I checked the result</div>
       <div class="checks">
         <div><b>Schema</b><span>Structured estimate output is validated with Zod; invalid output can fall back to a labeled template.</span></div>
-        <div><b>Constraint</b><span>Line items must come from the owner's cost sheet, so the model can't invent one.</span></div>
+        <div><b>Constraint</b><span>Photo scoping uses known SKUs. Eve can surface custom work as provisional allowances; the model does not set the price.</span></div>
         <div><b>Determinism</b><span>Pricing has no model in the loop and is covered by tests.</span></div>
         <div><b>Manual run</b><span>Quote intake, estimate and saved revisions checked in a browser.</span></div>
         <div><b>Fallbacks</b><span>A forced-fallback switch exercises the template paths when no model answers.</span></div>
@@ -537,8 +536,8 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
       </div>
     </div>
     <div class="steps" style="margin-top:24px">
-      <div class="s rv" style="--i:3"><i>1</i><div><b>Start with the sample yard</b><span>Choose a service and use the example photo. Contact details are optional in the demo.</span></div></div>
-      <div class="s rv" style="--i:5"><i>2</i><div><b>Watch the estimate come together</b><span>Follow the live progress, then open the itemized price range and before-and-after rendering.</span></div></div>
+      <div class="s rv" style="--i:3"><i>1</i><div><b>Start with the sample yard</b><span>Open Design with Eve and use an example photo. Leave contact details blank or use fictional information.</span></div></div>
+      <div class="s rv" style="--i:5"><i>2</i><div><b>Watch the estimate come together</b><span>Ask for a quote, select Yes, send it, and open the estimate to see the itemized range and rendering.</span></div></div>
       <div class="s rv" style="--i:7"><i>3</i><div><b>Revise the rendering</b><span>Try adding a low stone border. Compare the saved edit with its source without changing the estimate.</span></div></div>
     </div>
   </div>
@@ -659,7 +658,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   addEventListener('touchend',function(e){if(tx===null)return;var d=e.changedTouches[0].clientX-tx;if(e.target.tagName!=='INPUT'&&!(e.target.closest&&e.target.closest('#ba'))&&Math.abs(d)>50)go(cur+(d<0?1:-1));tx=null},{passive:true});
   addEventListener('hashchange',function(){var h=parseInt(location.hash.slice(1),10);if(h&&h-1!==cur)go(h-1,true);});
 
-  // pricing lab: the same two formulas the app uses, with illustrative numbers
+  // Illustrative inputs. Keep the rounding in step with priceScope (tested).
   var items=[
     {name:'Hardwood mulch',qty:4,unit:'cu yd',cost:42,min:20},
     {name:'Hedge shrubs',qty:14,unit:'ea',cost:36,min:25},
@@ -668,14 +667,19 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   var rate=document.getElementById('rate'), mark=document.getElementById('mark'), rows=document.getElementById('rows'), rangeOut=document.getElementById('rangeOut');
   function price(){
     var r=+rate.value, m=+mark.value, total=0, html='';
+    function cents(n){return Math.round(n*100)/100;}
     items.forEach(function(it){
-      var mat=it.qty*it.cost*(1+m/100), lab=it.qty*it.min/60*r; total+=mat+lab;
-      html+='<tr><td>'+it.name+'<small>'+it.qty+' '+it.unit+'</small></td><td>'+money(mat)+'</td><td>'+money(lab)+'</td><td>'+money(mat+lab)+'</td></tr>';
+      var mat=cents(it.qty*it.cost*(1+m/100));
+      var hours=cents(it.qty*it.min/60), lab=cents(hours*r), amount=cents(mat+lab);
+      total+=amount;
+      html+='<tr><td>'+it.name+'<small>'+it.qty+' '+it.unit+'</small></td><td>'+money(mat)+'</td><td>'+money(lab)+'</td><td>'+money(amount)+'</td></tr>';
     });
     rows.innerHTML=html;
     document.getElementById('rateOut').textContent='$'+r+'/hr';
     document.getElementById('markOut').textContent=m+'%';
-    var lo=Math.round(total*0.87/50)*50, hi=Math.round(total*1.14/50)*50;
+    total=cents(total);
+    var step=total>=2000?50:25;
+    var lo=Math.floor(total*0.9/step)*step, hi=Math.ceil(total*1.15/step)*step;
     rangeOut.textContent=money(lo)+' – '+money(hi);
     rangeOut.classList.remove('flash'); void rangeOut.offsetWidth; rangeOut.classList.add('flash');
   }
