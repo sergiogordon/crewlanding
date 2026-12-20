@@ -28,5 +28,10 @@ test("a no-contact demo quote keeps Eve’s price through delivery and replay", 
     assert.equal(rows.length, 1);
     assert.equal(rows[0].estimate_status, "sent");
     assert.deepEqual(rows[0].pricing, priceDesign(design));
+    const { estimateViewFor } = await import("../lib/estimate/store");
+    const { markupPct, laborRate, lines, ...totals } = priceDesign(design);
+    assert.deepEqual((await estimateViewFor({ quoteId: id }))?.pricing, {
+      ...totals, lines: lines.map(({ unitCost, ...line }) => line),
+    });
   }
 });

@@ -6,7 +6,7 @@ import { newEstimateToken } from "@/lib/tokens";
 import { treatmentFor } from "@/lib/trades";
 import { parseDesign } from "@/lib/design/design";
 import { formatQuoteServices, orderedQuoteServices } from "@/lib/quotes/services";
-import { claimWorkflowStart, createQuoteOnce, quoteInitialized } from "@/lib/quotes/idempotency";
+import { type QuoteHook, startQuoteOnce, createQuoteOnce, quoteInitialized } from "@/lib/quotes/idempotency";
 import { hasImageModelPicker, type ImageModel } from "@/lib/rendering/image-models";
 import { quoteFollowUp } from "@/workflows/quote-follow-up";
 
@@ -35,7 +35,11 @@ export type QuoteResult =
   | { ok: true; id: string; token: string; duplicate?: true }
   | { ok: false; status: number; error: string };
 
-export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
+function launchQuote(id: string, hook: QuoteHook): Promise<{ runId: string }> {
+  return start(quoteFollowUp, [id], { hook });
+}
+
+export async function submitQuote(q: QuoteInput, launch = launchQuote): Promise<QuoteResult> {
   const tenant = await one<{ id: string; trade: string; business_name: string }>(
     "select t.id, t.trade, t.business_name from tenants t where t.id = $1 and exists (select 1 from site_versions v where v.tenant_id = t.id and v.status = 'published')",
     [q.tenantId],
@@ -62,8 +66,8 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
   const contact = checked.data;
 
   // Concierge selections: clean them (bad fields fall back to defaults) and only keep
-  // them for a landscaping site. The estimate is then priced from these, not re-guessed.
-  const design = q.design && treatment === "landscaping" ? parseDesign(q.design) : null;
+  // them for the Brazos demo. The estimate is then priced from these, not re-guessed.
+  const design = q.design && tenant.id === "t_demo_brazos" && treatment === "landscaping" ? parseDesign(q.design) : null;
 
   if (q.imageModel && (!hasImageModelPicker(tenant.id) || treatment !== "landscaping" || !q.mediaIds?.length)) {
     return { ok: false, status: 400, error: "Image model selection is only available with a photo in the landscaping demo." };
@@ -122,16 +126,11 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
 
   // Saving first, starting second: the workflow does the slow and fallible work
   // (estimate, notification), so a failure there must never lose the lead.
-  if (await claimWorkflowStart(id)) {
-    try {
-      const run = await start(quoteFollowUp, [id]);
-      await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
-    } catch (err) {
-      // The lead is already saved; the owner can still act.
-      // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
-      await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
-      await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
-    }
+  try {
+    await startQuoteOnce(id, hook => launch(id, hook));
+  } catch {
+    await logEvent(id, "workflow_start_failed");
+    return { ok: false, status: 503, error: "We saved your request. Please retry to finish submitting it." };
   }
   return reply;
 }

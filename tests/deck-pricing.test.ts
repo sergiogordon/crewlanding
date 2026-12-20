@@ -34,3 +34,26 @@ test("slide 5 uses the same range rounding as the app at both pricing tiers", ()
     assert.equal(elements.get("rangeOut")!.textContent, `${format(low)} – ${format(high)}`);
   }
 });
+
+test("deck shortcuts leave controls alone and the comparison supports keys", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const html = (await import("node:fs")).readFileSync("public/deck.html", "utf8");
+  assert.match(html, /id="ba" role="slider" tabindex="0"/);
+  let value = 62;
+  let onKey: (e: object) => void = () => assert.fail();
+  const listen = (_: string, fn: typeof onKey) => { onKey = fn; };
+  const element = { style: {} };
+  runInNewContext(html.slice(html.indexOf("  function setBA"), html.indexOf("  ba.addEventListener('pointerdown'")), {
+    ba: { addEventListener: listen, getAttribute: () => value, setAttribute: (_: string, v: number) => { value = v; } },
+    baLine: element, baBefore: element, tagL: element, cancelAnimationFrame() {}, baRaf: null,
+  });
+  for (const [key, expected] of [["ArrowRight", 63], ["Home", 2], ["End", 98]]) {
+    onKey({ key, preventDefault() {} });
+    assert.equal(value, expected);
+  }
+  const start = html.lastIndexOf("  addEventListener('keydown'");
+  runInNewContext(html.slice(start, html.indexOf("  var hud", start)), { addEventListener: listen });
+  for (const tag of ["button", "a", "select", "input", "textarea", "[contenteditable]"]) {
+    onKey({ key: " ", target: { closest: (s: string) => s.split(",").includes(tag) } });
+  }
+});

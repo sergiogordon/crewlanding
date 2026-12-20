@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { readSecret } from "@/lib/secrets";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NextResponse, after } from "next/server";
@@ -21,6 +23,11 @@ export const maxDuration = 300;
  */
 export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview" && process.env.NODE_ENV === "production") return NextResponse.json({ error: "not found" }, { status: 404 });
+  const expected = Buffer.from(readSecret("ADMIN_SECRET", { minLength: 16 }) ?? "");
+  const supplied = Buffer.from(req.headers.get("authorization")?.match(/^Bearer +(.+)$/i)?.[1] ?? "");
+  if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
   const url = new URL(req.url);
   // ?id=<run>: read a stored result. ?async=1: start a run in the background and
   // return its id at once (model calls can outlast a caller's timeout).

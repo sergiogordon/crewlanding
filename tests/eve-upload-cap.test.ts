@@ -31,7 +31,7 @@ test("Eve photos that went into a quote stop counting toward the unattached-uplo
   const result = await submit.submitQuote({
     tenantId: "t_demo_brazos", name: "Pat Doe", phone: "979-555-0100", address: "1 Main St",
     mediaIds: ["m_eve1", "m_eve2"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
-  });
+  }, async () => ({ runId: "test" }));
   assert.ok(result.ok, JSON.stringify(result));
   // The originals stay reusable for later designs in this chat...
   const originals = await db.query<{ id: string; quote_id: string | null }>("select id, quote_id from media where id in ('m_eve1','m_eve2')");
