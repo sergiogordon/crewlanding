@@ -34,7 +34,7 @@ before(async () => {
   const result = await submitQuote({
     tenantId: tenant, name: "Pat Doe", phone: "979-555-0100", address: "1 Main St",
     design: DEFAULT_DESIGN, mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
-  });
+  }, async () => ({ runId: "test" }));
   assert.ok(result.ok);
   estimateToken = result.token;
 });
@@ -71,7 +71,7 @@ test("a changed quote cannot inherit old design edits even when it uses the same
   const changed = { ...DEFAULT_DESIGN, mulch: "black" as const, area: 420 };
   const result = await submitQuote({
     tenantId: tenant, design: changed, mediaIds: ["m_yard"], evePhotoVisitor: "visitor-a", idempotencyKey: null,
-  });
+  }, async () => ({ runId: "test" }));
   assert.ok(result.ok);
   const stale = await edit("concept_eve_one", "rd_first", "Add a stone border");
   assert.deepEqual(await eve.attachEveConcepts(result.token, [stale], "visitor-a"), { attached: 0, saved: 0 });

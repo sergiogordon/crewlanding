@@ -12,6 +12,10 @@ type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; sourc
 
 const parse = <T,>(v: T | string | null): T | null => (typeof v === "string" ? (JSON.parse(v) as T) : v);
 
+function customerPricing({ markupPct, laborRate, lines, ...rest }: Pricing) {
+  return { ...rest, lines: (lines ?? []).map(({ unitCost, ...line }) => line) };
+}
+
 function stageOf(q: QuoteRow, types: Set<string>, visual: boolean): EstimateStage {
   if (q.estimate_status === "sent") return "sent";
   if (q.estimate_status === "failed") return "failed";
@@ -74,7 +78,7 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
     // Renderings appear as they land; the full itemized estimate waits until it is sent as a whole.
     renders: stage === "failed" ? [] : renders,
     draft: sent ? draft : null,
-    pricing: sent ? pricing : null,
+    pricing: sent && pricing ? customerPricing(pricing) : null,
     preview,
     source: est?.source ?? null,
     model: est?.model ?? null,

@@ -59,6 +59,7 @@ h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin-top:12px;font-we
 
 /* hero before/after */
 .hero{padding:0}
+.ba:focus-visible{outline:3px solid white;outline-offset:-5px}
 .ba{position:absolute;inset:0;cursor:ew-resize;touch-action:none;user-select:none}
 .ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
 .ba-line{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 14px rgba(0,0,0,.45)}
@@ -305,7 +306,7 @@ td small{display:block;font-weight:400;color:var(--gray);font-size:13px;margin-t
 
 <!-- 1 -->
 <section class="slide dark hero" id="hero">
-  <div class="ba" id="ba" aria-hidden="true">
+  <div class="ba" id="ba" role="slider" tabindex="0" aria-label="Original yard percentage" aria-valuemin="2" aria-valuemax="98" aria-valuenow="62">
     <img class="ba-after" src="/showcase/deck-modern-concept.jpg" alt="Illustrative landscape concept on the modern home">
     <img class="ba-before" id="baBefore" src="/samples/modern-front.jpg" alt="Original photo of the modern home">
     <div class="ba-line" id="baLine"><span>‹ ›</span></div>
@@ -584,8 +585,14 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   // title slide: before/after slider (original photo left of the handle, concept rendering right)
   var heroEl=document.getElementById('hero'), ba=document.getElementById('ba'), baBefore=document.getElementById('baBefore'), baLine=document.getElementById('baLine'), tagL=document.getElementById('tagL');
   var baRaf=null, baTouched=false;
-  function setBA(p){p=Math.max(2,Math.min(98,p));baBefore.style.clipPath='inset(0 '+(100-p)+'% 0 0)';baLine.style.left=p+'%';tagL.style.opacity=p<16?0:1;}
+  function setBA(p){p=Math.max(2,Math.min(98,p));ba.setAttribute('aria-valuenow',Math.round(p));baBefore.style.clipPath='inset(0 '+(100-p)+'% 0 0)';baLine.style.left=p+'%';tagL.style.opacity=p<16?0:1;}
   function baFromEvent(e){var r=ba.getBoundingClientRect();setBA((e.clientX-r.left)/r.width*100);}
+  ba.addEventListener('keydown',function(e){
+    var p=Number(ba.getAttribute('aria-valuenow'));
+    var keys={ArrowLeft:p-1,ArrowDown:p-1,ArrowRight:p+1,ArrowUp:p+1,Home:2,End:98,PageUp:p+10,PageDown:p-10};
+    if(!Object.hasOwn(keys,e.key))return;
+    e.preventDefault();baTouched=true;cancelAnimationFrame(baRaf);setBA(keys[e.key]);
+  });
   ba.addEventListener('pointerdown',function(e){baTouched=true;cancelAnimationFrame(baRaf);ba.setPointerCapture(e.pointerId);baFromEvent(e);});
   ba.addEventListener('pointermove',function(e){if(e.buttons||e.pointerType==='touch')baFromEvent(e);});
   [].forEach.call(ba.querySelectorAll('img'),function(im){im.addEventListener('error',function(){heroEl.classList.add('noimg');});});
@@ -643,7 +650,7 @@ labor     = qty × minutes ÷ 60 × crew rate</code>
   function fs(){if(document.fullscreenElement)document.exitFullscreen();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen();}
   document.getElementById('fbtn').onclick=fs;
   addEventListener('keydown',function(e){
-    if(e.target&&e.target.tagName==='INPUT')return;
+    if(e.defaultPrevented||e.target.isContentEditable||e.target.closest?.('input,button,a,select,textarea,summary,label,audio,video,[contenteditable],[role="button"],[role="slider"],[tabindex]'))return;
     if(trace&&slides[cur].id==='architecture'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&trace.key(e))return;
     if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();go(cur+1);}
     else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1);}

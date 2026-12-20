@@ -60,35 +60,66 @@ test("a new key, a missing key, or another tenant's key makes its own quote", as
   assert.ok(other.created);
 });
 
-test("an unfinished submission can be resumed, and only one request starts its workflow", async () => {
-  const first = await idem.createQuoteOnce(quote("tq1", "key-eeeeeeeeeeeeeeee"));
-  // The first request saved the quote and then failed: nothing started.
-  assert.equal(await idem.quoteInitialized(first.id), false);
-  // Five retries arrive together: exactly one may start the workflow.
-  const claims = await Promise.all(Array.from({ length: 5 }, () => idem.claimWorkflowStart(first.id)));
-  assert.equal(claims.filter(Boolean).length, 1);
-  // While that request is working, a later repeat still can't start a second run.
-  assert.equal(await idem.claimWorkflowStart(first.id), false);
-  await q.query("update quote_requests set workflow_run_id = 'wrun_test' where id = $1", [first.id]);
-  assert.equal(await idem.quoteInitialized(first.id), true);
-  assert.equal(await idem.claimWorkflowStart(first.id), false);
-});
-
-test("a claim that never produced a run goes stale and can be taken again; a recorded failure is final", async () => {
-  const a = await idem.createQuoteOnce(quote("tq1", "key-ffffffffffffffff"));
-  assert.equal(await idem.claimWorkflowStart(a.id), true);
-  await q.query("update quote_requests set workflow_claimed_at = now() - interval '5 minutes' where id = $1", [a.id]);
-  assert.equal(await idem.claimWorkflowStart(a.id), true);
-  const b = await idem.createQuoteOnce(quote("tq1", "key-gggggggggggggggg"));
-  await q.query("update quote_requests set estimate_status = 'failed' where id = $1", [b.id]);
-  assert.equal(await idem.quoteInitialized(b.id), true);
-  assert.equal(await idem.claimWorkflowStart(b.id), false);
-});
-
 test("a quote retry cannot overwrite the image model chosen for the original workflow", async () => {
   const key = "key-image-model-test";
   const first = await idem.createQuoteOnce({ ...quote("tq1", key), imageModel: "openai/gpt-image-2.6-flare" });
   const repeat = await idem.createQuoteOnce({ ...quote("tq1", key), imageModel: "google/gemini-nano-banana-3" });
   assert.equal(repeat.id, first.id);
   assert.equal((await q.one<{ requested_image_model: string }>("select requested_image_model from quote_requests where id = $1", [first.id]))?.requested_image_model, "openai/gpt-image-2.6-flare");
+});
+
+test("interrupted start and lost response recover one workflow across retries", async () => {
+  const { HookConflictError } = await import("workflow/errors");
+  const { id } = await idem.createQuoteOnce(quote("tq1", "key-recover-start"));
+  await q.query("update quote_requests set workflow_claimed_at=now() where id=$1", [id]);
+  await assert.rejects(idem.startQuoteOnce(id, async () => { throw Error("offline"); }));
+  const owners = new Set<string>();
+  const retry = () => idem.startQuoteOnce(id, async ({ token, minRetention }) => {
+    assert.ok(minRetention > 0);
+    if (owners.has(token)) throw new HookConflictError(token, "wrun_saved", { kind: "start" });
+    owners.add(token);
+    throw Error("response lost");
+  });
+  await assert.rejects(retry(), /response lost/);
+  await Promise.all(Array.from({ length: 5 }, retry));
+  assert.equal(owners.size, 1);
+  assert.deepEqual(await q.one("select workflow_run_id from quote_requests where id=$1", [id]), { workflow_run_id: "wrun_saved" });
+  await idem.startQuoteOnce(id, async () => assert.fail("already started"));
+});
+
+test("inbox failure leaves a site visit retryable and repeats deliver once", async () => {
+  const { POST } = await import("../app/api/estimate/[token]/accept/route");
+  const { id, token } = await idem.createQuoteOnce(quote("tq1", null));
+  await q.query("update quote_requests set estimate_status='sent' where id=$1", [id]);
+  const accept = () => POST(new Request("https://example.test"), { params: Promise.resolve({ token }) });
+  await q.query("alter table outbox add constraint offline check (kind <> 'accepted')");
+  await assert.rejects(accept(), /offline/);
+  await q.query("alter table outbox drop constraint offline");
+  assert.deepEqual(await q.one("select accepted_at from quote_requests where id=$1", [id]), { accepted_at: null });
+  for (const res of await Promise.all([accept(), accept()])) assert.equal(res.status, 200);
+  assert.equal((await q.query("select id from outbox where quote_id=$1 and kind='accepted'", [id])).length, 1);
+});
+
+test("regular landscaping quotes ignore demo designs at submission and execution", async () => {
+  process.env.AI_FORCE_FALLBACK = "1";
+  const { submitQuote } = await import("../lib/quotes/submit");
+  const { DEFAULT_DESIGN } = await import("../lib/design/design");
+  const { scopeFromPhotos } = await import("../workflows/steps/estimate");
+  await q.query("insert into site_versions (id, tenant_id, content_json, status, source, published_at) values ('vq','tq1','{}','published','seed',now())");
+  const result = await submitQuote({
+    tenantId: "tq1", name: "Test", phone: "5555550100", address: "Test Road", email: "test@example.org",
+    design: DEFAULT_DESIGN, idempotencyKey: null,
+  }, async () => ({ runId: "test" }));
+  assert.ok(result.ok);
+  assert.deepEqual(await q.one("select concierge_design from quote_requests where id=$1", [result.id]), { concierge_design: null });
+  await q.query("update quote_requests set concierge_design=$2 where id=$1", [result.id, JSON.stringify(DEFAULT_DESIGN)]);
+  await scopeFromPhotos(result.id);
+  assert.equal((await q.query("select 1 from estimates where quote_id=$1 and source <> 'design'", [result.id])).length, 1);
+});
+
+test("preview diagnostics reject unauthenticated reads and starts", async () => {
+  const { GET } = await import("../app/api/admin/selftest/route");
+  for (const suffix of ["?async=1", "?id=example"]) {
+    assert.equal((await GET(new Request("https://example.test/" + suffix))).status, 401);
+  }
 });

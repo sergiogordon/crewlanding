@@ -80,7 +80,9 @@ export type EstimateView = {
   photos: MediaItem[];
   renders: MediaItem[];
   draft: EstimateDraft | null;
-  pricing: Pricing | null;
+  pricing: (Omit<Pricing, "markupPct" | "laborRate" | "lines"> & {
+    lines: Omit<Pricing["lines"][number], "unitCost">[];
+  }) | null;
   source: "ai" | "template" | "design" | null;
   model: string | null;
   renderModel: string | null;

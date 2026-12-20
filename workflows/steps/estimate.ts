@@ -22,7 +22,7 @@ export async function scopeFromPhotos(quoteId: string) {
   // Reuse Eve’s approved design and sheet so the final price matches the chat.
   const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/design/design");
   const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
-  if (design) {
+  if (design && q.t.id === "t_demo_brazos") {
     const { splitQuoteServices } = await import("@/lib/quotes/services");
     const services = splitQuoteServices(q.service);
     const designService = conciergeService(services);
